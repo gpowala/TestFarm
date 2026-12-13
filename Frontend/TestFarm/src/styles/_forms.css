@@ -616,13 +616,11 @@ input[type="radio"] {
   font-weight: 400;
 }
 
-/* Bulk actions at the top of a checklist menu */
-.tf-menu-actions {
-  display: flex;
-  gap: 0.35rem;
-  padding: 0.3rem 0.3rem 0.5rem;
-  margin-bottom: 0.25rem;
-  border-bottom: 1px solid var(--tf-border);
+/* Line between the "All" row and the options of a checklist menu (<app-multi-select>) */
+.tf-menu-divider {
+  height: 1px;
+  margin: 4px 0;
+  background: var(--tf-border);
 }
 
 .tf-count {

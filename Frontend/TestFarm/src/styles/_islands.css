@@ -79,6 +79,16 @@
   text-underline-offset: 3px;
 }
 
+/* Secondary detail after a value (the commit after a branch name) */
+.kv-note {
+  color: var(--tf-text-3);
+  font-weight: 400;
+}
+
+.kv-note[title] {
+  cursor: help;
+}
+
 /* ---- Facts (what a dialog is about: name, path, repository …) -----------
    <dl class="facts"><div class="fact"><dt>…</dt><dd>…</dd></div></dl>          */
 .facts {

@@ -5,6 +5,8 @@ import { TrendSeries, createTrendChart, readChartTheme } from '../../../charts';
 import { ThemeService } from '../../../services/theme.service';
 import { TestStatisticsResponse, TestStatisticsEntry } from '../../../models/test-statistics';
 import { TestsApiHttpClientService } from '../../../services/tests-api-http-cient-service';
+import { MultiSelectOption } from '../../shared/multi-select/multi-select.component';
+import { DEFAULT_TESTS_BRANCH, branchFilterOptions, describeTestsBranch } from '../tests-branch';
 
 /** 07/12/26 — compact enough for an axis tick. */
 const shortDate = (value: string | number | Date) =>
@@ -36,7 +38,11 @@ export class TestStatisticsDialogComponent implements OnInit, AfterViewInit, OnD
   showFailingLine: boolean = true;
   dateRange: 'all' | 'week' | 'month' | '3months' = 'month';
 
-  /** False when the selected date range holds no runs: the plot gives way to a message. */
+  // Tests-branch filter: every branch found in the data, all of them shown until the user narrows it.
+  branchOptions: MultiSelectOption[] = [];
+  selectedBranches: string[] = [];
+
+  /** False when the filters leave no runs: the plot gives way to a message. */
   hasChartData = false;
 
   private viewInitialized = false;
@@ -72,6 +78,8 @@ export class TestStatisticsDialogComponent implements OnInit, AfterViewInit, OnD
     this.testsApiHttpClientService.getTestStatistics(this.testId).subscribe(
       (data: TestStatisticsResponse) => {
         this.statisticsData = data;
+        this.branchOptions = branchFilterOptions(data.statistics.map(entry => entry.testRun.branch));
+        this.selectedBranches = this.branchOptions.map(option => option.value);
         this.isLoading = false;
 
         if (this.viewInitialized) {
@@ -90,6 +98,11 @@ export class TestStatisticsDialogComponent implements OnInit, AfterViewInit, OnD
     if (!this.statisticsData) return [];
 
     let stats = [...this.statisticsData.statistics];
+
+    // Tests branch: only the ticked branches (nothing ticked = nothing to show).
+    if (this.selectedBranches.length < this.branchOptions.length) {
+      stats = stats.filter(entry => this.selectedBranches.includes(entry.testRun.branch ?? DEFAULT_TESTS_BRANCH));
+    }
 
     // Apply date range filter
     if (this.dateRange !== 'all') {
@@ -162,7 +175,8 @@ export class TestStatisticsDialogComponent implements OnInit, AfterViewInit, OnD
       title: index => stats[index].testRun.name,
       foot: index => [
         `${stats[index].diffStatistics.passing} of ${stats[index].diffStatistics.total} diffs passing`,
-        `Result: ${stats[index].testResultStatus}`
+        `Result: ${stats[index].testResultStatus}`,
+        `Tests branch: ${describeTestsBranch(stats[index].testRun.branch, stats[index].testRun.revision)}`
       ]
     });
   }

@@ -72,6 +72,12 @@
   --tf-fail: #c0283e;
   --tf-fail-soft: rgba(192, 40, 62, 0.09);
   --tf-fail-mark: #dc3f55;
+  /* Error = the test could not be executed at all. Plum, so it cannot be read
+     as "failed" (red) or as the indigo accent; measured against the other four
+     marks with the dataviz validator (normal and colour-blind vision). */
+  --tf-error: #84379b;
+  --tf-error-soft: rgba(143, 63, 168, 0.1);
+  --tf-error-mark: #8f3fa8;
   --tf-run: #9a6200;
   --tf-run-soft: rgba(210, 142, 5, 0.14);
   --tf-run-mark: #e0a019;
@@ -139,6 +145,9 @@
   --tf-fail: #f4677b;
   --tf-fail-soft: rgba(244, 103, 123, 0.13);
   --tf-fail-mark: #e05864;
+  --tf-error: #cfa2ee;
+  --tf-error-soft: rgba(181, 126, 220, 0.14);
+  --tf-error-mark: #b57edc;
   --tf-run: #f2b544;
   --tf-run-soft: rgba(242, 181, 68, 0.13);
   --tf-run-mark: #f2b544;

@@ -182,6 +182,10 @@ export class RunsComponent implements OnInit {
           aValue = a.testsRun.RepositoryName;
           bValue = b.testsRun.RepositoryName;
           break;
+        case 'branch':
+          aValue = a.testsRun.Branch ?? '';
+          bValue = b.testsRun.Branch ?? '';
+          break;
         case 'suite':
           aValue = a.testsRun.SuiteName;
           bValue = b.testsRun.SuiteName;
@@ -236,6 +240,14 @@ export class RunsComponent implements OnInit {
     }, 0);
   }
 
+  /** Hover text of the Branch cell: the full branch name and the commit the run is pinned to. */
+  describeBranch(testsRun: TestsRunDescription): string {
+    if (!testsRun.Branch) {
+      return '';
+    }
+    return testsRun.Revision ? `${testsRun.Branch} @ ${testsRun.Revision}` : testsRun.Branch;
+  }
+
   onSearchChange(event: any): void {
     this.searchTerm = event.target.value.toLowerCase();
     this.filterData();
@@ -254,6 +266,7 @@ export class RunsComponent implements OnInit {
           testsRun.Name || '',
           testsRun.RepositoryName || '',
           testsRun.SuiteName || '',
+          testsRun.Branch || '',
           testsRun.GridName || ''
         ].join(' ').toLowerCase();
 

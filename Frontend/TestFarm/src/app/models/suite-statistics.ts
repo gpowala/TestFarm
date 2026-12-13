@@ -33,6 +33,9 @@ export interface SuiteTestRunInfo {
     id: number;
     name: string;
     gridName: string;
+    /** Tests branch and pinned commit of the run (not the branch of the tested build - see artifacts). */
+    branch?: string;
+    revision?: string | null;
     overallStatus: string;
     timestamp: string;
 }

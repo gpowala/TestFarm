@@ -195,6 +195,7 @@
    legends follow the theme without any script. */
 .key-pass { --key: var(--tf-pass-mark); }
 .key-fail { --key: var(--tf-fail-mark); }
+.key-error { --key: var(--tf-error-mark); }
 .key-run { --key: var(--tf-run-mark); }
 .key-queue { --key: var(--tf-queue-mark); }
 .key-s1 { --key: var(--tf-chart-1); }
@@ -255,6 +256,7 @@
 
 .arc-pass { --key: var(--tf-pass-mark); }
 .arc-fail { --key: var(--tf-fail-mark); }
+.arc-error { --key: var(--tf-error-mark); }
 .arc-run { --key: var(--tf-run-mark); }
 .arc-queue { --key: var(--tf-queue-mark); }
 

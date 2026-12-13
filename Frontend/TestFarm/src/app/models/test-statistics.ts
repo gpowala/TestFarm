@@ -17,6 +17,9 @@ export interface TestRunInfo {
     gridName: string;
     repositoryName: string;
     suiteName: string;
+    /** Tests branch and pinned commit of the run. */
+    branch?: string;
+    revision?: string | null;
     overallStatus: string;
     timestamp: string;
 }

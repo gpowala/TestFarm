@@ -233,6 +233,10 @@ class TestRun:
     id: int
     repository_name: str
     suite_name: str
+    # Branch of the tests repository the run was scheduled for; None means the repository's default branch.
+    branch: Optional[str]
+    # Commit of that branch the run is pinned to; None for runs scheduled before commits were recorded.
+    revision: Optional[str]
     name: str
     grid_name: str
     artifacts: list
@@ -253,6 +257,10 @@ class TestRun:
             id=data['Id'],
             repository_name=data['RepositoryName'],
             suite_name=data['SuiteName'],
+            # Both are absent in responses of a backend that predates branch support; the executor
+            # then uses the repository's default branch, as it always did.
+            branch=data.get('Branch') or None,
+            revision=data.get('Revision') or None,
             name=data['Name'],
             grid_name=data['GridName'],
             artifacts=artifacts,

@@ -265,6 +265,18 @@ const TestRun = sequelize.define('TestsRuns', {
     type: DataTypes.STRING,
     allowNull: true
   },
+  // Branch of the tests repository the run was scheduled for.
+  Branch: {
+    type: DataTypes.STRING,
+    allowNull: false,
+    defaultValue: 'main'
+  },
+  // Commit the branch pointed at when the run was scheduled; executors check out exactly this commit.
+  // NULL for runs scheduled before the commit was recorded.
+  Revision: {
+    type: DataTypes.STRING(40),
+    allowNull: true
+  },
   Name: {
     type: DataTypes.STRING,
     allowNull: false

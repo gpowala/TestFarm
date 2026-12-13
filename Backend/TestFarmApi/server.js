@@ -332,6 +332,8 @@ app.get('/tests-runs', async (req, res) => {
         'Id', 
         'RepositoryName',
         'SuiteName',
+        'Branch',
+        'Revision',
         'GridName',
         'Name',
         'OverallCreationTimestamp',
@@ -688,6 +690,8 @@ app.get('/tests-run-details/:testsRunId', async (req, res) => {
     const totalTests = testsResults.length;
     const passedTests = testsResults.filter(r => r.Status.toLowerCase() === 'passed').length;
     const failedTests = testsResults.filter(r => r.Status.toLowerCase() === 'failed').length;
+    // Tests that could not be executed at all (checkout, pre-step or runner failure).
+    const errorTests = testsResults.filter(r => r.Status.toLowerCase() === 'error').length;
     const queuedTests = testsResults.filter(r => r.Status.toLowerCase() === 'queued').length;
     const runningTests = testsResults.filter(r => r.Status.toLowerCase() === 'running').length;
 
@@ -726,6 +730,8 @@ app.get('/tests-run-details/:testsRunId', async (req, res) => {
       Id: testsRun.Id,
       RepositoryName: testsRun.RepositoryName,
       SuiteName: testsRun.SuiteName,
+      Branch: testsRun.Branch,
+      Revision: testsRun.Revision,
       Name: testsRun.Name,
       GridName: testsRun.GridName,
       TeamsNotificationUrl: testsRun.TeamsNotificationUrl,
@@ -740,6 +746,7 @@ app.get('/tests-run-details/:testsRunId', async (req, res) => {
       TotalTests: totalTests,
       PassedTests: passedTests,
       FailedTests: failedTests,
+      ErrorTests: errorTests,
       QueuedTests: queuedTests,
       RunningTests: runningTests
     };
@@ -780,6 +787,10 @@ app.get('/tests-run-details/:testsRunId', async (req, res) => {
  *                     type: integer
  *                   TestRunName:
  *                     type: string
+ *                   TestRunBranch:
+ *                     type: string
+ *                   TestRunRevision:
+ *                     type: string
  *                   Status:
  *                     type: string
  *                   ExecutionTime:
@@ -807,7 +818,7 @@ app.get('/test-history/:testId', async (req, res) => {
       include: [{
         model: TestRun,
         as: 'TestRun',
-        attributes: ['Name']
+        attributes: ['Name', 'Branch', 'Revision']
       }],
       order: [['ExecutionStartTimestamp', 'DESC']]
     });
@@ -816,6 +827,8 @@ app.get('/test-history/:testId', async (req, res) => {
       Id: result.Id,
       TestRunId: result.TestRunId,
       TestRunName: result.TestRun.Name,
+      TestRunBranch: result.TestRun.Branch,
+      TestRunRevision: result.TestRun.Revision,
       Status: result.Status,
       ExecutionStartTimestamp: result.ExecutionStartTimestamp,
       ExecutionEndTimestamp: result.ExecutionEndTimestamp,

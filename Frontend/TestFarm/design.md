@@ -46,11 +46,11 @@ Values are in `_tokens.css`; use the token, never the hex.
 | Text | `--tf-text`, `--tf-text-2`, `--tf-text-3` (labels, meta), `--tf-text-disabled` |
 | Lines | `--tf-border`, `--tf-border-strong` |
 | Accent (indigo) | `--tf-accent` (links, active nav, focus), `--tf-accent-solid` (+`-hover`, primary button fill), `--tf-accent-on` (text on the fill), `--tf-accent-soft` (tinted backgrounds), `--tf-accent-ring` |
-| Status | `--tf-pass`, `--tf-fail`, `--tf-run`, `--tf-queue` — each with `-soft` (pill background) and `-mark` (chart fill). In dark, a `-mark` is deliberately calmer than its text colour: large fills glare on a dark surface long before text does |
+| Status | `--tf-pass`, `--tf-fail`, `--tf-error`, `--tf-run`, `--tf-queue` — each with `-soft` (pill background) and `-mark` (chart fill). In dark, a `-mark` is deliberately calmer than its text colour: large fills glare on a dark surface long before text does |
 | Charts | `--tf-chart-1` … `--tf-chart-8` (categorical series, fixed order) |
 | Brand | `--tf-brand-spark` — the lit node in the logo, nowhere else |
 
-**Status colours mean status and nothing else.** Green/red/amber/slate are never
+**Status colours mean status and nothing else.** Green/red/plum/amber/slate are never
 used for decoration or as "series 3". Queued is slate so the accent can be indigo
 without being mistaken for a state. Table rows are never tinted by status — the
 pill in the status column is the only indicator.
@@ -82,7 +82,8 @@ value, re-run it for light and dark.
   a page needs no separate `<h1>` block.
 - **Island** (`.island`, `.island-header`, `.island-title`): the standard panel.
   Key/value rows inside are `.test-item` with a `.test-name` label and a
-  `.kv-value` value.
+  `.kv-value` value; a secondary detail after the value (the commit after a
+  branch name) is a `.kv-note`.
 - **Toolbar** (`.toolbar`): the row above a table — search grows
   (`.toolbar-grow`), filters and the primary action sit at the right. Buttons
   carry **no margin of their own**; the toolbar's gap spaces them.
@@ -93,6 +94,11 @@ value, re-run it for light and dark.
 - **Dropdowns**: `.tf-dropdown` > `.tf-dropdown-trigger` + `.tf-menu`. Add
   `.as-select` to a trigger that shows a current value (fixed width, chevron at
   the end); leave it off for action menus.
+- **Multi-select filter**: `<app-multi-select label [options] [selected]
+  (selectedChange)>` — a dropdown of checkboxes with an "All" row, used for
+  every "show these values" filter (tests branches, artifacts). All ticked means
+  no filtering, nothing ticked means nothing to show. Pass `align="left"` when it
+  sits at the start of a row.
 - **Dialogs**: `.dialog-overlay` > `.dialog-container` (`.dialog-large` for
   charts) > `.dialog-header` / `.dialog-content` / `.dialog-actions`.
   Confirmations use `.confirmation-dialog`.
@@ -113,7 +119,14 @@ One alignment rule, everywhere:
 
 Nothing is centred. Other cell modifiers: `.cell-strong` (the row's name),
 `.cell-muted` (secondary), `.mono` (data), `.fit-content` (shrink the column to
-its content), `.cell-inline` (items on one line with a gap).
+its content), `.cell-inline` (items on one line with a gap), `.cell-clip` (a
+value of unpredictable length such as a branch name: one line, clipped, full
+text in `title`).
+
+"Branch" on a tests run always means the branch of the **tests repository**
+(`TestsRun.Branch`, with the pinned commit in `Revision`). The tested build has
+its own branch on the artifact — label the run's one "Tests branch" wherever
+both can appear.
 
 A share inside a cell ("2 of 4 diffs passed") is a `.progress-bar-container`:
 the count (`.progress-bar-count`, denominator in `.of`) and the percentage
@@ -201,7 +214,7 @@ What the kit provides:
 
 Rules:
 
-- Status colours only for pass/fail/running/queued. Anything else takes series
+- Status colours only for pass/fail/error/running/queued. Anything else takes series
   colours in order (`theme.series[0]`, `[1]`, …) and keeps its colour when a
   filter hides its neighbours.
 - One y-axis per chart. Two measures with different units are two charts

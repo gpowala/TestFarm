@@ -183,6 +183,7 @@ export class TestsRunResultsComponent implements OnInit, OnDestroy {
           this.statusSegments = [
             { label: 'Passed', status: 'pass', value: data.PassedTests },
             { label: 'Failed', status: 'fail', value: data.FailedTests },
+            { label: 'Errored', status: 'error', value: data.ErrorTests ?? 0 },
             { label: 'Running', status: 'run', value: data.RunningTests },
             { label: 'Queued', status: 'queue', value: data.QueuedTests }
           ];

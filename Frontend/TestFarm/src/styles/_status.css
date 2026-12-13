@@ -9,6 +9,7 @@
 
      green  passed · completed · online · confirmed
      red    failed · offline
+     plum   error                           (could not be executed at all)
      amber  running · partial · pending     (dot pulses while running)
      slate  queued · empty · anything unknown
    ========================================================================== */
@@ -54,6 +55,11 @@
 .status-offline {
   --_fg: var(--tf-fail);
   --_bg: var(--tf-fail-soft);
+}
+
+.status-error {
+  --_fg: var(--tf-error);
+  --_bg: var(--tf-error-soft);
 }
 
 .status-running,

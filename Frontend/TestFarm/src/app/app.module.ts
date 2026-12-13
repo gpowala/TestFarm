@@ -44,6 +44,7 @@ import { ConfirmEmailComponent } from './components/auth/confirm-email/confirm-e
 import { UserProfileComponent } from './components/user-profile/user-profile.component';
 import { IconComponent } from './components/shared/icon/icon.component';
 import { BrandComponent } from './components/shared/brand/brand.component';
+import { MultiSelectComponent } from './components/shared/multi-select/multi-select.component';
 import { StatusDonutComponent } from './charts/status-donut.component';
 
 @NgModule({  declarations: [
@@ -74,6 +75,7 @@ import { StatusDonutComponent } from './charts/status-donut.component';
     UserProfileComponent,
     IconComponent,
     BrandComponent,
+    MultiSelectComponent,
     StatusDonutComponent
   ],
   imports: [

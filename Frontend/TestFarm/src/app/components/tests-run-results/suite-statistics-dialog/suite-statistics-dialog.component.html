@@ -89,23 +89,13 @@
             <option value="3months">Last 3 Months</option>
           </select>
 
-          <!-- Artifact Filter Dropdown -->
-          <div class="tf-dropdown artifact-filter-dropdown" *ngIf="artifactFilterOptions.length > 1">
-            <button class="tf-dropdown-trigger as-select" [class.active]="showArtifactFilter" (click)="toggleArtifactFilter()">
-              Artifacts: {{ getSelectedArtifactCount() }} of {{ artifactFilterOptions.length }}
-              <app-icon name="chevron-down-alt"></app-icon>
-            </button>
-            <div class="tf-menu" *ngIf="showArtifactFilter">
-              <div class="tf-menu-actions">
-                <button class="btn-toggle" (click)="selectAllArtifacts()">Select All</button>
-                <button class="btn-toggle" (click)="deselectAllArtifacts()">Deselect All</button>
-              </div>
-              <label class="tf-menu-check" *ngFor="let option of artifactFilterOptions">
-                <input type="checkbox" [(ngModel)]="option.selected" (change)="onArtifactFilterChange()">
-                <span>{{ option.label }}</span>
-              </label>
-            </div>
-          </div>
+          <!-- Branch of the tests repository the runs were scheduled from -->
+          <app-multi-select label="Tests branch" align="left" [options]="branchOptions" [selected]="selectedBranches"
+                            (selectedChange)="selectedBranches = $event; onFilterChange()"></app-multi-select>
+
+          <!-- Tested build (repository / branch of the artifacts) -->
+          <app-multi-select *ngIf="artifactOptions.length > 1" label="Artifacts" align="left" [options]="artifactOptions" [selected]="selectedArtifacts"
+                            (selectedChange)="selectedArtifacts = $event; onFilterChange()"></app-multi-select>
         </div>
 
         <div *ngIf="!hasChartData" class="empty-state compact">

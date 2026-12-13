@@ -219,7 +219,8 @@ function crosshairPlugin(theme: ChartTheme, group?: CrosshairGroup): Plugin {
 /* Status segments (drawn by StatusDonutComponent)                            */
 /* ------------------------------------------------------------------------ */
 
-export type StatusKind = 'pass' | 'fail' | 'run' | 'queue';
+/** 'error' is a test that could not be executed at all — not the same as one that ran and failed. */
+export type StatusKind = 'pass' | 'fail' | 'error' | 'run' | 'queue';
 
 export interface StatusSegment {
   label: string;

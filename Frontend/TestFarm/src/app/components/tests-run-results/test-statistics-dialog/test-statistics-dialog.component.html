@@ -93,6 +93,9 @@
               <option value="month">Last Month</option>
               <option value="3months">Last 3 Months</option>
             </select>
+            <!-- Branch of the tests repository the runs were scheduled from -->
+            <app-multi-select label="Tests branch" [options]="branchOptions" [selected]="selectedBranches"
+                              (selectedChange)="selectedBranches = $event; onFilterChange()"></app-multi-select>
           </div>
 
           <div class="chart-legend">
@@ -116,7 +119,7 @@
             <app-icon name="inbox"></app-icon>
             <div>{{ statisticsData.statistics.length === 0
               ? 'No statistics data available for this test.'
-              : 'No runs in this date range.' }}</div>
+              : 'No runs match these filters.' }}</div>
           </div>
         </div>
       </div>

@@ -22,7 +22,8 @@ async function sendTestRunCompletionMessageToTeams(testRunId) {
     queued: 0,
     running: 0,
     passed: 0,
-    failed: 0
+    failed: 0,
+    error: 0
   };
 
   counts.forEach(result => {
@@ -38,7 +39,9 @@ async function sendTestRunCompletionMessageToTeams(testRunId) {
 
   console.log(statusCounts);
 
-  const messageHeader = statusCounts.failed > 0
+  // Same rule as the run's OverallStatus (see /complete-test): a test that
+  // could not be executed ('error') fails the run just like a failed one.
+  const messageHeader = statusCounts.failed + statusCounts.error > 0
     ? `<span style='color:red; font-size:larger;'><b>Test Run FAILED!</b></span><br><br>`
     : `<span style='color:green; font-size:larger;'><b>Test Run PASSED!</b></span><br><br>`;
 
@@ -49,9 +52,11 @@ async function sendTestRunCompletionMessageToTeams(testRunId) {
 
   messageBody += `<b>Grid Name:</b> ${testRun.GridName}<br>`;
   messageBody += `<b>Repository Name:</b> ${testRun.RepositoryName}<br>`;
-  messageBody += `<b>Suite Name:</b> ${testRun.SuiteName}<br><br>`;
+  messageBody += `<b>Suite Name:</b> ${testRun.SuiteName}<br>`;
+  messageBody += `<b>Tests Branch:</b> ${testRun.Branch}${testRun.Revision ? ` @ ${testRun.Revision.slice(0, 8)}` : ''}<br><br>`;
 
-  messageBody += `<b>Total:</b> ${statusCounts['passed'] + statusCounts['failed']} | <b>Passed</b>: ${statusCounts['passed']} | <b>Failed</b>: ${statusCounts['failed']}<br><br>`;
+  const errorsSummary = statusCounts.error > 0 ? ` | <b>Errors</b>: ${statusCounts.error}` : '';
+  messageBody += `<b>Total:</b> ${statusCounts['passed'] + statusCounts['failed'] + statusCounts['error']} | <b>Passed</b>: ${statusCounts['passed']} | <b>Failed</b>: ${statusCounts['failed']}${errorsSummary}<br><br>`;
   messageBody += `Check results: <a href='${appSettings.teams.resultsUrl}/${testRunId}'>${appSettings.teams.resultsUrl}/${testRunId}</a>`;
 
   const payload = {

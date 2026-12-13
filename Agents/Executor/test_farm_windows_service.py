@@ -1,6 +1,5 @@
 import os
 import json
-from git import Repo
 import requests
 from datetime import datetime
 from dataclasses import dataclass
@@ -29,6 +28,7 @@ from testfarm_benchmarks_utils import *
 from test_farm_tests import TestCase, BenchmarkCase
 from test_farm_api import get_next_job, get_scheduled_test, get_scheduled_benchmark, register_host, unregister_host, update_host_status, complete_test, complete_benchmark, upload_diff, upload_benchmark_results, upload_temp_dir_archive, upload_output, Repository
 from test_farm_service_config import Config
+from test_farm_repository import checkout_repository
 from logging.handlers import RotatingFileHandler
 
 class CommandStatus(Enum):
@@ -109,34 +109,51 @@ class TestFarmWindowsService(win32serviceutil.ServiceFramework):
         
         logging.info(f"Logging initialized to: {log_file}")
 
-    def clone_repository(self, repository: Repository) -> str:
-        logging.info(f"Fetching {repository.name} tests repository...")
+    def clone_repository(self, repository: Repository, branch: Optional[str] = None, revision: Optional[str] = None) -> str:
+        """Brings the host's clone of the repository to the sources a job must run on.
+
+        Tests pass the branch and the pinned commit of their tests run. Benchmarks pass neither and get
+        the repository's default branch - explicitly, because the clone is shared with tests and may
+        have been left on any branch by the previous job.
+        """
+        requested = f"commit {revision} of branch {branch}" if revision else (f"branch {branch}" if branch else "default branch")
+        logging.info(f"Fetching {repository.name} tests repository ({requested})...")
 
         local_repository_dir = expand_magic_variables(f"$__TF_TESTS_REPOS_DIR__/{repository.name}")
 
-        if not os.path.exists(local_repository_dir):
-            os.makedirs(local_repository_dir, exist_ok=True)
-
         connection_string = f"https://{repository.user}:{repository.token}@{repository.url.replace('https://', '')}"
 
-        if os.path.exists(os.path.join(local_repository_dir, ".git")):
-            logging.info(f"Repository already exists. Pulling latest changes...")
-            
-            repo = Repo(local_repository_dir)
-            
-            origin = repo.remotes.origin
-            origin.set_url(connection_string)
-            origin.pull()
-            
-            logging.info(f"Successfully pulled latest changes")
-        else:
-            logging.info(f"Repository does not exist. Cloning new repository...")
+        commit = checkout_repository(local_repository_dir, connection_string, branch, revision)
 
-            Repo.clone_from(connection_string, local_repository_dir)
-            
-            logging.info(f"Successfully cloned new repository")
+        logging.info(f"Tests repository {repository.name} is at commit {commit}")
 
         return local_repository_dir
+
+    def fail_test_on_checkout_error(self, test, error: Exception):
+        """Closes a test whose sources could not be checked out.
+
+        Without this the test would stay "running" forever and its tests run would never complete.
+        The reason is uploaded as the test output so it is visible on the results page.
+        """
+        logging.error(f"Could not check out sources for test {test.test.name} (ID: {test.id}): {error}")
+
+        message_file = expand_magic_variables("$__TF_TEMP_DIR__/checkout_error.txt")
+        try:
+            os.makedirs(os.path.dirname(message_file), exist_ok=True)
+            with open(message_file, 'w', encoding='utf-8') as f:
+                f.write(f"The tests repository could not be checked out, the test was not executed.\n\n{error}\n")
+            upload_output(test, self._config, message_file)
+        except Exception as upload_error:
+            logging.error(f"Could not upload the checkout error as test output: {upload_error}")
+        finally:
+            try:
+                if os.path.exists(message_file):
+                    os.remove(message_file)
+            except Exception:
+                pass
+
+        complete_test(test, "error", self._config)
+        logging.info("Test completed with ERROR (sources not available).")
 
     def SvcStop(self):
         self._running = False
@@ -227,7 +244,11 @@ class TestFarmWindowsService(win32serviceutil.ServiceFramework):
                     self.cleanup_temp_dir()
 
                     logging.info(f"Received test: {test.test.name} (ID: {test.id})")
-                    local_repository_dir = self.clone_repository(test.repository)
+                    try:
+                        local_repository_dir = self.clone_repository(test.repository, test.test_run.branch, test.test_run.revision)
+                    except Exception as e:
+                        self.fail_test_on_checkout_error(test, e)
+                        continue
                     
                     test_description_file = f"{local_repository_dir}/{test.test.path}/test.testfarm"
                     logging.info(f"Looking for test description under {test_description_file}...")

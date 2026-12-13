@@ -7,6 +7,10 @@ export interface TestsRunDetailsDescription {
   GridName: string;
   RepositoryName: string;
   SuiteName: string;
+  /** Branch of the tests repository the run was scheduled for. */
+  Branch?: string;
+  /** Commit of that branch the run is pinned to; null for runs scheduled before commits were recorded. */
+  Revision?: string | null;
 
   OverallCreationTimestamp: string;
   OverallExecutionStartTimestamp: string;
@@ -19,6 +23,8 @@ export interface TestsRunDetailsDescription {
   RunningTests: number;
   PassedTests: number;
   FailedTests: number;
+  /** Tests that could not be executed at all. Missing from a backend that predates the field. */
+  ErrorTests?: number;
   TotalTests: number;
 
   TeamsNotificationUrl: string;

@@ -40,6 +40,14 @@
         <span class="test-name">Repository</span>
         <span class="kv-value">{{ testsRunDetails?.RepositoryName }}</span>
       </div>
+      <!-- Branch of the TESTS repository (the tested build has its own branch, listed with the artifacts) -->
+      <div class="test-item">
+        <span class="test-name">Tests branch</span>
+        <span class="kv-value mono">
+          {{ testsRunDetails?.Branch }}
+          <span class="kv-note" *ngIf="testsRunDetails?.Revision as revision" [title]="'Commit ' + revision">&#64; {{ revision | slice:0:8 }}</span>
+        </span>
+      </div>
       <div class="test-item">
         <span class="test-name">Suite</span>
         <span class="kv-value">

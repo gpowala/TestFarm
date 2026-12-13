@@ -73,6 +73,11 @@
                               Repository
                               <app-icon class="icon-sort" name="sort"></app-icon>
                           </th>
+                          <th class="column-sortable" data-sort="branch"
+                          (click)="sortTable('branch')">
+                              Branch
+                              <app-icon class="icon-sort" name="sort"></app-icon>
+                          </th>
                           <th class="column-sortable" data-sort="suite"
                           (click)="sortTable('suite')">
                               Suite
@@ -116,6 +121,10 @@
                             {{row.testsRun.RepositoryName}}
 
                           </div>
+                        </td>
+                        <td class="cell cell-muted mono">
+                          <!-- Tests branch; the pinned commit is on hover so the column stays narrow -->
+                          <div class="cell-clip" [title]="describeBranch(row.testsRun)">{{row.testsRun.Branch}}</div>
                         </td>
                         <td class="cell cell-muted">
                           <div class="cell-inline">

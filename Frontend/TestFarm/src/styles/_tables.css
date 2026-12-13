@@ -125,6 +125,14 @@ th.num {
   font-weight: 600;
 }
 
+/* A value of unpredictable length (branch names): one line, clipped, full text in its title */
+.cell-clip {
+  max-width: 200px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 /* Several inline things in one cell (name + action icons, chips …) */
 .cell-inline {
   display: inline-flex;

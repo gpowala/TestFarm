@@ -18,7 +18,7 @@ export interface ChartTheme {
   accent: string;
   /** Categorical palette, fixed order: series 1 is always series[0]. */
   series: string[];
-  status: { pass: string; fail: string; run: string; queue: string };
+  status: { pass: string; fail: string; error: string; run: string; queue: string };
   fontSans: string;
   fontMono: string;
 }
@@ -40,6 +40,7 @@ export function readChartTheme(): ChartTheme {
     status: {
       pass: token('--tf-pass-mark'),
       fail: token('--tf-fail-mark'),
+      error: token('--tf-error-mark'),
       run: token('--tf-run-mark'),
       queue: token('--tf-queue-mark')
     },

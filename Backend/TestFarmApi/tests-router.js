@@ -9,6 +9,7 @@ const router = express.Router();
 const { appSettings } = require('./appsettings');
 const { Artifact, MicroJobsQueue, Benchmark, BenchmarksRun, BenchmarkResult, Test, TestRun, TestResult, TestResultDiff, TestResultsTempDirArchive, Repository, sequelize } = require('./database');
 const { sendTestRunCompletionMessageToTeams } = require('./notifications');
+const { BranchError, normalizeBranchName, redactRepositorySecrets, newCloneDir, removeDir, cloneBranchSparse } = require('./tests-repository');
 
 cloneSparseRepository = (repository, localRepositoryDir) => {
   if (!fs.existsSync(localRepositoryDir))
@@ -98,16 +99,29 @@ router.post('/schedule-benchmarks-run', async (req, res) => {
 
 router.post('/schedule-tests-run', async (req, res) => {
   console.log('Scheduling tests run:', req.body);
-  
+
   const { RepositoryName, SuiteName, GridName, TestRunName, Artifacts, TeamsNotificationUrl } = req.body;
-  const localRepositoryDir = `${appSettings.storage.repositories}/${RepositoryName}`;  
-  
+
+  // Branch is optional: callers that do not send it keep getting the default branch.
+  let branch;
   try {
-    let repository = await Repository.findOne({ where: { Name: RepositoryName } });
+    branch = normalizeBranchName(req.body.Branch);
+  } catch (error) {
+    return res.status(400).json({ error: error.message });
+  }
+
+  let repository = null;
+  let localRepositoryDir = null;
+
+  try {
+    repository = await Repository.findOne({ where: { Name: RepositoryName } });
     requireRepositoryExists(repository);
 
-    cloneSparseRepository(repository, localRepositoryDir);
-    
+    // The suite definition and the tests are read from the requested branch, and the commit that branch
+    // points at right now is stored with the run so that every executor runs exactly these sources.
+    localRepositoryDir = newCloneDir('schedule', repository);
+    const revision = cloneBranchSparse(repository, branch, localRepositoryDir);
+
     const testsConfigPath = `${localRepositoryDir}/tests.testfarm`;
     requireFileExists(testsConfigPath);
 
@@ -118,6 +132,8 @@ router.post('/schedule-tests-run', async (req, res) => {
     let testsRun = await TestRun.create({
       RepositoryName: RepositoryName,
       SuiteName: SuiteName,
+      Branch: branch,
+      Revision: revision,
       GridName: GridName,
       Name: TestRunName,
       TeamsNotificationUrl: TeamsNotificationUrl,
@@ -157,10 +173,13 @@ router.post('/schedule-tests-run', async (req, res) => {
 
     res.status(201).json({ ...testsRun.toJSON(), failedRegistrations });
   } catch (error) {
-    res.status(500).json({ error: `Internal Server Error: ${error}` });
+    if (error instanceof BranchError) {
+      return res.status(400).json({ error: error.message });
+    }
+    // A failed git command carries the clone URL (with the repository token) in its message.
+    res.status(500).json({ error: `Internal Server Error: ${redactRepositorySecrets(error, repository)}` });
   } finally {
-    if (fs.existsSync(localRepositoryDir))
-      fs.rmdirSync(localRepositoryDir, { recursive: true });
+    removeDir(localRepositoryDir);
   }
 });
 
@@ -521,6 +540,11 @@ router.post('/complete-benchmark', async (req, res) => {
   }
 });
 
+// Test statuses that make the whole run fail. 'error' is a test that could not
+// be executed at all (checkout, pre-step or runner failure): it proved nothing,
+// so the run must not be reported as passed.
+const FAILING_TEST_STATUSES = ['failed', 'error'];
+
 router.post('/complete-test', async (req, res) => {
   const { TestResultId, Status } = req.body;
 
@@ -553,14 +577,14 @@ router.post('/complete-test', async (req, res) => {
 
     // If no more pending tests, send notification
     if (pendingTests === 0) {
-      const allTestsPassed = await TestResult.count({
+      const failingTests = await TestResult.count({
         where: {
           TestRunId: testResult.TestRunId,
-          Status: 'failed'
+          Status: FAILING_TEST_STATUSES
         }
-      }) === 0;
+      });
 
-      testsRun.OverallStatus = allTestsPassed ? 'passed' : 'failed';
+      testsRun.OverallStatus = failingTests === 0 ? 'passed' : 'failed';
       await testsRun.save();
 
       if (testsRun.TeamsNotificationUrl) {
@@ -812,7 +836,7 @@ router.get('/test/:testId/statistics', async (req, res) => {
         {
           model: TestRun,
           as: 'TestRun',
-          attributes: ['Id', 'Name', 'GridName', 'OverallCreationTimestamp', 'OverallStatus', 'Artifacts', 'RepositoryName', 'SuiteName'],
+          attributes: ['Id', 'Name', 'GridName', 'OverallCreationTimestamp', 'OverallStatus', 'Artifacts', 'RepositoryName', 'SuiteName', 'Branch', 'Revision'],
           where: {
             OverallCreationTimestamp: {
               [Sequelize.Op.gte]: threeMonthsAgo
@@ -863,6 +887,8 @@ router.get('/test/:testId/statistics', async (req, res) => {
           gridName: testResult.TestRun.GridName,
           repositoryName: testResult.TestRun.RepositoryName,
           suiteName: testResult.TestRun.SuiteName,
+          branch: testResult.TestRun.Branch,
+          revision: testResult.TestRun.Revision,
           overallStatus: testResult.TestRun.OverallStatus,
           timestamp: testResult.TestRun.OverallCreationTimestamp
         },
@@ -1003,6 +1029,8 @@ router.get('/suite/statistics', async (req, res) => {
           id: testRun.Id,
           name: testRun.Name,
           gridName: testRun.GridName,
+          branch: testRun.Branch,
+          revision: testRun.Revision,
           overallStatus: testRun.OverallStatus,
           timestamp: testRun.OverallCreationTimestamp
         },

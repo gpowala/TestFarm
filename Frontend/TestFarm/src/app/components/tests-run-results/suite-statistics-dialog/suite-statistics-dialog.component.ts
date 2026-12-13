@@ -1,9 +1,11 @@
-import { Component, OnInit, OnDestroy, Input, Output, EventEmitter, ViewChild, ElementRef, AfterViewInit, HostListener } from '@angular/core';
+import { Component, OnInit, OnDestroy, Input, Output, EventEmitter, ViewChild, ElementRef, AfterViewInit } from '@angular/core';
 import { Chart } from 'chart.js';
 import { Subscription, skip } from 'rxjs';
 import { TrendSeries, createTrendChart, readChartTheme } from '../../../charts';
 import { ThemeService } from '../../../services/theme.service';
 import { SuiteStatisticsResponse, SuiteStatisticsEntry, SuiteRunArtifact } from '../../../models/suite-statistics';
+import { MultiSelectOption } from '../../shared/multi-select/multi-select.component';
+import { DEFAULT_TESTS_BRANCH, branchFilterOptions, describeTestsBranch } from '../tests-branch';
 import { TestsApiHttpClientService } from '../../../services/tests-api-http-cient-service';
 
 /** 07/12/26 — compact enough for an axis tick. */
@@ -12,12 +14,8 @@ const shortDate = (value: string | number | Date) =>
 
 const percent = (value: number) => `${Math.round(value * 10) / 10}%`;
 
-interface ArtifactFilterOption {
-  repository: string;
-  branch: string;
-  label: string;
-  selected: boolean;
-}
+/** One tested build line: the artifact's repository and branch. */
+const artifactKey = (artifact: SuiteRunArtifact) => `${artifact.repository}|${artifact.branch}`;
 
 @Component({
   selector: 'app-suite-statistics-dialog',
@@ -47,9 +45,13 @@ export class SuiteStatisticsDialogComponent implements OnInit, AfterViewInit, On
   showDiffFailingLine: boolean = false;
   dateRange: 'all' | 'week' | 'month' | '3months' = 'month';
 
-  // Artifact filtering
-  artifactFilterOptions: ArtifactFilterOption[] = [];
-  showArtifactFilter: boolean = false;
+  // Tests-branch filter: every branch found in the data, all of them shown until the user narrows it.
+  branchOptions: MultiSelectOption[] = [];
+  selectedBranches: string[] = [];
+
+  // Artifact filter: the builds (repository / branch) the runs tested.
+  artifactOptions: MultiSelectOption[] = [];
+  selectedArtifacts: string[] = [];
 
   /** False when the selected date range holds no runs: the plot gives way to a message. */
   hasChartData = false;
@@ -88,7 +90,7 @@ export class SuiteStatisticsDialogComponent implements OnInit, AfterViewInit, On
     this.testsApiHttpClientService.getSuiteStatistics(this.repositoryName, this.suiteName).subscribe(
       (data: SuiteStatisticsResponse) => {
         this.statisticsData = data;
-        this.buildArtifactFilterOptions();
+        this.buildFilterOptions();
         this.isLoading = false;
 
         if (this.viewInitialized) {
@@ -103,52 +105,21 @@ export class SuiteStatisticsDialogComponent implements OnInit, AfterViewInit, On
     );
   }
 
-  private buildArtifactFilterOptions(): void {
+  /** Both filters start with everything ticked, i.e. showing every run. */
+  private buildFilterOptions(): void {
     if (!this.statisticsData) return;
 
-    const uniqueArtifacts = new Map<string, ArtifactFilterOption>();
+    this.branchOptions = branchFilterOptions(this.statisticsData.statistics.map(entry => entry.testRun.branch));
+    this.selectedBranches = this.branchOptions.map(option => option.value);
 
+    const artifacts = new Map<string, string>();
     for (const entry of this.statisticsData.statistics) {
       for (const artifact of entry.artifacts) {
-        const key = `${artifact.repository}|${artifact.branch}`;
-        if (!uniqueArtifacts.has(key)) {
-          uniqueArtifacts.set(key, {
-            repository: artifact.repository,
-            branch: artifact.branch,
-            label: `${artifact.repository} / ${artifact.branch}`,
-            selected: true
-          });
-        }
+        artifacts.set(artifactKey(artifact), `${artifact.repository} / ${artifact.branch}`);
       }
     }
-
-    this.artifactFilterOptions = Array.from(uniqueArtifacts.values());
-  }
-
-  toggleArtifactFilter(): void {
-    this.showArtifactFilter = !this.showArtifactFilter;
-  }
-
-  @HostListener('document:click', ['$event'])
-  onDocumentClick(event: MouseEvent): void {
-    const target = event.target as HTMLElement;
-    if (this.showArtifactFilter && !target.closest('.artifact-filter-dropdown')) {
-      this.showArtifactFilter = false;
-    }
-  }
-
-  onArtifactFilterChange(): void {
-    this.createCharts();
-  }
-
-  selectAllArtifacts(): void {
-    this.artifactFilterOptions.forEach(opt => opt.selected = true);
-    this.createCharts();
-  }
-
-  deselectAllArtifacts(): void {
-    this.artifactFilterOptions.forEach(opt => opt.selected = false);
-    this.createCharts();
+    this.artifactOptions = Array.from(artifacts, ([value, label]) => ({ value, label }));
+    this.selectedArtifacts = this.artifactOptions.map(option => option.value);
   }
 
   private getFilteredStatistics(): SuiteStatisticsEntry[] {
@@ -156,16 +127,16 @@ export class SuiteStatisticsDialogComponent implements OnInit, AfterViewInit, On
 
     let stats = [...this.statisticsData.statistics];
 
-    // Apply artifact filter
-    const selectedArtifacts = this.artifactFilterOptions.filter(opt => opt.selected);
-    if (selectedArtifacts.length > 0 && selectedArtifacts.length < this.artifactFilterOptions.length) {
-      stats = stats.filter(entry => {
-        return entry.artifacts.some(artifact =>
-          selectedArtifacts.some(filter =>
-            filter.repository === artifact.repository && filter.branch === artifact.branch
-          )
-        );
-      });
+    // Tests branch: only the ticked branches (nothing ticked = nothing to show).
+    if (this.selectedBranches.length < this.branchOptions.length) {
+      stats = stats.filter(entry => this.selectedBranches.includes(entry.testRun.branch ?? DEFAULT_TESTS_BRANCH));
+    }
+
+    // Artifacts: with everything ticked no run is dropped, so runs without artifacts stay visible.
+    if (this.selectedArtifacts.length < this.artifactOptions.length) {
+      stats = stats.filter(entry =>
+        entry.artifacts.some(artifact => this.selectedArtifacts.includes(artifactKey(artifact)))
+      );
     }
 
     // Apply date range filter
@@ -205,7 +176,10 @@ export class SuiteStatisticsDialogComponent implements OnInit, AfterViewInit, On
 
   /** Facts about one run, shown under the values in both charts' tooltips. */
   private describeRun(stat: SuiteStatisticsEntry): string[] {
-    const lines = [`Status: ${stat.testRun.overallStatus}`];
+    const lines = [
+      `Tests branch: ${describeTestsBranch(stat.testRun.branch, stat.testRun.revision)}`,
+      `Status: ${stat.testRun.overallStatus}`
+    ];
     if (stat.artifacts.length > 0) {
       lines.push(`Build: ${stat.artifacts[0].buildName}`);
     }
@@ -389,7 +363,4 @@ export class SuiteStatisticsDialogComponent implements OnInit, AfterViewInit, On
     return 'stable';
   }
 
-  getSelectedArtifactCount(): number {
-    return this.artifactFilterOptions.filter(o => o.selected).length;
-  }
 }
