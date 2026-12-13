@@ -1,18 +1,17 @@
 import * as pako from 'pako';
 
-import { Component, OnInit, AfterViewInit, ElementRef, ViewChild, OnDestroy, HostListener } from '@angular/core';
+import { Component, OnInit, OnDestroy, HostListener } from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
 import { TestsRunResultDescription } from '../../models/tests-run-result-description';
 import { TestsApiHttpClientService } from '../../services/tests-api-http-cient-service';
 import { catchError, retry, tap, throwError, of } from 'rxjs';
 import { TestsRunResultDiffDescription } from 'src/app/models/tests-run-result-diff-description';
 import { TestsRunDetailsDescription } from 'src/app/models/tests-run-details-description';
-import { Chart, ChartConfiguration, registerables } from 'chart.js';
+import { StatusSegment } from 'src/app/charts';
 import { Artifact } from 'src/app/models/artifact';
 import { AuthService } from 'src/app/services/auth.service';
 import { RebaselineProgressEvent } from 'src/app/models/rebaseline-progress-event';
 
-Chart.register(...registerables);
 
 class TestsRunResultDescriptionRow {
   active: boolean = false;
@@ -41,9 +40,7 @@ class RebaselineItemProgress {
   templateUrl: './tests-run-results.component.html',
   styleUrls: ['./tests-run-results.component.css']
 })
-export class TestsRunResultsComponent implements OnInit, AfterViewInit, OnDestroy {
-  @ViewChild('resultsChart', { static: false }) statusChartRef!: ElementRef<HTMLCanvasElement>;
-
+export class TestsRunResultsComponent implements OnInit, OnDestroy {
   testsRunId: string | null = null;
 
   testsRunDetails: TestsRunDetailsDescription | null = null;
@@ -57,8 +54,8 @@ export class TestsRunResultsComponent implements OnInit, AfterViewInit, OnDestro
 
   searchTerm: string = '';
 
-  statusChart: Chart | null = null;
-  private viewInitialized = false;
+  /** Tests by state, for the ring in the Results island (first one is the headline). */
+  statusSegments: StatusSegment[] = [];
 
   showColumnSelector: boolean = false;
   columnVisibility = {
@@ -112,22 +109,7 @@ export class TestsRunResultsComponent implements OnInit, AfterViewInit, OnDestro
     this.fetchTestsRunResultsData();
   }
 
-  ngAfterViewInit() {
-    this.viewInitialized = true;
-    console.log('View initialized, statusChartRef:', this.statusChartRef);
-
-    // Use setTimeout to ensure the view is fully rendered
-    setTimeout(() => {
-      if (this.testsRunDetails) {
-        this.createStatusChart(this.testsRunDetails);
-      }
-    }, 0);
-  }
-
   ngOnDestroy() {
-    if (this.statusChart) {
-      this.statusChart.destroy();
-    }
     if (this.rebaselineSubscription) {
       this.rebaselineSubscription.unsubscribe();
       this.rebaselineSubscription = null;
@@ -198,139 +180,18 @@ export class TestsRunResultsComponent implements OnInit, AfterViewInit, OnDestro
         (data: TestsRunDetailsDescription) => {
           this.testsRunDetails = data;
           console.log('Fetched tests run details:', this.testsRunDetails);
-
-          // Only create chart if view is initialized, with a small delay to ensure DOM is ready
-          if (this.viewInitialized) {
-            setTimeout(() => {
-              this.createStatusChart(data);
-            }, 100);
-          }
+          this.statusSegments = [
+            { label: 'Passed', status: 'pass', value: data.PassedTests },
+            { label: 'Failed', status: 'fail', value: data.FailedTests },
+            { label: 'Running', status: 'run', value: data.RunningTests },
+            { label: 'Queued', status: 'queue', value: data.QueuedTests }
+          ];
         },
         (error: any) => {
           console.error('Error fetching tests run details data:', error);
         }
       );
     }
-  }
-
-  private createStatusChart(testsRunDetails: TestsRunDetailsDescription) {
-    if (!testsRunDetails) {
-      console.log('No test run details available for chart creation.');
-      return;
-    }
-
-    console.log('Attempting to create chart, statusChartRef:', this.statusChartRef);
-
-    if (!this.statusChartRef || !this.statusChartRef.nativeElement) {
-      console.log('Canvas element not found via ViewChild, trying direct DOM access as fallback...');
-
-      // Fallback to direct DOM access
-      const ctx = document.querySelector('canvas[data-chart="results"]') as HTMLCanvasElement;
-      if (!ctx) {
-        console.error('No canvas element found for chart creation - neither ViewChild nor DOM query worked');
-        return;
-      }
-
-      console.log('Using fallback canvas element');
-      this.createChartWithContext(ctx, testsRunDetails);
-      return;
-    }
-
-    const ctx = this.statusChartRef.nativeElement;
-    console.log('Creating status chart with ViewChild canvas, data:', testsRunDetails);
-    this.createChartWithContext(ctx, testsRunDetails);
-  }
-
-  private createChartWithContext(ctx: HTMLCanvasElement, testsRunDetails: TestsRunDetailsDescription) {
-    const testCounts = [
-      testsRunDetails.PassedTests,
-      testsRunDetails.FailedTests,
-      testsRunDetails.RunningTests,
-      testsRunDetails.QueuedTests,
-      0
-    ];
-
-    const data = {
-      labels: [
-        `Passed (${testsRunDetails.PassedTests})`,
-        `Failed (${testsRunDetails.FailedTests})`,
-        `Running (${testsRunDetails.RunningTests})`,
-        `Queued (${testsRunDetails.QueuedTests})`,
-        `Total (${testsRunDetails.PassedTests + testsRunDetails.FailedTests + testsRunDetails.RunningTests + testsRunDetails.QueuedTests})`
-      ],
-      datasets: [{
-        data: testCounts,
-        backgroundColor: [
-          '#4caf50', // Green for passed
-          '#f44336', // Red for failed
-          '#ff9800', // Orange for running
-          '#2196f3', // Blue for queued
-          '#ffffff00' // Transparent for total
-        ],
-        // borderColor: '#ffffff',
-        // borderWidth: 3,
-        cutout: '60%',
-        hoverOffset: 8,
-        // hoverBorderWidth: 4
-      }]
-    };
-
-    const config: ChartConfiguration<'doughnut'> = {
-      type: 'doughnut',
-      data: data,
-      options: {
-        responsive: true,
-        maintainAspectRatio: false,
-        plugins: {
-          legend: {
-            display: true,
-            position: 'right',
-            labels: {
-              padding: 15,
-              usePointStyle: true,
-              pointStyle: 'circle',
-              font: {
-                size: 13,
-                weight: 500
-              }
-            }
-          },
-          tooltip: {
-            backgroundColor: 'rgba(0, 0, 0, 0.8)',
-            titleColor: '#ffffff',
-            bodyColor: '#ffffff',
-            borderColor: '#ffffff',
-            borderWidth: 1,
-            cornerRadius: 8,
-            displayColors: true,
-            callbacks: {
-              label: (context) => {
-                const label = context.label || '';
-                const value = context.parsed;
-                const total = this.testsRunDetails!.TotalTests;
-                const percentage = total > 0 ? ((value / total) * 100).toFixed(1) : '0';
-                return `${label}: ${value} tests (${percentage}%)`;
-              }
-            }
-          }
-        },
-        elements: {
-          arc: {
-            borderRadius: 4
-          }
-        },
-        layout: {
-          padding: {
-            top: 20,
-            bottom: 20,
-            left: 10,
-            right: 10
-          }
-        }
-      }
-    };
-
-    this.statusChart = new Chart(ctx, config);
   }
 
   downloadTempDirArchive(testResultId: number) {
@@ -518,15 +379,11 @@ export class TestsRunResultsComponent implements OnInit, AfterViewInit, OnDestro
 
     const total = result.Diffs.length;
     const passed = result.Diffs.filter(diff => diff.Status === 'passed' || diff.Status === 'pass').length;
-    const percentage = Math.round((passed / total) * 100);
+    // Rounding must not claim "all" or "none" when that is not the case
+    const exact = (passed / total) * 100;
+    const percentage = passed === total ? 100 : passed === 0 ? 0 : Math.min(99, Math.max(1, Math.round(exact)));
 
     return { percentage, passed, total };
-  }
-
-  progressSegments = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
-
-  filledSegments(percentage: number): number {
-    return Math.round(percentage / 10);
   }
 
 
@@ -805,20 +662,6 @@ export class TestsRunResultsComponent implements OnInit, AfterViewInit, OnDestro
   toggleColumn(column: keyof typeof this.columnVisibility): void {
     this.columnVisibility[column] = !this.columnVisibility[column];
     this.saveColumnVisibilityPreferences();
-  }
-
-  onLabelMouseEnter(event: Event): void {
-    const target = event.currentTarget as HTMLElement;
-    if (target) {
-      target.style.backgroundColor = '#f8f9fa';
-    }
-  }
-
-  onLabelMouseLeave(event: Event): void {
-    const target = event.currentTarget as HTMLElement;
-    if (target) {
-      target.style.backgroundColor = 'transparent';
-    }
   }
 
   onColumnVisibilityChange(): void {

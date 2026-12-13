@@ -12,42 +12,40 @@
   </div>
   <div class="islands-grid">
     <div class="island island-large">
-      <div style="display: flex; gap: 1rem; margin-bottom: 1.5rem; flex-wrap: wrap; align-items: center;">
-        <div style="flex: 1; min-width: 200px;">
-          <input type="text" id="dataSearch" placeholder="Search grids or hosts..."
+      <div class="toolbar">
+        <div class="toolbar-grow search-field">
+          <input class="search-input" type="text" id="dataSearch" placeholder="Search grids or hosts" aria-label="Search grids or hosts"
             [(ngModel)]="searchTerm"
-            (input)="onSearchChange($event)"
-            style="width: 100%; padding: 0.75rem; border: 1px solid #e9ecef; border-radius: 8px; background: linear-gradient(315deg, #f8f9fa 0%, #ffffff 100%); font-size: 0.875rem; transition: all 0.2s ease;">
+            (input)="onSearchChange($event)">
         </div>
       </div>
       <div class="data-table-wrap">
         <table id="gridsTable" class="data-table">
           <thead>
             <tr>
-              <th class="column fit-content">
-              </th>
+              <th class="column fit-content"><span class="sr-only">Expand</span></th>
               <th class="column-sortable fit-content" data-sort="id" (click)="sortTable('id')">
                 Id
-                <app-icon name="sort" style="width: 12px; height: 12px; display: inline-block; margin-left: 0.5rem; opacity: 0.5;"></app-icon>
+                <app-icon class="icon-sort" name="sort"></app-icon>
               </th>
-              <th class="column-sortable" data-sort="name" style="text-align: center;" (click)="sortTable('name')">
+              <th class="column-sortable" data-sort="name" (click)="sortTable('name')">
                 Name
-                <app-icon name="sort" style="width: 12px; height: 12px; display: inline-block; margin-left: 0.5rem; opacity: 0.5;"></app-icon>
+                <app-icon class="icon-sort" name="sort"></app-icon>
               </th>
-              <th class="column" style="text-align: center;">
+              <th class="column">
                 Status
               </th>
-              <th class="column-sortable fit-content" data-sort="hosts" style="text-align: center;" (click)="sortTable('hosts')">
+              <th class="column-sortable fit-content num" data-sort="hosts" (click)="sortTable('hosts')">
                 Hosts
-                <app-icon name="sort" style="width: 12px; height: 12px; display: inline-block; margin-left: 0.5rem; opacity: 0.5;"></app-icon>
+                <app-icon class="icon-sort" name="sort"></app-icon>
               </th>
-              <th class="column-sortable" data-sort="created" style="text-align: center;" (click)="sortTable('created')">
+              <th class="column-sortable" data-sort="created" (click)="sortTable('created')">
                 Created
-                <app-icon name="sort" style="width: 12px; height: 12px; display: inline-block; margin-left: 0.5rem; opacity: 0.5;"></app-icon>
+                <app-icon class="icon-sort" name="sort"></app-icon>
               </th>
-              <th class="column-sortable" data-sort="updated" style="text-align: center;" (click)="sortTable('updated')">
+              <th class="column-sortable" data-sort="updated" (click)="sortTable('updated')">
                 Last Update
-                <app-icon name="sort" style="width: 12px; height: 12px; display: inline-block; margin-left: 0.5rem; opacity: 0.5;"></app-icon>
+                <app-icon class="icon-sort" name="sort"></app-icon>
               </th>
             </tr>
           </thead>
@@ -56,40 +54,40 @@
               <!-- Grid Row -->
               <tr class="grid-row">
                 <td class="cell">
-                  <button class="expand-btn" (click)="toggleExpand(row, $event)" [class.expanded]="row.expanded">
-                    <app-icon name="chevron-right-bold" style="width:16px;height:16px;"></app-icon>
+                  <button class="icon-button expand-btn" (click)="toggleExpand(row, $event)" [class.expanded]="row.expanded" [attr.aria-expanded]="row.expanded" aria-label="Show hosts">
+                    <app-icon class="icon-btn" name="chevron-right-bold"></app-icon>
                   </button>
                 </td>
-                <td class="cell">
+                <td class="cell cell-muted mono">
                   {{row.grid.Id}}
                 </td>
                 <td class="cell">
-                  <div style="display: flex; gap: 5px; justify-content: center; align-items: center;">
-                    <span class="grid-name">{{row.grid.Name}}</span>
+                  <div class="cell-inline">
+                    <span class="cell-strong">{{row.grid.Name}}</span>
                   </div>
                 </td>
                 <td class="cell">
-                  <div style="display: flex; gap: 5px; justify-content: center; align-items: center;">
+                  <div class="cell-inline">
                     <span class="test-status status-{{ getGridStatus(row.grid) }}">{{ getGridStatus(row.grid) }}</span>
                   </div>
                 </td>
-                <td class="cell">
-                  <span class="host-count">{{row.grid.Hosts.length}}</span>
+                <td class="cell num">
+                  {{row.grid.Hosts.length}}
                 </td>
-                <td class="cell">
-                  <div style="display: flex; gap: 5px; justify-content: center; align-items: center;">
+                <td class="cell cell-muted mono">
+                  <div class="cell-inline">
                     {{ row.grid.CreationTimestamp | date:'dd/MM/yyyy HH:mm' }}
                   </div>
                 </td>
-                <td class="cell">
-                  <div style="display: flex; gap: 5px; justify-content: center; align-items: center;">
+                <td class="cell cell-muted mono">
+                  <div class="cell-inline">
                     {{ row.grid.LastUpdateTimestamp | date:'dd/MM/yyyy HH:mm' }}
                   </div>
                 </td>
               </tr>
               <!-- Hosts Sub-table Row -->
-              <tr *ngIf="row.expanded" class="hosts-row">
-                <td colspan="7" style="padding: 0;">
+              <tr *ngIf="row.expanded" class="row-detail">
+                <td colspan="7">
                   <div class="subtable-wrap">
                     <table class="subtable">
                       <thead>
@@ -97,27 +95,27 @@
                           <th>Hostname</th>
                           <th>Type</th>
                           <th>Status</th>
-                          <th>Cores</th>
-                          <th>RAM</th>
+                          <th class="num">Cores</th>
+                          <th class="num">RAM</th>
                           <th>Created</th>
                           <th>Last Update</th>
                         </tr>
                       </thead>
                       <tbody>
                         <tr *ngFor="let host of row.grid.Hosts">
-                          <td>{{host.Hostname}}</td>
-                          <td>{{host.Type}}</td>
+                          <td class="mono cell-strong">{{host.Hostname}}</td>
+                          <td class="cell-muted">{{host.Type}}</td>
                           <td>
                             <span class="test-status status-{{ getHostStatus(host) }}">{{ host.Status }}</span>
                           </td>
-                          <td>{{host.Cores}}</td>
-                          <td>{{host.RAM}} GB</td>
-                          <td>{{ host.CreationTimestamp | date:'dd/MM/yyyy HH:mm' }}</td>
-                          <td>{{ host.LastUpdateTimestamp | date:'dd/MM/yyyy HH:mm' }}</td>
+                          <td class="num">{{host.Cores}}</td>
+                          <td class="num">{{host.RAM}} GB</td>
+                          <td class="cell-muted mono">{{ host.CreationTimestamp | date:'dd/MM/yyyy HH:mm' }}</td>
+                          <td class="cell-muted mono">{{ host.LastUpdateTimestamp | date:'dd/MM/yyyy HH:mm' }}</td>
                         </tr>
                       </tbody>
                     </table>
-                    <div *ngIf="row.grid.Hosts.length === 0" class="no-hosts">
+                    <div *ngIf="row.grid.Hosts.length === 0" class="empty-state compact">
                       No hosts registered in this grid
                     </div>
                   </div>
@@ -127,8 +125,8 @@
           </tbody>
         </table>
       </div>
-      <div id="noResults" *ngIf="filteredGridsRows.length === 0" style="text-align: center; padding: 2rem; color: #6c757d;">
-        <app-icon name="comment" style="width: 48px; height: 48px; margin-bottom: 1rem; opacity: 0.5;"></app-icon>
+      <div class="empty-state" id="noResults" *ngIf="filteredGridsRows.length === 0">
+        <app-icon name="comment"></app-icon>
         <div>{{ searchTerm ? 'No grids match your search criteria' : 'No grids found' }}</div>
       </div>
     </div>

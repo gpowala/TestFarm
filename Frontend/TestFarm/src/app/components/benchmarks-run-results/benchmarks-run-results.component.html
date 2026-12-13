@@ -24,16 +24,12 @@
       </div>
       <div class="test-item">
         <span class="test-name">Name</span>
-        <span style="color: #6c757d; font-size: 0.875rem;">{{ benchmarksRunDetails?.Name }}</span>
+        <span class="kv-value">{{ benchmarksRunDetails?.Name }}</span>
       </div>
       <div class="test-item">
         <span class="test-name">Artifacts</span>
         <ng-container *ngIf="getArtifactNames(benchmarksRunDetails?.Artifacts ?? []) as artifactNames">
-          <span
-            class="artifact-names"
-            [title]="artifactNames"
-            style="color: #6c757d; font-size: 0.875rem; cursor: help; text-decoration: underline dotted;"
-          >
+          <span class="kv-value" [title]="artifactNames">
             {{ artifactNames.length > 30
               ? (artifactNames | slice: 0:30) + '...'
               : artifactNames }}
@@ -42,15 +38,15 @@
       </div>
       <div class="test-item">
         <span class="test-name">Repository</span>
-        <span style="color: #6c757d; font-size: 0.875rem;">{{ benchmarksRunDetails?.RepositoryName }}</span>
+        <span class="kv-value">{{ benchmarksRunDetails?.RepositoryName }}</span>
       </div>
       <div class="test-item">
         <span class="test-name">Suite</span>
-        <span style="color: #6c757d; font-size: 0.875rem;">{{ benchmarksRunDetails?.SuiteName }}</span>
+        <span class="kv-value">{{ benchmarksRunDetails?.SuiteName }}</span>
       </div>
       <div class="test-item">
         <span class="test-name">Grid</span>
-        <span style="color: #6c757d; font-size: 0.875rem;">{{ benchmarksRunDetails?.GridName }}</span>
+        <span class="kv-value">{{ benchmarksRunDetails?.GridName }}</span>
       </div>
     </div>
 
@@ -63,19 +59,19 @@
       </div>
       <div class="test-item">
           <span class="test-name">Scheduled</span>
-          <span style="color: #6c757d; font-size: 0.875rem;">{{ benchmarksRunDetails?.OverallCreationTimestamp | date:'dd/MM/yyyy HH:mm:ss' }}</span>
+          <span class="kv-value mono">{{ benchmarksRunDetails?.OverallCreationTimestamp | date:'dd/MM/yyyy HH:mm:ss' }}</span>
       </div>
       <div class="test-item">
           <span class="test-name">Started</span>
-          <span style="color: #6c757d; font-size: 0.875rem;">{{ benchmarksRunDetails?.OverallExecutionStartTimestamp | date:'dd/MM/yyyy HH:mm:ss' }}</span>
+          <span class="kv-value mono">{{ benchmarksRunDetails?.OverallExecutionStartTimestamp | date:'dd/MM/yyyy HH:mm:ss' }}</span>
       </div>
       <div class="test-item">
           <span class="test-name">Finished</span>
-          <span style="color: #6c757d; font-size: 0.875rem;">{{ benchmarksRunDetails?.OverallExecutionEndTimestamp ? (benchmarksRunDetails?.OverallExecutionEndTimestamp | date:'dd/MM/yyyy HH:mm:ss') : 'N/A' }}</span>
+          <span class="kv-value mono">{{ benchmarksRunDetails?.OverallExecutionEndTimestamp ? (benchmarksRunDetails?.OverallExecutionEndTimestamp | date:'dd/MM/yyyy HH:mm:ss') : 'N/A' }}</span>
       </div>
       <div class="test-item">
           <span class="test-name">Duration</span>
-          <span style="color: #6c757d; font-size: 0.875rem;">
+          <span class="kv-value mono">
             {{ benchmarksRunDetails?.TotalDurationMs
                 ? (((benchmarksRunDetails?.TotalDurationMs ?? 0) / 60000) | number:'1.0-0') + 'm ' +
                   ((((benchmarksRunDetails?.TotalDurationMs ?? 0) / 1000) % 60) | number:'1.0-0') + 's'
@@ -84,7 +80,7 @@
       </div>
       <div class="test-item">
           <span class="test-name">Status</span>
-          <span style="color: #6c757d; font-size: 0.875rem;">
+          <span class="kv-value">
             <span class="test-status"
                     [ngClass]="{
                       'status-passed': benchmarksRunDetails?.OverallStatus === 'completed',
@@ -97,25 +93,28 @@
       </div>
     </div>
 
-    <div class="island-chart">
-      <canvas id="main-results-chart" data-chart="results"></canvas>
+    <div class="island">
+      <div class="island-header">
+          <h3 class="island-title">
+              <app-icon name="activity" class="island-icon"></app-icon>
+              Results
+          </h3>
+      </div>
+      <app-status-donut [segments]="statusSegments" caption="completed" label="Share of benchmarks by status"></app-status-donut>
     </div>
   </div>
   <div class="islands-grid">
       <div class="island island-large">
-          <div style="display: flex; gap: 1rem; margin-bottom: 1.5rem; flex-wrap: wrap;">
-              <div style="flex: 1; min-width: 200px;">
-                  <input type="text" id="dataSearch" placeholder="Search..."
-                      [(ngModel)]="searchTerm"
-                      style="width: 100%; padding: 0.75rem; border: 1px solid #e9ecef; border-radius: 8px; background: linear-gradient(315deg, #f8f9fa 0%, #ffffff 100%); font-size: 0.875rem; transition: all 0.2s ease;">
+          <div class="toolbar">
+              <div class="toolbar-grow search-field">
+                  <input class="search-input" type="text" id="dataSearch" placeholder="Search benchmarks" aria-label="Search benchmarks"
+                      [(ngModel)]="searchTerm">
               </div>
-          </div>
-          <div style="display: flex; gap: 1rem; margin-bottom: 1.5rem; flex-wrap: wrap;">
             <div class="tf-dropdown">
-              <button id="results-presentation-selector" class="tf-dropdown-trigger" style="min-width: 150px; justify-content: space-between;"
+              <button id="results-presentation-selector" class="tf-dropdown-trigger as-select"
                       [class.active]="openHeaderFilter === 'iterations'" (click)="toggleHeaderFilter('iterations')">
                 {{ iterationsViewPresets[selectedIterationsView] }}
-                <app-icon name="chevron-down-alt" style="width:14px;height:14px;"></app-icon>
+                <app-icon class="icon-sm" name="chevron-down-alt"></app-icon>
               </button>
               <div class="tf-menu" *ngIf="openHeaderFilter === 'iterations'">
                 <button class="tf-menu-item" *ngFor="let view of iterationsViewPresets | keyvalue"
@@ -123,10 +122,10 @@
               </div>
             </div>
             <div class="tf-dropdown">
-              <button id="results-profile-selector" class="tf-dropdown-trigger" style="min-width: 150px; justify-content: space-between;"
+              <button id="results-profile-selector" class="tf-dropdown-trigger as-select"
                       [class.active]="openHeaderFilter === 'profile'" (click)="toggleHeaderFilter('profile')">
                 {{ profileViewPresets[selectedProfileView] }}
-                <app-icon name="chevron-down-alt" style="width:14px;height:14px;"></app-icon>
+                <app-icon class="icon-sm" name="chevron-down-alt"></app-icon>
               </button>
               <div class="tf-menu" *ngIf="openHeaderFilter === 'profile'">
                 <button class="tf-menu-item" *ngFor="let view of profileViewPresets | keyvalue"
@@ -138,49 +137,49 @@
               <table id="benchmarksRunResultsTable" class="data-table">
                   <thead>
                       <tr>
-                          <!-- <th class="column-sortable fit-content" data-sort="path" style="text-align: left;"
+                          <!-- <th class="column-sortable fit-content" data-sort="path"
                           (click)="sortTable('path')">
                               Path
-                              <app-icon name="sort" style="width: 16px; height: 16px; display: inline-block; margin-left: 0.5rem; opacity: 0.5;"></app-icon>
+                              <app-icon class="icon-sort" name="sort"></app-icon>
                           </th> -->
-                          <th class="column-sortable fit-content" data-sort="name" style="text-align: left;"
+                          <th class="column-sortable" data-sort="name"
                           (click)="sortTable('name')">
                               Name
-                              <app-icon name="sort" style="width: 12px; height: 12px; display: inline-block; margin-left: 0.5rem; opacity: 0.5;"></app-icon>
+                              <app-icon class="icon-sort" name="sort"></app-icon>
                           </th>
-                          <th class="column fit-content" style="text-align: center;">I</th>
-                          <th class="column-sortable fit-content" data-sort="status" style="text-align: center;"
+                          <th class="column fit-content num" title="Iterations">Iter.</th>
+                          <th class="column-sortable fit-content" data-sort="status"
                           (click)="sortTable('status')">
                               Status
-                              <app-icon name="sort" style="width: 12px; height: 12px; display: inline-block; margin-left: 0.5rem; opacity: 0.5;"></app-icon>
+                              <app-icon class="icon-sort" name="sort"></app-icon>
                           </th>
 
-                          <th class="column fit-content" style="text-align: center;">Duration</th>
+                          <th class="column fit-content num">Duration</th>
 
-                          <th *ngIf="metricsColumnsVisibility['cpu_min_percent']" class="column fit-content" style="text-align: center;">cpu-min [%]</th>
-                          <th *ngIf="metricsColumnsVisibility['cpu_max_percent']" class="column fit-content" style="text-align: center;">cpu-max [%]</th>
-                          <th *ngIf="metricsColumnsVisibility['cpu_avg_percent']" class="column fit-content" style="text-align: center;">cpu-avg [%]</th>
-                          <th *ngIf="metricsColumnsVisibility['cpu_total_time']" class="column fit-content" style="text-align: center;">cpu-total [s]</th>
-                          <th *ngIf="metricsColumnsVisibility['cpu_total_user_time']" class="column fit-content" style="text-align: center;">cpu-total-user [s]</th>
-                          <th *ngIf="metricsColumnsVisibility['cpu_total_system_time']" class="column fit-content" style="text-align: center;">cpu-total-system [s]</th>
-                          <th *ngIf="metricsColumnsVisibility['cpu_efficiency']" class="column fit-content" style="text-align: center;">cpu-efficiency [%]</th>
+                          <th *ngIf="metricsColumnsVisibility['cpu_min_percent']" class="column fit-content num">cpu-min [%]</th>
+                          <th *ngIf="metricsColumnsVisibility['cpu_max_percent']" class="column fit-content num">cpu-max [%]</th>
+                          <th *ngIf="metricsColumnsVisibility['cpu_avg_percent']" class="column fit-content num">cpu-avg [%]</th>
+                          <th *ngIf="metricsColumnsVisibility['cpu_total_time']" class="column fit-content num">cpu-total [s]</th>
+                          <th *ngIf="metricsColumnsVisibility['cpu_total_user_time']" class="column fit-content num">cpu-total-user [s]</th>
+                          <th *ngIf="metricsColumnsVisibility['cpu_total_system_time']" class="column fit-content num">cpu-total-system [s]</th>
+                          <th *ngIf="metricsColumnsVisibility['cpu_efficiency']" class="column fit-content num">cpu-efficiency [%]</th>
 
-                          <th *ngIf="metricsColumnsVisibility['mem_avg_rss_mb']" class="column fit-content" style="text-align: center;">ram-avg [MB]</th>
-                          <th *ngIf="metricsColumnsVisibility['mem_max_rss_mb']" class="column fit-content" style="text-align: center;">ram-max [MB]</th>
-                          <th *ngIf="metricsColumnsVisibility['io_total_read_mb']" class="column fit-content" style="text-align: center;">io-total-read [MB]</th>
-                          <th *ngIf="metricsColumnsVisibility['io_total_write_mb']" class="column fit-content" style="text-align: center;">io-total-write [MB]</th>
-                          <th *ngIf="metricsColumnsVisibility['net_avg_connections']" class="column fit-content" style="text-align: center;">net-avg-conn</th>
-                          <th *ngIf="metricsColumnsVisibility['net_max_connections']" class="column fit-content" style="text-align: center;">net-max-conn</th>
-                          <th *ngIf="metricsColumnsVisibility['net_total_recv_mb']" class="column fit-content" style="text-align: center;">net-total-recv [MB]</th>
-                          <th *ngIf="metricsColumnsVisibility['net_total_sent_mb']" class="column fit-content" style="text-align: center;">net-total-sent [MB]</th>
+                          <th *ngIf="metricsColumnsVisibility['mem_avg_rss_mb']" class="column fit-content num">ram-avg [MB]</th>
+                          <th *ngIf="metricsColumnsVisibility['mem_max_rss_mb']" class="column fit-content num">ram-max [MB]</th>
+                          <th *ngIf="metricsColumnsVisibility['io_total_read_mb']" class="column fit-content num">io-total-read [MB]</th>
+                          <th *ngIf="metricsColumnsVisibility['io_total_write_mb']" class="column fit-content num">io-total-write [MB]</th>
+                          <th *ngIf="metricsColumnsVisibility['net_avg_connections']" class="column fit-content num">net-avg-conn</th>
+                          <th *ngIf="metricsColumnsVisibility['net_max_connections']" class="column fit-content num">net-max-conn</th>
+                          <th *ngIf="metricsColumnsVisibility['net_total_recv_mb']" class="column fit-content num">net-total-recv [MB]</th>
+                          <th *ngIf="metricsColumnsVisibility['net_total_sent_mb']" class="column fit-content num">net-total-sent [MB]</th>
 
-                          <th *ngIf="metricsColumnsVisibility['proc_avg_connections']" class="column fit-content" style="text-align: center;">net-avg-conn</th>
-                          <th *ngIf="metricsColumnsVisibility['proc_max_connections']" class="column fit-content" style="text-align: center;">net-max-conn</th>
-                          <th *ngIf="metricsColumnsVisibility['proc_avg_fd_handles']" class="column fit-content" style="text-align: center;">fd-handles-avg</th>
-                          <th *ngIf="metricsColumnsVisibility['proc_max_fd_handles']" class="column fit-content" style="text-align: center;">fd-handles-max</th>
-                          <th *ngIf="metricsColumnsVisibility['proc_avg_threads']" class="column fit-content" style="text-align: center;">threads-avg</th>
-                          <th *ngIf="metricsColumnsVisibility['proc_max_threads']" class="column fit-content" style="text-align: center;">threads-max</th>
-                          <th *ngIf="metricsColumnsVisibility['proc_total_context_switches']" class="column fit-content" style="text-align: center;">context-switch-total</th>
+                          <th *ngIf="metricsColumnsVisibility['proc_avg_connections']" class="column fit-content num">net-avg-conn</th>
+                          <th *ngIf="metricsColumnsVisibility['proc_max_connections']" class="column fit-content num">net-max-conn</th>
+                          <th *ngIf="metricsColumnsVisibility['proc_avg_fd_handles']" class="column fit-content num">fd-handles-avg</th>
+                          <th *ngIf="metricsColumnsVisibility['proc_max_fd_handles']" class="column fit-content num">fd-handles-max</th>
+                          <th *ngIf="metricsColumnsVisibility['proc_avg_threads']" class="column fit-content num">threads-avg</th>
+                          <th *ngIf="metricsColumnsVisibility['proc_max_threads']" class="column fit-content num">threads-max</th>
+                          <th *ngIf="metricsColumnsVisibility['proc_total_context_switches']" class="column fit-content num">context-switch-total</th>
                   </thead>
                   <tbody>
                     <ng-container *ngFor="let row of filteredBenchmarksResultsRows">
@@ -192,142 +191,92 @@
                             </div>
                           </td> -->
                           <td class="cell">
-                            <div style="display: flex; padding: 0.5rem; justify-content: flex-start; align-items: center;">
-                              {{row.result.BenchmarkName}}
-                              <a href="#" class="row-action-link" data-tooltip="Benchmark steps" style="margin-left: 0.5rem;" (click)="toggleBenchmarkSteps(row); $event.preventDefault();">
-                                <app-icon name="chip" style="width:22px;height:22px;"></app-icon>
-                              </a>
-                              <a href="#" class="row-action-link" data-tooltip="Benchmark charts" style="margin-left: 0.5rem;" (click)="toggleBenchmarkCharts(row); $event.preventDefault();">
-                                <app-icon name="share" style="width:22px;height:22px;"></app-icon>
-                              </a>
+                            <div class="cell-inline">
+                              <span class="cell-strong">{{row.result.BenchmarkName}}</span>
+                              <span class="toggle-group" role="group" aria-label="Show for this benchmark">
+                                <button class="btn-toggle" [class.open]="row.showSteps" [attr.aria-expanded]="row.showSteps" (click)="toggleBenchmarkSteps(row)">Steps</button>
+                                <button class="btn-toggle" [class.open]="row.showCharts" [attr.aria-expanded]="row.showCharts" (click)="toggleBenchmarkCharts(row)">Charts</button>
+                              </span>
                             </div>
                           </td>
-                          <td class="cell">
-                            <div style="display: flex; padding: 0.5rem; justify-content: center; align-items: center; font-weight: normal;">
+                          <td class="cell num">
                               {{row.baseMeasurements?.iterations?.length}}
-                            </div>
                           </td>
                           <td class="cell">
-                            <div style="display: flex; gap: 5px; justify-content: center; align-items: center; font-weight: normal;">
+                            <div class="cell-inline">
 
                               <span class="test-status status-{{ row.result.Status }}">{{ row.result.Status }}</span>
 
                             </div>
                           </td>
-                          <td class="cell">
-                            <div style="padding: 1rem; color: #6c757d; font-weight: normal; white-space: nowrap;">
+                          <td class="cell num">
                               {{formatExecutionTime(row.processedOverallCombinedMetrics?.metrics?.summary?.duration_seconds ?? null)}}
-                            </div>
                           </td>
-                          <td *ngIf="metricsColumnsVisibility['cpu_min_percent']" class="cell">
-                            <div style="padding: 1rem; color: #6c757d; font-weight: normal;">
+                          <td *ngIf="metricsColumnsVisibility['cpu_min_percent']" class="cell num">
                               {{row.processedOverallCombinedMetrics?.metrics?.cpu?.min_percent| number:'1.2-2'}}%
-                            </div>
                           </td>
-                          <td *ngIf="metricsColumnsVisibility['cpu_max_percent']" class="cell">
-                            <div style="padding: 1rem; color: #6c757d; font-weight: normal;">
+                          <td *ngIf="metricsColumnsVisibility['cpu_max_percent']" class="cell num">
                               {{row.processedOverallCombinedMetrics?.metrics?.cpu?.max_percent | number:'1.2-2'}}%
-                            </div>
                           </td>
-                          <td *ngIf="metricsColumnsVisibility['cpu_avg_percent']" class="cell">
-                            <div style="padding: 1rem; color: #6c757d; font-weight: normal;">
+                          <td *ngIf="metricsColumnsVisibility['cpu_avg_percent']" class="cell num">
                               {{row.processedOverallCombinedMetrics?.metrics?.cpu?.avg_percent | number:'1.2-2'}}%
-                            </div>
                           </td>
-                          <td *ngIf="metricsColumnsVisibility['cpu_total_time']" class="cell">
-                            <div style="padding: 1rem; color: #6c757d; font-weight: normal;">
+                          <td *ngIf="metricsColumnsVisibility['cpu_total_time']" class="cell num">
                               {{row.processedOverallCombinedMetrics?.metrics?.cpu?.total_cpu_time | number:'1.2-2'}}s
-                            </div>
                           </td>
-                          <td *ngIf="metricsColumnsVisibility['cpu_total_user_time']" class="cell">
-                            <div style="padding: 1rem; color: #6c757d; font-weight: normal;">
+                          <td *ngIf="metricsColumnsVisibility['cpu_total_user_time']" class="cell num">
                               {{row.processedOverallCombinedMetrics?.metrics?.cpu?.total_user_time | number:'1.2-2'}}s
-                            </div>
                           </td>
-                          <td *ngIf="metricsColumnsVisibility['cpu_total_system_time']" class="cell">
-                            <div style="padding: 1rem; color: #6c757d; font-weight: normal;">
+                          <td *ngIf="metricsColumnsVisibility['cpu_total_system_time']" class="cell num">
                               {{row.processedOverallCombinedMetrics?.metrics?.cpu?.total_system_time | number:'1.2-2'}}s
-                            </div>
                           </td>
-                          <td *ngIf="metricsColumnsVisibility['cpu_efficiency']" class="cell">
-                            <div style="padding: 1rem; color: #6c757d; font-weight: normal;">
+                          <td *ngIf="metricsColumnsVisibility['cpu_efficiency']" class="cell num">
                               {{row.processedOverallCombinedMetrics?.metrics?.cpu?.cpu_efficiency | number:'1.2-2'}}%
-                            </div>
                           </td>
-                          <td *ngIf="metricsColumnsVisibility['mem_avg_rss_mb']" class="cell">
-                            <div style="padding: 1rem; color: #6c757d; font-weight: normal;">
+                          <td *ngIf="metricsColumnsVisibility['mem_avg_rss_mb']" class="cell num">
                               {{row.processedOverallCombinedMetrics?.metrics?.memory?.avg_rss_mb | number:'1.2-2'}}
-                            </div>
                           </td>
-                          <td *ngIf="metricsColumnsVisibility['mem_max_rss_mb']" class="cell">
-                            <div style="padding: 1rem; color: #6c757d; font-weight: normal;">
+                          <td *ngIf="metricsColumnsVisibility['mem_max_rss_mb']" class="cell num">
                               {{row.processedOverallCombinedMetrics?.metrics?.memory?.max_rss_mb | number:'1.2-2'}}
-                            </div>
                           </td>
-                          <td *ngIf="metricsColumnsVisibility['io_total_read_mb']" class="cell">
-                            <div style="padding: 1rem; color: #6c757d; font-weight: normal;">
+                          <td *ngIf="metricsColumnsVisibility['io_total_read_mb']" class="cell num">
                               {{row.processedOverallCombinedMetrics?.metrics?.io?.total_read_mb | number:'1.2-2'}}
-                            </div>
                           </td>
-                          <td *ngIf="metricsColumnsVisibility['io_total_write_mb']" class="cell">
-                            <div style="padding: 1rem; color: #6c757d; font-weight: normal;">
+                          <td *ngIf="metricsColumnsVisibility['io_total_write_mb']" class="cell num">
                               {{row.processedOverallCombinedMetrics?.metrics?.io?.total_write_mb | number:'1.2-2'}}
-                            </div>
                           </td>
-                          <td *ngIf="metricsColumnsVisibility['net_avg_connections']" class="cell">
-                            <div style="padding: 1rem; color: #6c757d; font-weight: normal;">
+                          <td *ngIf="metricsColumnsVisibility['net_avg_connections']" class="cell num">
                               {{row.processedOverallCombinedMetrics?.metrics?.network?.avg_connections | number:'1.2-2'}}
-                            </div>
                           </td>
-                          <td *ngIf="metricsColumnsVisibility['net_max_connections']" class="cell">
-                            <div style="padding: 1rem; color: #6c757d; font-weight: normal;">
+                          <td *ngIf="metricsColumnsVisibility['net_max_connections']" class="cell num">
                               {{row.processedOverallCombinedMetrics?.metrics?.network?.max_connections | number:'1.2-2'}}
-                            </div>
                           </td>
-                          <td *ngIf="metricsColumnsVisibility['net_total_recv_mb']" class="cell">
-                            <div style="padding: 1rem; color: #6c757d; font-weight: normal;">
+                          <td *ngIf="metricsColumnsVisibility['net_total_recv_mb']" class="cell num">
                               {{row.processedOverallCombinedMetrics?.metrics?.network?.total_recv_mb | number:'1.2-2'}}
-                            </div>
                           </td>
-                          <td *ngIf="metricsColumnsVisibility['net_total_sent_mb']" class="cell">
-                            <div style="padding: 1rem; color: #6c757d; font-weight: normal;">
+                          <td *ngIf="metricsColumnsVisibility['net_total_sent_mb']" class="cell num">
                               {{row.processedOverallCombinedMetrics?.metrics?.network?.total_sent_mb | number:'1.2-2'}}
-                            </div>
                           </td>
-                          <td *ngIf="metricsColumnsVisibility['proc_avg_connections']" class="cell">
-                            <div style="padding: 1rem; color: #6c757d; font-weight: normal;">
+                          <td *ngIf="metricsColumnsVisibility['proc_avg_connections']" class="cell num">
                               {{row.processedOverallCombinedMetrics?.metrics?.process_info?.avg_connections | number:'1.2-2'}}
-                            </div>
                           </td>
-                          <td *ngIf="metricsColumnsVisibility['proc_max_connections']" class="cell">
-                            <div style="padding: 1rem; color: #6c757d; font-weight: normal;">
+                          <td *ngIf="metricsColumnsVisibility['proc_max_connections']" class="cell num">
                               {{row.processedOverallCombinedMetrics?.metrics?.process_info?.max_connections | number:'1.2-2'}}
-                            </div>
                           </td>
-                          <td *ngIf="metricsColumnsVisibility['proc_avg_fd_handles']" class="cell">
-                            <div style="padding: 1rem; color: #6c757d; font-weight: normal;">
+                          <td *ngIf="metricsColumnsVisibility['proc_avg_fd_handles']" class="cell num">
                               {{row.processedOverallCombinedMetrics?.metrics?.process_info?.avg_fd_handles | number:'1.2-2'}}
-                            </div>
                           </td>
-                          <td *ngIf="metricsColumnsVisibility['proc_max_fd_handles']" class="cell">
-                            <div style="padding: 1rem; color: #6c757d; font-weight: normal;">
+                          <td *ngIf="metricsColumnsVisibility['proc_max_fd_handles']" class="cell num">
                               {{row.processedOverallCombinedMetrics?.metrics?.process_info?.max_fd_handles | number:'1.2-2'}}
-                            </div>
                           </td>
-                          <td *ngIf="metricsColumnsVisibility['proc_avg_threads']" class="cell">
-                            <div style="padding: 1rem; color: #6c757d; font-weight: normal;">
+                          <td *ngIf="metricsColumnsVisibility['proc_avg_threads']" class="cell num">
                               {{row.processedOverallCombinedMetrics?.metrics?.process_info?.avg_threads | number:'1.2-2'}}
-                            </div>
                           </td>
-                          <td *ngIf="metricsColumnsVisibility['proc_max_threads']" class="cell">
-                            <div style="padding: 1rem; color: #6c757d; font-weight: normal;">
+                          <td *ngIf="metricsColumnsVisibility['proc_max_threads']" class="cell num">
                               {{row.processedOverallCombinedMetrics?.metrics?.process_info?.max_threads | number:'1.2-2'}}
-                            </div>
                           </td>
-                          <td *ngIf="metricsColumnsVisibility['proc_total_context_switches']" class="cell">
-                            <div style="padding: 1rem; color: #6c757d; font-weight: normal;">
+                          <td *ngIf="metricsColumnsVisibility['proc_total_context_switches']" class="cell num">
                               {{row.processedOverallCombinedMetrics?.metrics?.process_info?.total_context_switches | number:'1.2-2'}}
-                            </div>
                           </td>
                       </tr>
                     </ng-container>
@@ -339,20 +288,24 @@
                           </div>
                         </td> -->
                         <td class="cell">
-                          <div style="display: flex; padding: 0.5rem; justify-content: flex-start; align-items: center;">
-                           {{row.result.BenchmarkName}}
+                          <div class="cell-inline">
+                            <span class="cell-strong">{{row.result.BenchmarkName}}</span>
+                            <span class="toggle-group" role="group" aria-label="Show for this benchmark">
+                              <button class="btn-toggle" [class.open]="row.showSteps" [attr.aria-expanded]="row.showSteps" (click)="toggleBenchmarkSteps(row)">Steps</button>
+                              <button class="btn-toggle" [class.open]="row.showCharts" [attr.aria-expanded]="row.showCharts" (click)="toggleBenchmarkCharts(row)">Charts</button>
+                            </span>
                           </div>
                         </td>
-                        <td class="cell">
-                          <div style="display: flex; padding: 0.5rem; justify-content: center; align-items: center; font-weight: normal;">
+                        <td class="cell num">
+                          <div class="cell-inline">
 
                            <div class="tf-dropdown">
-                             <button class="tf-dropdown-trigger" style="min-width: 64px; padding: 0.4rem 0.6rem; justify-content: space-between;"
+                             <button class="tf-dropdown-trigger compact" aria-label="Iteration"
                                      [class.active]="row.iterationDropdownOpen" (click)="toggleIterationDropdown(row)">
                                {{ row.selectedIteration }}
-                               <app-icon name="chevron-down-alt" style="width:14px;height:14px;"></app-icon>
+                               <app-icon class="icon-sm" name="chevron-down-alt"></app-icon>
                              </button>
-                             <div class="tf-menu" *ngIf="row.iterationDropdownOpen" style="min-width: 80px; max-height: 240px; overflow-y: auto;">
+                             <div class="tf-menu" *ngIf="row.iterationDropdownOpen">
                                <button class="tf-menu-item" *ngFor="let opt of row.iterationOptions"
                                        (click)="selectIteration(row, opt)">{{ opt }}</button>
                              </div>
@@ -360,488 +313,265 @@
                           </div>
                         </td>
                         <td class="cell">
-                          <div style="display: flex; gap: 5px; justify-content: center; align-items: center; font-weight: normal;">
+                          <div class="cell-inline">
 
                             <span class="test-status status-{{ row.result.Status }}">{{ row.result.Status }}</span>
 
                           </div>
                         </td>
-                        <td class="cell">
-                          <div style="padding: 1rem; color: #6c757d; font-weight: normal;">
+                        <td class="cell num">
                             {{formatExecutionTime(row.processedOverallIterationMetrics[row.selectedIteration].combined_iteration_metrics.metrics.summary.duration_seconds)}}
-                          </div>
                         </td>
-                        <td *ngIf="metricsColumnsVisibility['cpu_min_percent']" class="cell">
-                          <div style="padding: 1rem; color: #6c757d; font-weight: normal;">
+                        <td *ngIf="metricsColumnsVisibility['cpu_min_percent']" class="cell num">
                             {{row.processedOverallIterationMetrics[row.selectedIteration].combined_iteration_metrics.metrics.cpu.min_percent | number:'1.2-2'}}%
-                          </div>
                         </td>
-                        <td *ngIf="metricsColumnsVisibility['cpu_max_percent']" class="cell">
-                          <div style="padding: 1rem; color: #6c757d; font-weight: normal;">
+                        <td *ngIf="metricsColumnsVisibility['cpu_max_percent']" class="cell num">
                             {{row.processedOverallIterationMetrics[row.selectedIteration].combined_iteration_metrics.metrics.cpu.max_percent | number:'1.2-2'}}%
-                          </div>
                         </td>
-                        <td *ngIf="metricsColumnsVisibility['cpu_avg_percent']" class="cell">
-                          <div style="padding: 1rem; color: #6c757d; font-weight: normal;">
+                        <td *ngIf="metricsColumnsVisibility['cpu_avg_percent']" class="cell num">
                             {{row.processedOverallIterationMetrics[row.selectedIteration].combined_iteration_metrics.metrics.cpu.avg_percent | number:'1.2-2'}}%
-                          </div>
                         </td>
-                        <td *ngIf="metricsColumnsVisibility['cpu_total_time']" class="cell">
-                          <div style="padding: 1rem; color: #6c757d; font-weight: normal;">
+                        <td *ngIf="metricsColumnsVisibility['cpu_total_time']" class="cell num">
                             {{row.processedOverallIterationMetrics[row.selectedIteration].combined_iteration_metrics.metrics.cpu.total_cpu_time | number:'1.2-2'}}s
-                          </div>
                         </td>
-                        <td *ngIf="metricsColumnsVisibility['cpu_total_user_time']" class="cell">
-                          <div style="padding: 1rem; color: #6c757d; font-weight: normal;">
+                        <td *ngIf="metricsColumnsVisibility['cpu_total_user_time']" class="cell num">
                             {{row.processedOverallIterationMetrics[row.selectedIteration].combined_iteration_metrics.metrics.cpu.total_user_time | number:'1.2-2'}}s
-                          </div>
                         </td>
-                        <td *ngIf="metricsColumnsVisibility['cpu_total_system_time']" class="cell">
-                          <div style="padding: 1rem; color: #6c757d; font-weight: normal;">
+                        <td *ngIf="metricsColumnsVisibility['cpu_total_system_time']" class="cell num">
                             {{row.processedOverallIterationMetrics[row.selectedIteration].combined_iteration_metrics.metrics.cpu.total_system_time | number:'1.2-2'}}s
-                          </div>
                         </td>
-                        <td *ngIf="metricsColumnsVisibility['cpu_efficiency']" class="cell">
-                          <div style="padding: 1rem; color: #6c757d; font-weight: normal;">
+                        <td *ngIf="metricsColumnsVisibility['cpu_efficiency']" class="cell num">
                             {{row.processedOverallIterationMetrics[row.selectedIteration].combined_iteration_metrics.metrics.cpu.cpu_efficiency | number:'1.2-2'}}%
-                          </div>
                         </td>
-                        <td *ngIf="metricsColumnsVisibility['mem_avg_rss_mb']" class="cell">
-                          <div style="padding: 1rem; color: #6c757d; font-weight: normal;">
+                        <td *ngIf="metricsColumnsVisibility['mem_avg_rss_mb']" class="cell num">
                             {{row.processedOverallIterationMetrics[row.selectedIteration].combined_iteration_metrics.metrics.memory.avg_rss_mb | number:'1.2-2'}}
-                          </div>
                         </td>
-                        <td *ngIf="metricsColumnsVisibility['mem_max_rss_mb']" class="cell">
-                          <div style="padding: 1rem; color: #6c757d; font-weight: normal;">
+                        <td *ngIf="metricsColumnsVisibility['mem_max_rss_mb']" class="cell num">
                             {{row.processedOverallIterationMetrics[row.selectedIteration].combined_iteration_metrics.metrics.memory.max_rss_mb | number:'1.2-2'}}
-                          </div>
                         </td>
-                        <td *ngIf="metricsColumnsVisibility['io_total_read_mb']" class="cell">
-                          <div style="padding: 1rem; color: #6c757d; font-weight: normal;">
+                        <td *ngIf="metricsColumnsVisibility['io_total_read_mb']" class="cell num">
                             {{row.processedOverallIterationMetrics[row.selectedIteration].combined_iteration_metrics.metrics.io.total_read_mb | number:'1.2-2'}}
-                          </div>
                         </td>
-                        <td *ngIf="metricsColumnsVisibility['io_total_write_mb']" class="cell">
-                          <div style="padding: 1rem; color: #6c757d; font-weight: normal;">
+                        <td *ngIf="metricsColumnsVisibility['io_total_write_mb']" class="cell num">
                             {{row.processedOverallIterationMetrics[row.selectedIteration].combined_iteration_metrics.metrics.io.total_write_mb | number:'1.2-2'}}
-                          </div>
                         </td>
-                        <td *ngIf="metricsColumnsVisibility['net_avg_connections']" class="cell">
-                          <div style="padding: 1rem; color: #6c757d; font-weight: normal;">
+                        <td *ngIf="metricsColumnsVisibility['net_avg_connections']" class="cell num">
                             {{row.processedOverallIterationMetrics[row.selectedIteration].combined_iteration_metrics.metrics.network.avg_connections | number:'1.2-2'}}
-                          </div>
                         </td>
-                        <td *ngIf="metricsColumnsVisibility['net_max_connections']" class="cell">
-                          <div style="padding: 1rem; color: #6c757d; font-weight: normal;">
+                        <td *ngIf="metricsColumnsVisibility['net_max_connections']" class="cell num">
                             {{row.processedOverallIterationMetrics[row.selectedIteration].combined_iteration_metrics.metrics.network.max_connections | number:'1.2-2'}}
-                          </div>
                         </td>
-                        <td *ngIf="metricsColumnsVisibility['net_total_recv_mb']" class="cell">
-                          <div style="padding: 1rem; color: #6c757d; font-weight: normal;">
+                        <td *ngIf="metricsColumnsVisibility['net_total_recv_mb']" class="cell num">
                             {{row.processedOverallIterationMetrics[row.selectedIteration].combined_iteration_metrics.metrics.network.total_recv_mb | number:'1.2-2'}}
-                          </div>
                         </td>
-                        <td *ngIf="metricsColumnsVisibility['net_total_sent_mb']" class="cell">
-                          <div style="padding: 1rem; color: #6c757d; font-weight: normal;">
+                        <td *ngIf="metricsColumnsVisibility['net_total_sent_mb']" class="cell num">
                             {{row.processedOverallIterationMetrics[row.selectedIteration].combined_iteration_metrics.metrics.network.total_sent_mb | number:'1.2-2'}}
-                          </div>
                         </td>
-                        <td *ngIf="metricsColumnsVisibility['proc_avg_connections']" class="cell">
-                          <div style="padding: 1rem; color: #6c757d; font-weight: normal;">
+                        <td *ngIf="metricsColumnsVisibility['proc_avg_connections']" class="cell num">
                             {{row.processedOverallIterationMetrics[row.selectedIteration].combined_iteration_metrics.metrics.process_info.avg_connections | number:'1.2-2'}}
-                          </div>
                         </td>
-                        <td *ngIf="metricsColumnsVisibility['proc_max_connections']" class="cell">
-                          <div style="padding: 1rem; color: #6c757d; font-weight: normal;">
+                        <td *ngIf="metricsColumnsVisibility['proc_max_connections']" class="cell num">
                             {{row.processedOverallIterationMetrics[row.selectedIteration].combined_iteration_metrics.metrics.process_info.max_connections | number:'1.2-2'}}
-                          </div>
                         </td>
-                        <td *ngIf="metricsColumnsVisibility['proc_avg_fd_handles']" class="cell">
-                          <div style="padding: 1rem; color: #6c757d; font-weight: normal;">
+                        <td *ngIf="metricsColumnsVisibility['proc_avg_fd_handles']" class="cell num">
                             {{row.processedOverallIterationMetrics[row.selectedIteration].combined_iteration_metrics.metrics.process_info.avg_fd_handles | number:'1.2-2'}}
-                          </div>
                         </td>
-                        <td *ngIf="metricsColumnsVisibility['proc_max_fd_handles']" class="cell">
-                          <div style="padding: 1rem; color: #6c757d; font-weight: normal;">
+                        <td *ngIf="metricsColumnsVisibility['proc_max_fd_handles']" class="cell num">
                             {{row.processedOverallIterationMetrics[row.selectedIteration].combined_iteration_metrics.metrics.process_info.max_fd_handles | number:'1.2-2'}}
-                          </div>
                         </td>
-                        <td *ngIf="metricsColumnsVisibility['proc_avg_threads']" class="cell">
-                          <div style="padding: 1rem; color: #6c757d; font-weight: normal;">
+                        <td *ngIf="metricsColumnsVisibility['proc_avg_threads']" class="cell num">
                             {{row.processedOverallIterationMetrics[row.selectedIteration].combined_iteration_metrics.metrics.process_info.avg_threads | number:'1.2-2'}}
-                          </div>
                         </td>
-                        <td *ngIf="metricsColumnsVisibility['proc_max_threads']" class="cell">
-                          <div style="padding: 1rem; color: #6c757d; font-weight: normal;">
+                        <td *ngIf="metricsColumnsVisibility['proc_max_threads']" class="cell num">
                             {{row.processedOverallIterationMetrics[row.selectedIteration].combined_iteration_metrics.metrics.process_info.max_threads | number:'1.2-2'}}
-                          </div>
                         </td>
-                        <td *ngIf="metricsColumnsVisibility['proc_total_context_switches']" class="cell">
-                          <div style="padding: 1rem; color: #6c757d; font-weight: normal;">
+                        <td *ngIf="metricsColumnsVisibility['proc_total_context_switches']" class="cell num">
                             {{row.processedOverallIterationMetrics[row.selectedIteration].combined_iteration_metrics.metrics.process_info.total_context_switches | number:'1.2-2'}}
-                          </div>
                         </td>
                     </tr>
                     </ng-container>
-                    <tr *ngIf="row.showSteps" class="row-step">
-                      <td colspan="100" style="padding: 1px; width: 100%; background-color: grey">
-                        <div>
-                        </div>
-                      </td>
-                    </tr>
                     <ng-container *ngIf="row.showSteps && selectedIterationsView === 'combined'">
                       <ng-container *ngFor="let stepRow of row.processedStepsCombinedMetrics">
-                      <tr class="row-step">
-                          <td class="cell-step" colspan="3" style="padding: 0rem; color: #6c757d; font-weight: normal; text-align: center;">
+                      <tr class="row-sub">
+                          <td class="cell row-sub-name" colspan="3">
                             {{ stepRow.step_name | lowercase }}
-                            <!-- <app-icon name="file-sync" style="margin-left: 0.5rem; vertical-align: text-bottom; margin-bottom: 0.125rem;width:16px;height:16px;"></app-icon> -->
                           </td>
-                          <td class="cell-step">
-                            <div style="padding: 1rem; color: #6c757d; font-weight: normal;">
+                          <td class="cell num">
                               {{formatExecutionTime(stepRow.metrics.summary.duration_seconds)}}
-                            </div>
                           </td>
-                          <td *ngIf="metricsColumnsVisibility['cpu_min_percent']" class="cell-step">
-                            <div style="padding: 0rem; color: #6c757d; font-weight: normal;">
+                          <td *ngIf="metricsColumnsVisibility['cpu_min_percent']" class="cell num">
                               {{stepRow.metrics.cpu.min_percent | number:'1.2-2'}}%
-                            </div>
                           </td>
-                          <td *ngIf="metricsColumnsVisibility['cpu_max_percent']" class="cell-step">
-                            <div style="padding: 0rem; color: #6c757d; font-weight: normal;">
+                          <td *ngIf="metricsColumnsVisibility['cpu_max_percent']" class="cell num">
                               {{stepRow.metrics.cpu.max_percent | number:'1.2-2'}}%
-                            </div>
                           </td>
-                          <td *ngIf="metricsColumnsVisibility['cpu_avg_percent']" class="cell-step">
-                            <div style="padding: 0rem; color: #6c757d; font-weight: normal;">
+                          <td *ngIf="metricsColumnsVisibility['cpu_avg_percent']" class="cell num">
                               {{stepRow.metrics.cpu.avg_percent | number:'1.2-2'}}%
-                            </div>
                           </td>
-                          <td *ngIf="metricsColumnsVisibility['cpu_total_time']" class="cell-step">
-                            <div style="padding: 0rem; color: #6c757d; font-weight: normal;">
+                          <td *ngIf="metricsColumnsVisibility['cpu_total_time']" class="cell num">
                               {{stepRow.metrics.cpu.total_cpu_time | number:'1.2-2'}}s
-                            </div>
                           </td>
-                          <td *ngIf="metricsColumnsVisibility['cpu_total_user_time']" class="cell-step">
-                            <div style="padding: 0rem; color: #6c757d; font-weight: normal;">
+                          <td *ngIf="metricsColumnsVisibility['cpu_total_user_time']" class="cell num">
                               {{stepRow.metrics.cpu.total_user_time | number:'1.2-2'}}s
-                            </div>
                           </td>
-                          <td *ngIf="metricsColumnsVisibility['cpu_total_system_time']" class="cell-step">
-                            <div style="padding: 0rem; color: #6c757d; font-weight: normal;">
+                          <td *ngIf="metricsColumnsVisibility['cpu_total_system_time']" class="cell num">
                               {{stepRow.metrics.cpu.total_system_time | number:'1.2-2'}}s
-                            </div>
                           </td>
-                          <td *ngIf="metricsColumnsVisibility['cpu_efficiency']" class="cell-step">
-                            <div style="padding: 0rem; color: #6c757d; font-weight: normal;">
+                          <td *ngIf="metricsColumnsVisibility['cpu_efficiency']" class="cell num">
                               {{stepRow.metrics.cpu.cpu_efficiency | number:'1.2-2'}}%
-                            </div>
                           </td>
-                          <td *ngIf="metricsColumnsVisibility['mem_avg_rss_mb']" class="cell-step">
-                            <div style="padding: 0rem; color: #6c757d; font-weight: normal;">
+                          <td *ngIf="metricsColumnsVisibility['mem_avg_rss_mb']" class="cell num">
                               {{stepRow.metrics.memory.avg_rss_mb | number:'1.2-2'}}
-                            </div>
                           </td>
-                          <td *ngIf="metricsColumnsVisibility['mem_max_rss_mb']" class="cell-step">
-                            <div style="padding: 0rem; color: #6c757d; font-weight: normal;">
+                          <td *ngIf="metricsColumnsVisibility['mem_max_rss_mb']" class="cell num">
                               {{stepRow.metrics.memory.max_rss_mb | number:'1.2-2'}}
-                            </div>
                           </td>
-                          <td *ngIf="metricsColumnsVisibility['io_total_read_mb']" class="cell-step">
-                            <div style="padding: 0rem; color: #6c757d; font-weight: normal;">
+                          <td *ngIf="metricsColumnsVisibility['io_total_read_mb']" class="cell num">
                               {{stepRow.metrics.io.total_read_mb | number:'1.2-2'}}
-                            </div>
                           </td>
-                          <td *ngIf="metricsColumnsVisibility['io_total_write_mb']" class="cell-step">
-                            <div style="padding: 0rem; color: #6c757d; font-weight: normal;">
+                          <td *ngIf="metricsColumnsVisibility['io_total_write_mb']" class="cell num">
                               {{stepRow.metrics.io.total_write_mb | number:'1.2-2'}}
-                            </div>
                           </td>
-                          <td *ngIf="metricsColumnsVisibility['net_avg_connections']" class="cell-step">
-                            <div style="padding: 0rem; color: #6c757d; font-weight: normal;">
+                          <td *ngIf="metricsColumnsVisibility['net_avg_connections']" class="cell num">
                               {{stepRow.metrics.network.avg_connections | number:'1.2-2'}}
-                            </div>
                           </td>
-                          <td *ngIf="metricsColumnsVisibility['net_max_connections']" class="cell-step">
-                            <div style="padding: 0rem; color: #6c757d; font-weight: normal;">
+                          <td *ngIf="metricsColumnsVisibility['net_max_connections']" class="cell num">
                               {{stepRow.metrics.network.max_connections | number:'1.2-2'}}
-                            </div>
                           </td>
-                          <td *ngIf="metricsColumnsVisibility['net_total_recv_mb']" class="cell-step">
-                            <div style="padding: 0rem; color: #6c757d; font-weight: normal;">
+                          <td *ngIf="metricsColumnsVisibility['net_total_recv_mb']" class="cell num">
                               {{stepRow.metrics.network.total_recv_mb | number:'1.2-2'}}
-                            </div>
                           </td>
-                          <td *ngIf="metricsColumnsVisibility['net_total_sent_mb']" class="cell-step">
-                            <div style="padding: 0rem; color: #6c757d; font-weight: normal;">
+                          <td *ngIf="metricsColumnsVisibility['net_total_sent_mb']" class="cell num">
                               {{stepRow.metrics.network.total_sent_mb | number:'1.2-2'}}
-                            </div>
                           </td>
-                          <td *ngIf="metricsColumnsVisibility['proc_avg_connections']" class="cell-step">
-                            <div style="padding: 0rem; color: #6c757d; font-weight: normal;">
+                          <td *ngIf="metricsColumnsVisibility['proc_avg_connections']" class="cell num">
                               {{stepRow.metrics.process_info.avg_connections | number:'1.2-2'}}
-                            </div>
                           </td>
-                          <td *ngIf="metricsColumnsVisibility['proc_max_connections']" class="cell-step">
-                            <div style="padding: 0rem; color: #6c757d; font-weight: normal;">
+                          <td *ngIf="metricsColumnsVisibility['proc_max_connections']" class="cell num">
                               {{stepRow.metrics.process_info.max_connections | number:'1.2-2'}}
-                            </div>
                           </td>
-                          <td *ngIf="metricsColumnsVisibility['proc_avg_fd_handles']" class="cell-step">
-                            <div style="padding: 0rem; color: #6c757d; font-weight: normal;">
+                          <td *ngIf="metricsColumnsVisibility['proc_avg_fd_handles']" class="cell num">
                               {{stepRow.metrics.process_info.avg_fd_handles | number:'1.2-2'}}
-                            </div>
                           </td>
-                          <td *ngIf="metricsColumnsVisibility['proc_max_fd_handles']" class="cell-step">
-                            <div style="padding: 0rem; color: #6c757d; font-weight: normal;">
+                          <td *ngIf="metricsColumnsVisibility['proc_max_fd_handles']" class="cell num">
                               {{stepRow.metrics.process_info.max_fd_handles | number:'1.2-2'}}
-                            </div>
                           </td>
-                          <td *ngIf="metricsColumnsVisibility['proc_avg_threads']" class="cell-step">
-                            <div style="padding: 0rem; color: #6c757d; font-weight: normal;">
+                          <td *ngIf="metricsColumnsVisibility['proc_avg_threads']" class="cell num">
                               {{stepRow.metrics.process_info.avg_threads | number:'1.2-2'}}
-                            </div>
                           </td>
-                          <td *ngIf="metricsColumnsVisibility['proc_max_threads']" class="cell-step">
-                            <div style="padding: 0rem; color: #6c757d; font-weight: normal;">
+                          <td *ngIf="metricsColumnsVisibility['proc_max_threads']" class="cell num">
                               {{stepRow.metrics.process_info.max_threads | number:'1.2-2'}}
-                            </div>
                           </td>
-                          <td *ngIf="metricsColumnsVisibility['proc_total_context_switches']" class="cell-step">
-                            <div style="padding: 0rem; color: #6c757d; font-weight: normal;">
+                          <td *ngIf="metricsColumnsVisibility['proc_total_context_switches']" class="cell num">
                               {{stepRow.metrics.process_info.total_context_switches | number:'1.2-2'}}
-                            </div>
                           </td>
                       </tr>
                       </ng-container>
                       </ng-container>
                       <ng-container *ngIf="row.showSteps && selectedIterationsView === 'individual'">
                         <ng-container *ngFor="let stepRow of row.processedStepsIterationMetrics[row.selectedIteration]">
-                          <tr class="row-step">
-                            <td class="cell-step" colspan="3" style="padding: 0rem; color: #6c757d; font-weight: normal; text-align: center;">
+                          <tr class="row-sub">
+                            <td class="cell row-sub-name" colspan="3">
                               {{ stepRow.combined_iteration_metrics.step_name| lowercase }}
-                              <!-- <app-icon name="file-sync" style="margin-left: 0.5rem; vertical-align: text-bottom; margin-bottom: 0.125rem;width:16px;height:16px;"></app-icon> -->
                             </td>
-                            <td class="cell-step">
-                              <div style="padding: 1rem; color: #6c757d; font-weight: normal;">
+                            <td class="cell num">
                                 {{formatExecutionTime(stepRow.combined_iteration_metrics.metrics.summary.duration_seconds)}}
-                              </div>
                             </td>
-                            <td *ngIf="metricsColumnsVisibility['cpu_min_percent']" class="cell-step">
-                              <div style="padding: 0rem; color: #6c757d; font-weight: normal;">
+                            <td *ngIf="metricsColumnsVisibility['cpu_min_percent']" class="cell num">
                                 {{stepRow.combined_iteration_metrics.metrics.cpu.min_percent | number:'1.2-2'}}%
-                              </div>
                             </td>
-                            <td *ngIf="metricsColumnsVisibility['cpu_max_percent']" class="cell-step">
-                              <div style="padding: 0rem; color: #6c757d; font-weight: normal;">
+                            <td *ngIf="metricsColumnsVisibility['cpu_max_percent']" class="cell num">
                                 {{stepRow.combined_iteration_metrics.metrics.cpu.max_percent | number:'1.2-2'}}%
-                              </div>
                             </td>
-                            <td *ngIf="metricsColumnsVisibility['cpu_avg_percent']" class="cell-step">
-                              <div style="padding: 0rem; color: #6c757d; font-weight: normal;">
+                            <td *ngIf="metricsColumnsVisibility['cpu_avg_percent']" class="cell num">
                                 {{stepRow.combined_iteration_metrics.metrics.cpu.avg_percent | number:'1.2-2'}}%
-                              </div>
                             </td>
-                            <td *ngIf="metricsColumnsVisibility['cpu_total_time']" class="cell-step">
-                              <div style="padding: 0rem; color: #6c757d; font-weight: normal;">
+                            <td *ngIf="metricsColumnsVisibility['cpu_total_time']" class="cell num">
                                 {{stepRow.combined_iteration_metrics.metrics.cpu.total_cpu_time | number:'1.2-2'}}s
-                              </div>
                             </td>
-                            <td *ngIf="metricsColumnsVisibility['cpu_total_user_time']" class="cell-step">
-                              <div style="padding: 0rem; color: #6c757d; font-weight: normal;">
+                            <td *ngIf="metricsColumnsVisibility['cpu_total_user_time']" class="cell num">
                                 {{stepRow.combined_iteration_metrics.metrics.cpu.total_user_time | number:'1.2-2'}}s
-                              </div>
                             </td>
-                            <td *ngIf="metricsColumnsVisibility['cpu_total_system_time']" class="cell-step">
-                              <div style="padding: 0rem; color: #6c757d; font-weight: normal;">
+                            <td *ngIf="metricsColumnsVisibility['cpu_total_system_time']" class="cell num">
                                 {{stepRow.combined_iteration_metrics.metrics.cpu.total_system_time | number:'1.2-2'}}s
-                              </div>
                             </td>
-                            <td *ngIf="metricsColumnsVisibility['cpu_efficiency']" class="cell-step">
-                              <div style="padding: 0rem; color: #6c757d; font-weight: normal;">
+                            <td *ngIf="metricsColumnsVisibility['cpu_efficiency']" class="cell num">
                                 {{stepRow.combined_iteration_metrics.metrics.cpu.cpu_efficiency | number:'1.2-2'}}%
-                              </div>
                             </td>
-                            <td *ngIf="metricsColumnsVisibility['mem_avg_rss_mb']" class="cell-step">
-                              <div style="padding: 0rem; color: #6c757d; font-weight: normal;">
+                            <td *ngIf="metricsColumnsVisibility['mem_avg_rss_mb']" class="cell num">
                                 {{stepRow.combined_iteration_metrics.metrics.memory.avg_rss_mb | number:'1.2-2'}}
-                              </div>
                             </td>
-                            <td *ngIf="metricsColumnsVisibility['mem_max_rss_mb']" class="cell-step">
-                              <div style="padding: 0rem; color: #6c757d; font-weight: normal;">
+                            <td *ngIf="metricsColumnsVisibility['mem_max_rss_mb']" class="cell num">
                                 {{stepRow.combined_iteration_metrics.metrics.memory.max_rss_mb | number:'1.2-2'}}
-                              </div>
                             </td>
-                            <td *ngIf="metricsColumnsVisibility['io_total_read_mb']" class="cell-step">
-                              <div style="padding: 0rem; color: #6c757d; font-weight: normal;">
+                            <td *ngIf="metricsColumnsVisibility['io_total_read_mb']" class="cell num">
                                 {{stepRow.combined_iteration_metrics.metrics.io.total_read_mb | number:'1.2-2'}}
-                              </div>
                             </td>
-                            <td *ngIf="metricsColumnsVisibility['io_total_write_mb']" class="cell-step">
-                              <div style="padding: 0rem; color: #6c757d; font-weight: normal;">
+                            <td *ngIf="metricsColumnsVisibility['io_total_write_mb']" class="cell num">
                                 {{stepRow.combined_iteration_metrics.metrics.io.total_write_mb | number:'1.2-2'}}
-                              </div>
                             </td>
-                            <td *ngIf="metricsColumnsVisibility['net_avg_connections']" class="cell-step">
-                              <div style="padding: 0rem; color: #6c757d; font-weight: normal;">
+                            <td *ngIf="metricsColumnsVisibility['net_avg_connections']" class="cell num">
                                 {{stepRow.combined_iteration_metrics.metrics.network.avg_connections | number:'1.2-2'}}
-                              </div>
                             </td>
-                            <td *ngIf="metricsColumnsVisibility['net_max_connections']" class="cell-step">
-                              <div style="padding: 0rem; color: #6c757d; font-weight: normal;">
+                            <td *ngIf="metricsColumnsVisibility['net_max_connections']" class="cell num">
                                 {{stepRow.combined_iteration_metrics.metrics.network.max_connections | number:'1.2-2'}}
-                              </div>
                             </td>
-                            <td *ngIf="metricsColumnsVisibility['net_total_recv_mb']" class="cell-step">
-                              <div style="padding: 0rem; color: #6c757d; font-weight: normal;">
+                            <td *ngIf="metricsColumnsVisibility['net_total_recv_mb']" class="cell num">
                                 {{stepRow.combined_iteration_metrics.metrics.network.total_recv_mb | number:'1.2-2'}}
-                              </div>
                             </td>
-                            <td *ngIf="metricsColumnsVisibility['net_total_sent_mb']" class="cell-step">
-                              <div style="padding: 0rem; color: #6c757d; font-weight: normal;">
+                            <td *ngIf="metricsColumnsVisibility['net_total_sent_mb']" class="cell num">
                                 {{stepRow.combined_iteration_metrics.metrics.network.total_sent_mb | number:'1.2-2'}}
-                              </div>
                             </td>
-                            <td *ngIf="metricsColumnsVisibility['proc_avg_connections']" class="cell-step">
-                              <div style="padding: 0rem; color: #6c757d; font-weight: normal;">
+                            <td *ngIf="metricsColumnsVisibility['proc_avg_connections']" class="cell num">
                                 {{stepRow.combined_iteration_metrics.metrics.process_info.avg_connections | number:'1.2-2'}}
-                              </div>
                             </td>
-                            <td *ngIf="metricsColumnsVisibility['proc_max_connections']" class="cell-step">
-                              <div style="padding: 0rem; color: #6c757d; font-weight: normal;">
+                            <td *ngIf="metricsColumnsVisibility['proc_max_connections']" class="cell num">
                                 {{stepRow.combined_iteration_metrics.metrics.process_info.max_connections | number:'1.2-2'}}
-                              </div>
                             </td>
-                            <td *ngIf="metricsColumnsVisibility['proc_avg_fd_handles']" class="cell-step">
-                              <div style="padding: 0rem; color: #6c757d; font-weight: normal;">
+                            <td *ngIf="metricsColumnsVisibility['proc_avg_fd_handles']" class="cell num">
                                 {{stepRow.combined_iteration_metrics.metrics.process_info.avg_fd_handles | number:'1.2-2'}}
-                              </div>
                             </td>
-                            <td *ngIf="metricsColumnsVisibility['proc_max_fd_handles']" class="cell-step">
-                              <div style="padding: 0rem; color: #6c757d; font-weight: normal;">
+                            <td *ngIf="metricsColumnsVisibility['proc_max_fd_handles']" class="cell num">
                                 {{stepRow.combined_iteration_metrics.metrics.process_info.max_fd_handles | number:'1.2-2'}}
-                              </div>
                             </td>
-                            <td *ngIf="metricsColumnsVisibility['proc_avg_threads']" class="cell-step">
-                              <div style="padding: 0rem; color: #6c757d; font-weight: normal;">
+                            <td *ngIf="metricsColumnsVisibility['proc_avg_threads']" class="cell num">
                                 {{stepRow.combined_iteration_metrics.metrics.process_info.avg_threads | number:'1.2-2'}}
-                              </div>
                             </td>
-                            <td *ngIf="metricsColumnsVisibility['proc_max_threads']" class="cell-step">
-                              <div style="padding: 0rem; color: #6c757d; font-weight: normal;">
+                            <td *ngIf="metricsColumnsVisibility['proc_max_threads']" class="cell num">
                                 {{stepRow.combined_iteration_metrics.metrics.process_info.max_threads | number:'1.2-2'}}
-                              </div>
                             </td>
-                            <td *ngIf="metricsColumnsVisibility['proc_total_context_switches']" class="cell-step">
-                              <div style="padding: 0rem; color: #6c757d; font-weight: normal;">
+                            <td *ngIf="metricsColumnsVisibility['proc_total_context_switches']" class="cell num">
                                 {{stepRow.combined_iteration_metrics.metrics.process_info.total_context_switches | number:'1.2-2'}}
-                              </div>
                             </td>
                         </tr>
                       </ng-container>
                     </ng-container>
-                    <tr *ngIf="row.showCharts" class="row-step">
-                      <td colspan="100" style="padding: 1px; width: 100%; background-color: grey">
-                        <div>
-                        </div>
-                      </td>
-                    </tr>
-                    <ng-container *ngIf="row.showCharts">
-                        <tr class="row-step">
-                          <td colspan="100" style="padding: 0; width: 100%;">
-                          <div class="grid-container">
-
-                            <!-- CPU Chart Legend Control -->
-                            <!-- <div style="position: relative; margin-bottom: 1rem;">
-                              <button
-                                type="button"
-                                class="btn btn-secondary cpu-chart-legend-button"
-                                (click)="toggleCpuChartLegendDropdown()"
-                                style="display: flex; align-items: center; gap: 0.5rem; padding: 0.5rem 1rem; margin: 0; font-size: 0.875rem;">
-                                <app-icon name="stop" style="width:16px;height:16px;"></app-icon>
-                                Chart Legend
-                                <app-icon name="chevron-down" [style.transform]="cpuChartLegendDropdownOpen ? 'rotate(180deg)' : 'rotate(0deg)'" style="transition: transform 0.2s ease;width:16px;height:16px;"></app-icon>
-                              </button>
-
-                              <div
-                                *ngIf="cpuChartLegendDropdownOpen"
-                                class="cpu-chart-legend-dropdown"
-                                style="position: absolute; top: 100%; left: 0; z-index: 1000; background: white; border: 1px solid #ddd; border-radius: 8px; box-shadow: 0 4px 12px rgba(0,0,0,0.15); min-width: 280px; max-height: 320px; overflow-y: auto; margin-top: 0.25rem;">
-                                <div style="padding: 0.75rem; border-bottom: 1px solid #eee; font-weight: 600; font-size: 0.875rem; color: #333; background-color: #f8f9fa; border-radius: 8px 8px 0 0;">
-                                  <app-icon name="activity" style="margin-right: 0.5rem;width:16px;height:16px;"></app-icon>
-                                  Dataset Visibility Control
-                                </div>
-                                <div style="padding: 0.75rem;">
-                                  <div
-                                    *ngFor="let datasetKey of getCpuChartDatasetKeys(row)"
-                                    style="display: flex; align-items: center; padding: 0.5rem; margin: 0.25rem 0; border-radius: 4px; border: 1px solid #eee; transition: background-color 0.2s ease;"
-                                    [style.background-color]="row.charts[0].chartDatasetVisibility[datasetKey] ? '#f0f8ff' : '#f9f9f9'">
-                                    <input
-                                      type="checkbox"
-                                      [id]="'cpu-dataset-' + datasetKey"
-                                      [checked]="row.charts[0].chartDatasetVisibility[datasetKey]"
-                                      (change)="toggleCpuChartDataset(row, datasetKey)"
-                                      style="margin-right: 0.75rem; transform: scale(1.1);">
-                                    <label
-                                      [for]="'cpu-dataset-' + datasetKey"
-                                      style="margin: 0; font-size: 0.875rem; cursor: pointer; flex: 1; font-weight: 500;"
-                                      [style.color]="row.charts[0].chartDatasetVisibility[datasetKey] ? '#0066cc' : '#666'">
-                                      {{ getCpuChartDatasetLabel(row, datasetKey) }}
-                                    </label>
-                                  </div>
-                                  <div *ngIf="getCpuChartDatasetKeys(row).length === 0" style="text-align: center; color: #999; font-style: italic; padding: 1rem;">
-                                    No datasets available
-                                  </div>
-                                </div>
+                    <tr *ngIf="row.showCharts" class="row-detail">
+                      <td colspan="100">
+                        <div class="row-detail-sticky">
+                          <div class="chart-legend">
+                            <button type="button" class="chart-legend-item" *ngFor="let series of row.chartSeries; let i = index"
+                                    [class.off]="!series.visible" [attr.aria-pressed]="series.visible"
+                                    (click)="toggleChartSeries(row, i)">
+                              <span class="chart-key" [ngClass]="'key-s' + (i % 8 + 1)"></span>
+                              {{ series.label }}
+                            </button>
+                            <span class="chart-legend-note">Rings on a line mark benchmark events</span>
+                          </div>
+                          <div class="chart-grid">
+                            <div class="chart-card" *ngFor="let chart of benchmarkCharts">
+                              <div class="chart-card-head">
+                                <span class="chart-card-title">{{ chart.title }}</span>
+                                <span class="chart-card-unit">{{ chart.unit }}</span>
                               </div>
-                            </div> -->
-
-                            <!-- <div style="height: 100%;">
-                              <canvas id="canvas-cpu-total-{{row.result.Id}}" data-chart="cpu-total" style="display: block;"></canvas>
-                            </div> -->
-                            <div class="small-item" style="margin: 1rem;">
-                              <div style="height: 100%;">
-                                <canvas id="canvas-cpu-user-{{row.result.Id}}" data-chart="cpu-user" style="display: block;"></canvas>
-                              </div>
-                            </div>
-                            <div class="small-item" style="margin: 1rem;">
-                              <div style="height: 100%;">
-                                <canvas id="canvas-cpu-system-{{row.result.Id}}" data-chart="cpu-system" style="display: block;"></canvas>
-                              </div>
-                            </div>
-                            <div class="small-item" style="margin: 1rem;">
-                              <div style="height: 100%;">
-                                <canvas id="canvas-cpu-percent-{{row.result.Id}}" data-chart="cpu-percent" style="display: block;"></canvas>
-                              </div>
-                            </div>
-                            <div class="small-item" style="margin: 1rem;">
-                              <div style="height: 100%;">
-                                <canvas id="canvas-ram-{{row.result.Id}}" data-chart="ram" style="display: block;"></canvas>
-                              </div>
-                            </div>
-                            <div class="small-item" style="margin: 1rem;">
-                              <div style="height: 100%;">
-                                <canvas id="canvas-io-read-{{row.result.Id}}" data-chart="io-read" style="display: block;"></canvas>
-                              </div>
-                            </div>
-                            <div class="small-item" style="margin: 1rem;">
-                              <div style="height: 100%;">
-                                <canvas id="canvas-io-write-{{row.result.Id}}" data-chart="io-write" style="display: block;"></canvas>
-                              </div>
-                            </div>
-                            <div class="small-item" style="margin: 1rem;">
-                              <div style="height: 100%;">
-                                <canvas id="canvas-network-recv-{{row.result.Id}}" data-chart="network-recv" style="display: block;"></canvas>
-                              </div>
-                            </div>
-                            <div class="small-item" style="margin: 1rem;">
-                              <div style="height: 100%;">
-                                <canvas id="canvas-network-sent-{{row.result.Id}}" data-chart="network-sent" style="display: block;"></canvas>
+                              <div class="chart-box chart-box-sm">
+                                <canvas id="canvas-{{chart.key}}-{{row.result.Id}}" role="img" [attr.aria-label]="chart.title + ' over elapsed time'"></canvas>
                               </div>
                             </div>
                           </div>
-                          </td>
-                        </tr>
-                    </ng-container>
+                        </div>
+                      </td>
+                    </tr>
 
                     <!--
                     <tr *ngIf="row.showDiffs" class="expanded-details">
@@ -863,7 +593,7 @@
                                       </td>
                                       <td class="cell fit-content">
                                         <a class="row-action-link" data-tooltip="Hide" (click)="showReport(diff.Id)" style="cursor: pointer;">
-                                          <app-icon name="swap" style="width:22px;height:22px;"></app-icon>
+                                          <app-icon class="icon-lg" name="swap"></app-icon>
                                         </a>
                                       </td>
                                   </tr>
@@ -881,8 +611,8 @@
                   </tbody>
               </table>
           </div>
-          <!-- <div id="noResults" *ngIf="filteredTestsRunsRows.length === 0" style="text-align: center; padding: 2rem; color: #6c757d;">
-              <app-icon name="comment" style="width: 48px; height: 48px; margin-bottom: 1rem; opacity: 0.5;"></app-icon>
+          <!-- <div class="empty-state" id="noResults" *ngIf="filteredTestsRunsRows.length === 0">
+              <app-icon name="comment"></app-icon>
               <div>{{ searchTerm ? 'No tests runs match your search criteria' : 'No tests runs found' }}</div>
           </div> -->
       </div>

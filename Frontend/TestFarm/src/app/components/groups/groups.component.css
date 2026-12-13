@@ -1,13 +1,11 @@
 .groups-container {
-    margin: 0 10px 0 10px
+    margin: 0
 }
 
 .groups-header {
-    margin: 20px 0 20px 0;
-    font-size: x-large;
-    color: rgb(70,78,178);
-
-    text-decoration: underline;
-    text-decoration-color: rgb(255,75,130);
-    text-decoration-thickness: 3px;
+    margin: 0 0 1.25rem;
+    color: var(--tf-text);
+    font-size: var(--tf-fs-xl);
+    font-weight: 650;
+    letter-spacing: -0.025em;
 }

@@ -1,9 +1,13 @@
 /* ==========================================================================
    TestFarm global styles.
-   Shared, app-wide styling lives in the partials below. Page-unique styling
-   stays in each component's own .component.css. See design.md for the rules.
+
+   _tokens.css defines every colour / type / shape value for both themes.
+   The partials below build the shared components on those tokens. Page-unique
+   styling stays in each component's own .component.css and uses the same
+   tokens — no stylesheet hard-codes a colour. See design.md.
    ========================================================================== */
 
+@import './styles/_tokens.css';
 @import './styles/_layout.css';
 @import './styles/_buttons.css';
 @import './styles/_islands.css';
@@ -11,4 +15,5 @@
 @import './styles/_status.css';
 @import './styles/_forms.css';
 @import './styles/_icons.css';
-@import './styles/_dark.css';
+@import './styles/_charts.css';
+@import './styles/_auth.css';

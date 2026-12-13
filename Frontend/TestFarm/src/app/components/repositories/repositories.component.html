@@ -12,17 +12,16 @@
   </div>
   <div class="islands-grid">
       <div class="island island-large">
-          <button class="btn btn-primary" (click)="addRepository()">
-            <app-icon name="add" style="width:16px;height:16px;"></app-icon>
-            Add Repository
-          </button>
-          <div style="display: flex; gap: 1rem; margin-bottom: 1.5rem; flex-wrap: wrap;">
-              <div style="flex: 1; min-width: 200px;">
-                  <input type="text" id="dataSearch" placeholder="Search repositories..."
+          <div class="toolbar">
+              <div class="toolbar-grow search-field">
+                  <input class="search-input" type="text" id="dataSearch" placeholder="Search repositories" aria-label="Search repositories"
                       [(ngModel)]="searchTerm"
-                      (input)="onSearchChange($event)"
-                      style="width: 100%; padding: 0.75rem; border: 1px solid #e9ecef; border-radius: 8px; background: linear-gradient(315deg, #f8f9fa 0%, #ffffff 100%); font-size: 0.875rem; transition: all 0.2s ease;">
+                      (input)="onSearchChange($event)">
               </div>
+              <button class="btn btn-primary" (click)="addRepository()">
+                <app-icon name="add"></app-icon>
+                Add Repository
+              </button>
           </div>
           <div class="data-table-wrap">
               <table id="repositoriesTable" class="data-table">
@@ -30,26 +29,26 @@
                       <tr>
                           <th class="column-sortable fit-content" data-sort="id" (click)="sortTable('id')">
                               Id
-                              <app-icon name="sort" style="width: 12px; height: 12px; display: inline-block; margin-left: 0.5rem; opacity: 0.5;"></app-icon>
+                              <app-icon class="icon-sort" name="sort"></app-icon>
                           </th>
-                          <th class="column-sortable" data-sort="name" style="text-align: center;" (click)="sortTable('name')">
+                          <th class="column-sortable" data-sort="name" (click)="sortTable('name')">
                               Name
-                              <app-icon name="sort" style="width: 12px; height: 12px; display: inline-block; margin-left: 0.5rem; opacity: 0.5;"></app-icon>
+                              <app-icon class="icon-sort" name="sort"></app-icon>
                           </th>
-                          <th class="column-sortable" data-sort="url" style="text-align: center;" (click)="sortTable('url')">
+                          <th class="column-sortable" data-sort="url" (click)="sortTable('url')">
                               URL
-                              <app-icon name="sort" style="width: 12px; height: 12px; display: inline-block; margin-left: 0.5rem; opacity: 0.5;"></app-icon>
+                              <app-icon class="icon-sort" name="sort"></app-icon>
                           </th>
-                          <th class="column-sortable" data-sort="user" style="text-align: center;" (click)="sortTable('user')">
+                          <th class="column-sortable" data-sort="user" (click)="sortTable('user')">
                               User
-                              <app-icon name="sort" style="width: 12px; height: 12px; display: inline-block; margin-left: 0.5rem; opacity: 0.5;"></app-icon>
+                              <app-icon class="icon-sort" name="sort"></app-icon>
                           </th>
-                          <th class="column-sortable fit-content" data-sort="status" style="text-align: center;" (click)="sortTable('status')">
+                          <th class="column-sortable fit-content" data-sort="status" (click)="sortTable('status')">
                               Status
-                              <app-icon name="sort" style="width: 12px; height: 12px; display: inline-block; margin-left: 0.5rem; opacity: 0.5;"></app-icon>
+                              <app-icon class="icon-sort" name="sort"></app-icon>
                           </th>
-                          <th class="column fit-content">
-                              Actions
+                          <th class="column fit-content actions">
+                              <span class="sr-only">Actions</span>
                           </th>
                       </tr>
                   </thead>
@@ -59,18 +58,18 @@
                         (mouseout)="onRowMouseOut(row, $event)"
                         (click)="markRowReviewed(row, $event)"
                         (dblclick)="removeRowFromReviewed(row, $event)">
-                        <td class="cell">
+                        <td class="cell cell-muted mono">
                            {{row.repository.Id}}
                         </td>
                         <td class="cell">
-                          <span class="repo-name">{{row.repository.Name}}</span>
+                          <span class="cell-strong">{{row.repository.Name}}</span>
                         </td>
-                        <td class="cell">
+                        <td class="cell mono">
                           <a [href]="row.repository.Url" target="_blank" class="row-link" (click)="$event.stopPropagation();">
                             {{row.repository.Url}}
                           </a>
                         </td>
-                        <td class="cell" style="color: #6c757d;">
+                        <td class="cell cell-muted">
                             {{row.repository.User}}
                         </td>
                         <td class="cell">
@@ -78,13 +77,13 @@
                             {{ row.repository.IsActive ? 'Active' : 'Inactive' }}
                           </span>
                         </td>
-                        <td class="cell">
-                            <div style="display: flex; gap: 10px; justify-content: center; align-items: center;">
-                                <a href="#" class="row-action-link" data-tooltip="Edit" (click)="editRepository(row.repository); $event.preventDefault(); $event.stopPropagation();">
-                                    <app-icon name="edit" style="width:22px;height:22px;"></app-icon>
+                        <td class="cell actions">
+                            <div class="cell-inline">
+                                <a href="#" class="row-action-link" data-tooltip="Edit" aria-label="Edit" (click)="editRepository(row.repository); $event.preventDefault(); $event.stopPropagation();">
+                                    <app-icon name="edit"></app-icon>
                                 </a>
-                                <a href="#" class="row-action-link" data-tooltip="Remove" (click)="removeRepository(row.repository.Id, $event); $event.preventDefault();">
-                                    <app-icon name="delete" style="width:22px;height:22px;"></app-icon>
+                                <a href="#" class="row-action-link" data-tooltip="Remove" aria-label="Remove" (click)="removeRepository(row.repository.Id, $event); $event.preventDefault();">
+                                    <app-icon name="delete"></app-icon>
                                 </a>
                             </div>
                         </td>
@@ -92,8 +91,8 @@
                   </tbody>
               </table>
           </div>
-          <div id="noResults" *ngIf="filteredRepositoriesRows.length === 0" style="text-align: center; padding: 2rem; color: #6c757d;">
-              <app-icon name="comment" style="width: 48px; height: 48px; margin-bottom: 1rem; opacity: 0.5;"></app-icon>
+          <div class="empty-state" id="noResults" *ngIf="filteredRepositoriesRows.length === 0">
+              <app-icon name="comment"></app-icon>
               <div>{{ searchTerm ? 'No repositories match your search criteria' : 'No repositories found' }}</div>
           </div>
       </div>

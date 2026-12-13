@@ -4,28 +4,43 @@ import { Component, OnInit, AfterViewInit, ElementRef, ViewChild, OnDestroy, Cha
 import { ActivatedRoute } from '@angular/router';
 import { TestsRunResultDescription } from '../../models/tests-run-result-description';
 import { BenchmarksApiHttpClientService } from '../../services/benchmarks-api-http-cient-service';
-import { catchError, retry, tap, throwError, of } from 'rxjs';
+import { catchError, retry, tap, throwError, of, Subscription, skip } from 'rxjs';
 import { TestsRunResultDiffDescription } from 'src/app/models/tests-run-result-diff-description';
 import { BenchmarkResultDescription } from 'src/app/models/benchmark-result-description';
 import { BenchmarksRunDetailsDescription } from 'src/app/models/benchmarks-run-details-description';
-import { Chart, ChartConfiguration, registerables } from 'chart.js';
+import { Chart } from 'chart.js';
 import { BenchmarkResultDetailsDescription } from 'src/app/models/benchmark-result-details-description';
-import { BenchmarkResultMeasurements, ProcessedIterationMetrics, ProcessedCombinedMetrics, calculateCombinedStepsMetrics, calculateCombinedStepsMetricsPerIteration } from 'src/app/models/benchmark-result-measurements';
+import { BenchmarkResultMeasurements, ProcessDetailedMetrics, ProcessedIterationMetrics, ProcessedCombinedMetrics, calculateCombinedStepsMetrics, calculateCombinedStepsMetricsPerIteration } from 'src/app/models/benchmark-result-measurements';
 import { Artifact } from 'src/app/models/artifact';
+import { CrosshairGroup, StatusSegment, TimeSeries, createCrosshairGroup, createTimeSeriesChart, readChartTheme, seriesColor, setTimeSeriesVisibility } from 'src/app/charts';
+import { ThemeService } from 'src/app/services/theme.service';
 
-Chart.register(...registerables);
-
-class ChartControl {
-  chartDatasetVisibility: { [key: string]: boolean } = {};
-
-  constructor(public name: string, public chart: Chart, public visible: boolean) {
-    this.chartDatasetVisibility = {};
-    this.chart.data.datasets?.forEach((dataset, index) => {
-      const key = `dataset_${index}`;
-      this.chartDatasetVisibility[key] = !dataset.hidden;
-    });
-  }
+/**
+ * One small-multiple chart per process metric. Adding a chart is adding a line
+ * here — markup and drawing are generated from this list.
+ */
+interface BenchmarkChartDefinition {
+  /** Used in the canvas id: canvas-<key>-<resultId>. */
+  key: string;
+  title: string;
+  unit: string;
+  value: (process: ProcessDetailedMetrics) => number;
+  format: (value: number) => string;
 }
+
+const MEGABYTE = 1024 * 1024;
+const megabytes = (value: number) => `${value.toFixed(value >= 100 ? 0 : 2)} MB`;
+
+const BENCHMARK_CHARTS: BenchmarkChartDefinition[] = [
+  { key: 'cpu-user', title: 'cpu-user', unit: 's', value: p => p.cpu_times_user, format: v => `${v.toFixed(3)} s` },
+  { key: 'cpu-system', title: 'cpu-system', unit: 's', value: p => p.cpu_times_system, format: v => `${v.toFixed(3)} s` },
+  { key: 'cpu-percent', title: 'cpu', unit: '%', value: p => p.cpu_percent, format: v => `${v.toFixed(1)}%` },
+  { key: 'ram', title: 'ram', unit: 'MB', value: p => p.memory_rss / MEGABYTE, format: megabytes },
+  { key: 'io-read', title: 'io-read', unit: 'MB', value: p => p.io_read_bytes / MEGABYTE, format: megabytes },
+  { key: 'io-write', title: 'io-write', unit: 'MB', value: p => p.io_write_bytes / MEGABYTE, format: megabytes },
+  { key: 'network-recv', title: 'network-recv', unit: 'MB', value: p => p.network_bytes_recv / MEGABYTE, format: megabytes },
+  { key: 'network-sent', title: 'network-sent', unit: 'MB', value: p => p.network_bytes_sent / MEGABYTE, format: megabytes }
+];
 
 class BenchmarksResultDescriptionRow {
   active: boolean = false;
@@ -45,12 +60,16 @@ class BenchmarksResultDescriptionRow {
   selectedIteration: number = 0;
   iterationDropdownOpen: boolean = false;
 
-  charts: ChartControl[] = [];
+  charts: Chart[] = [];
+  /** Legend shared by all of this row's charts: one entry per iteration. */
+  chartSeries: { label: string; visible: boolean }[] = [];
+  /** Hovering one chart marks the same moment in the others. */
+  crosshair: CrosshairGroup = createCrosshairGroup();
 
   constructor(public result: BenchmarkResultDescription) {}
 
   destroyAllCharts() {
-    this.charts.forEach(chartControl => chartControl.chart.destroy());
+    this.charts.forEach(chart => chart.destroy());
     this.charts = [];
   }
 }
@@ -74,10 +93,10 @@ export class BenchmarksRunResultsComponent implements OnInit, AfterViewInit, OnD
 
   searchTerm: string = '';
 
-  statusChart: Chart | null = null;
-  cpuTotalChart: Chart | null = null;
-  resultCharts: Map<string, Chart> = new Map(); // Store multiple results charts
-  private viewInitialized = false;
+  /** Benchmarks by state, for the ring in the Results island (first one is the headline). */
+  statusSegments: StatusSegment[] = [];
+  readonly benchmarkCharts = BENCHMARK_CHARTS;
+  private themeSubscription: Subscription | null = null;
 
   public iterationsViewPresets: { [key: string]: string } = {
     'combined': 'Show combined iterations results',
@@ -95,7 +114,6 @@ export class BenchmarksRunResultsComponent implements OnInit, AfterViewInit, OnD
 
   public openHeaderFilter: 'iterations' | 'profile' | null = null;
 
-  public cpuChartLegendDropdownOpen: boolean = false;
 
   public metricsColumnsVisibility: { [key: string]: boolean } = {
     cpu_efficiency: false,
@@ -138,7 +156,8 @@ export class BenchmarksRunResultsComponent implements OnInit, AfterViewInit, OnD
   constructor(
     private route: ActivatedRoute,
     private benchmarksApiHttpClientService: BenchmarksApiHttpClientService,
-    private cdr: ChangeDetectorRef
+    private cdr: ChangeDetectorRef,
+    private themeService: ThemeService
   ) {}
 
   ngOnInit() {
@@ -152,27 +171,15 @@ export class BenchmarksRunResultsComponent implements OnInit, AfterViewInit, OnD
   }
 
   ngAfterViewInit() {
-    this.viewInitialized = true;
-    console.log('View initialized');
-
-    // Use setTimeout to ensure the view is fully rendered
-    setTimeout(() => {
-      if (this.benchmarksRunDetails) {
-        this.createStatusChart(this.benchmarksRunDetails);
-      }
-    }, 0);
+    // A canvas cannot follow CSS variables: redraw the open line charts when the theme flips.
+    this.themeSubscription = this.themeService.theme$.pipe(skip(1)).subscribe(() => {
+      this.benchmarksResultsRows.filter(row => row.showCharts).forEach(row => this.createBenchmarkCharts(row));
+    });
   }
 
   ngOnDestroy() {
-    if (this.statusChart) {
-      this.statusChart.destroy();
-    }
-    if (this.cpuTotalChart) {
-      this.cpuTotalChart.destroy();
-    }
-    // Destroy all results charts
-    this.resultCharts.forEach(chart => chart.destroy());
-    this.resultCharts.clear();
+    this.themeSubscription?.unsubscribe();
+    this.benchmarksResultsRows.forEach(row => row.destroyAllCharts());
   }
 
   private fetchBenchmarksRunResults() {
@@ -240,13 +247,11 @@ export class BenchmarksRunResultsComponent implements OnInit, AfterViewInit, OnD
         (data: BenchmarksRunDetailsDescription) => {
           this.benchmarksRunDetails = data;
           console.log('Fetched benchmarks run details:', this.benchmarksRunDetails);
-
-          // Only create chart if view is initialized, with a small delay to ensure DOM is ready
-          if (this.viewInitialized) {
-            setTimeout(() => {
-              this.createStatusChart(data);
-            }, 100);
-          }
+          this.statusSegments = [
+            { label: 'Completed', status: 'pass', value: data.CompletedBenchmarks },
+            { label: 'Running', status: 'run', value: data.RunningBenchmarks },
+            { label: 'Queued', status: 'queue', value: data.QueuedBenchmarks }
+          ];
         },
         (error: any) => {
           console.error('Error fetching tests run details data:', error);
@@ -262,1398 +267,68 @@ export class BenchmarksRunResultsComponent implements OnInit, AfterViewInit, OnD
     // Use setTimeout to allow the DOM to update and render the canvas element
     setTimeout(() => {
       if (row.showCharts) {
-        this.createCPUUserChart(row);
-        this.createCPUSystemChart(row);
-        this.createCPUPercentChart(row);
-
-        this.createRAMChart(row);
-
-        this.createIOReadChart(row);
-        this.createIOWriteChart(row);
-
-        this.createNetworkRecvChart(row);
-        this.createNetworkSentChart(row);
+        this.createBenchmarkCharts(row);
       } else {
         row.destroyAllCharts();
       }
     }, 0);
   }
 
-  createCPUUserChart(row: BenchmarksResultDescriptionRow) {
-    const measurements = row.baseMeasurements;
+  /**
+   * Draws every chart in BENCHMARK_CHARTS for one result: a line per iteration
+   * over elapsed time, with the iteration's events marked on the line.
+   */
+  private createBenchmarkCharts(row: BenchmarksResultDescriptionRow) {
+    const iterations = row.baseMeasurements?.iterations ?? [];
+    row.destroyAllCharts();
 
-    const ctx = document.getElementById('canvas-cpu-user-' + row.result.Id) as HTMLCanvasElement | null;
-    if (!ctx) {
-      console.error('No canvas element found for chart creation - neither ViewChild nor DOM query worked - ' + row.result.Id);
+    if (iterations.length === 0) {
+      console.error('No measurements data available for benchmark charts - ' + row.result.Id);
       return;
     }
 
-    if (!measurements || !measurements.iterations || measurements.iterations.length === 0) {
-      console.error('No measurements data available for CPU chart');
-      return;
-    }
+    // Keep the user's show / hide choices when the charts are redrawn (theme switch).
+    const wasVisible = row.chartSeries.map(series => series.visible);
+    row.chartSeries = iterations.map((iteration, index) => ({
+      label: `Iteration ${iteration.id}`,
+      visible: wasVisible[index] ?? true
+    }));
 
-    // Generate colors for each iteration
-    const colors = this.generateColors(measurements.iterations.length);
+    const theme = readChartTheme();
 
-    // Create datasets for each iteration
-    const datasets = measurements.iterations.map((iteration, iterIndex) => {
-      const data = iteration.metrics_detailed.map(metric => ({
-        x: metric.elapsed_time,
-        y: metric.process.cpu_times_user
-      }));
-
-      return {
-        label: `Iteration ${iteration.id}`,
-        data: data,
-        borderColor: colors[iterIndex],
-        backgroundColor: colors[iterIndex] + '20', // Add transparency
-        borderWidth: 2,
-        fill: true,
-        tension: 0.1,
-        pointRadius: 0,        // Hide points for line data
-        pointHoverRadius: 0    // Hide points on hover for line data
-      };
+    // Where each iteration's events fall on its own elapsed-time axis
+    const eventTimes = iterations.map(iteration => {
+      const start = new Date(iteration.metrics_summary.summary.start_time).getTime() / 1000;
+      return (iteration.events ?? [])
+        .map(event => ({ event, elapsed: new Date(event.timestamp).getTime() / 1000 - start }))
+        .filter(entry => entry.elapsed >= 0);
     });
 
-    // Create event markers datasets for each iteration
-    const eventDatasets = measurements.iterations.map((iteration, iterIndex) => {
-      // Convert event timestamps to elapsed time and get corresponding CPU values
-      const eventData = iteration.events.map(event => {
-        // Parse the event timestamp and convert to elapsed time
-        const eventTimestamp = new Date(event.timestamp).getTime() / 1000;
-        const startTimestamp = new Date(iteration.metrics_summary.summary.start_time).getTime() / 1000;
-        const elapsedTime = eventTimestamp - startTimestamp;
+    for (const definition of BENCHMARK_CHARTS) {
+      const canvas = document.getElementById(`canvas-${definition.key}-${row.result.Id}`) as HTMLCanvasElement | null;
+      if (!canvas) {
+        console.error(`No canvas element found for chart ${definition.key} - ${row.result.Id}`);
+        continue;
+      }
 
-        // Find the closest metric data point to interpolate CPU value
-        let cpuValue = 0;
-        if (iteration.metrics_detailed.length > 0) {
-          const closestMetric = iteration.metrics_detailed.reduce((closest, current) => {
-            return Math.abs(current.elapsed_time - elapsedTime) < Math.abs(closest.elapsed_time - elapsedTime)
-              ? current : closest;
-          });
-          cpuValue = closestMetric.process.cpu_times_user;
-        }
-
+      const series: TimeSeries[] = iterations.map((iteration, index) => {
+        const samples = iteration.metrics_detailed ?? [];
         return {
-          x: elapsedTime,
-          y: cpuValue,
-          eventName: event.name,
-          eventSubject: event.subject,
-          eventTimestamp: event.timestamp
+          label: row.chartSeries[index].label,
+          color: seriesColor(theme, index),
+          hidden: !row.chartSeries[index].visible,
+          points: samples.map(sample => ({ x: sample.elapsed_time, y: definition.value(sample.process) })),
+          // An event sits on the line at the sample closest to it in time
+          markers: samples.length === 0 ? [] : eventTimes[index].map(({ event, elapsed }) => {
+            const closest = samples.reduce((best, sample) =>
+              Math.abs(sample.elapsed_time - elapsed) < Math.abs(best.elapsed_time - elapsed) ? sample : best);
+            return { x: elapsed, y: definition.value(closest.process), title: event.name, detail: event.subject };
+          })
         };
-      }).filter(point => point.x >= 0); // Only include events that occurred after start
+      });
 
-      return {
-        label: `Events - Iteration ${iteration.id}`,
-        data: eventData,
-        borderColor: colors[iterIndex],
-        backgroundColor: colors[iterIndex],
-        borderWidth: 3,
-        fill: false,
-        showLine: false, // Only show points, no connecting lines
-        pointRadius: 6,
-        pointHoverRadius: 8,
-        pointStyle: 'circle',
-        pointBorderWidth: 2,
-        pointBorderColor: '#ffffff'
-      };
-    }).filter(dataset => dataset.data.length > 0); // Only include iterations that have events
-
-    // Combine line datasets and event datasets
-    const allDatasets = [...datasets, ...eventDatasets];
-
-    const config: ChartConfiguration<'line'> = {
-      type: 'line',
-      data: {
-      datasets: allDatasets
-      },
-      options: {
-      responsive: true,
-      maintainAspectRatio: false,
-      interaction: {
-        mode: 'index',
-        intersect: false,
-      },
-      plugins: {
-        title: {
-        display: true,
-        text: 'cpu-user(t)'
-        },
-        legend: {
-        display: false,
-        position: 'top'
-        },
-        tooltip: {
-        backgroundColor: 'rgba(0, 0, 0, 0.8)',
-        titleColor: '#ffffff',
-        bodyColor: '#ffffff',
-        borderColor: '#ffffff',
-        borderWidth: 1,
-        cornerRadius: 8,
-        callbacks: {
-          label: (context) => {
-          const dataPoint = context.raw as any;
-          const iterationLabel = context.dataset.label || '';
-          const timeValue = context.parsed.x.toFixed(2);
-          const cpuValue = context.parsed.y.toFixed(3);
-
-          // Check if this is an event marker
-          if (dataPoint && dataPoint.eventName) {
-            return [
-            `Event: ${dataPoint.eventName}`,
-            `Subject: ${dataPoint.eventSubject}`,
-            `Time: ${dataPoint.eventTimestamp}`,
-            `Elapsed: ${timeValue}s`,
-            `CPU User: ${cpuValue}s`
-            ];
-          } else {
-            return `${iterationLabel}: ${cpuValue}s CPU User at ${timeValue}s elapsed`;
-          }
-          }
-        }
-        }
-      },
-      scales: {
-        x: {
-        type: 'linear',
-        display: true,
-        title: {
-          display: true,
-          text: 't [s]'
-        },
-        grid: {
-          color: 'rgba(255, 255, 255, 0.1)'
-        }
-        },
-        y: {
-        type: 'linear',
-        display: true,
-        title: {
-          display: true,
-          text: 'cpu-user [s]'
-        },
-        grid: {
-          color: 'rgba(255, 255, 255, 0.1)'
-        }
-        }
-      },
-      elements: {
-        point: {
-        radius: 0,
-        hoverRadius: 0
-        }
-      }
-      }
-    };
-
-    row.charts.push(new ChartControl('cpu-user', new Chart(ctx, config), true));
-  }
-
-  createCPUSystemChart(row: BenchmarksResultDescriptionRow) {
-    const measurements = row.baseMeasurements;
-
-    const ctx = document.getElementById('canvas-cpu-system-' + row.result.Id) as HTMLCanvasElement | null;
-    if (!ctx) {
-      console.error('No canvas element found for chart creation - neither ViewChild nor DOM query worked - ' + row.result.Id);
-      return;
+      row.charts.push(createTimeSeriesChart(canvas, { series, format: definition.format, group: row.crosshair }));
     }
-
-    if (!measurements || !measurements.iterations || measurements.iterations.length === 0) {
-      console.error('No measurements data available for CPU chart');
-      return;
-    }
-
-    // Generate colors for each iteration
-    const colors = this.generateColors(measurements.iterations.length);
-
-    // Create datasets for each iteration
-    const datasets = measurements.iterations.map((iteration, iterIndex) => {
-      const data = iteration.metrics_detailed.map(metric => ({
-        x: metric.elapsed_time,
-        y: metric.process.cpu_times_system
-      }));
-
-      return {
-        label: `Iteration ${iteration.id}`,
-        data: data,
-        borderColor: colors[iterIndex],
-        backgroundColor: colors[iterIndex] + '20', // Add transparency
-        borderWidth: 2,
-        fill: true,
-        tension: 0.1,
-        pointRadius: 0,        // Hide points for line data
-        pointHoverRadius: 0    // Hide points on hover for line data
-      };
-    });
-
-    // Create event markers datasets for each iteration
-    const eventDatasets = measurements.iterations.map((iteration, iterIndex) => {
-      // Convert event timestamps to elapsed time and get corresponding CPU values
-      const eventData = iteration.events.map(event => {
-        // Parse the event timestamp and convert to elapsed time
-        const eventTimestamp = new Date(event.timestamp).getTime() / 1000;
-        const startTimestamp = new Date(iteration.metrics_summary.summary.start_time).getTime() / 1000;
-        const elapsedTime = eventTimestamp - startTimestamp;
-
-        // Find the closest metric data point to interpolate CPU value
-        let cpuValue = 0;
-        if (iteration.metrics_detailed.length > 0) {
-          const closestMetric = iteration.metrics_detailed.reduce((closest, current) => {
-            return Math.abs(current.elapsed_time - elapsedTime) < Math.abs(closest.elapsed_time - elapsedTime)
-              ? current : closest;
-          });
-          cpuValue = closestMetric.process.cpu_times_system;
-        }
-
-        return {
-          x: elapsedTime,
-          y: cpuValue,
-          eventName: event.name,
-          eventSubject: event.subject,
-          eventTimestamp: event.timestamp
-        };
-      }).filter(point => point.x >= 0); // Only include events that occurred after start
-
-      return {
-        label: `Events - Iteration ${iteration.id}`,
-        data: eventData,
-        borderColor: colors[iterIndex],
-        backgroundColor: colors[iterIndex],
-        borderWidth: 3,
-        fill: false,
-        showLine: false, // Only show points, no connecting lines
-        pointRadius: 6,
-        pointHoverRadius: 8,
-        pointStyle: 'circle',
-        pointBorderWidth: 2,
-        pointBorderColor: '#ffffff'
-      };
-    }).filter(dataset => dataset.data.length > 0); // Only include iterations that have events
-
-    // Combine line datasets and event datasets
-    const allDatasets = [...datasets, ...eventDatasets];
-
-    const config: ChartConfiguration<'line'> = {
-      type: 'line',
-      data: {
-      datasets: allDatasets
-      },
-      options: {
-      responsive: true,
-      maintainAspectRatio: false,
-      interaction: {
-        mode: 'index',
-        intersect: false,
-      },
-      plugins: {
-        title: {
-        display: true,
-        text: 'cpu-system(t)'
-        },
-        legend: {
-        display: false,
-        position: 'top'
-        },
-        tooltip: {
-        backgroundColor: 'rgba(0, 0, 0, 0.8)',
-        titleColor: '#ffffff',
-        bodyColor: '#ffffff',
-        borderColor: '#ffffff',
-        borderWidth: 1,
-        cornerRadius: 8,
-        callbacks: {
-          label: (context) => {
-          const dataPoint = context.raw as any;
-          const iterationLabel = context.dataset.label || '';
-          const timeValue = context.parsed.x.toFixed(2);
-          const cpuValue = context.parsed.y.toFixed(3);
-
-          // Check if this is an event marker
-          if (dataPoint && dataPoint.eventName) {
-            return [
-            `Event: ${dataPoint.eventName}`,
-            `Subject: ${dataPoint.eventSubject}`,
-            `Time: ${dataPoint.eventTimestamp}`,
-            `Elapsed: ${timeValue}s`,
-            `CPU System: ${cpuValue}s`
-            ];
-          } else {
-            return `${iterationLabel}: ${cpuValue}s CPU System at ${timeValue}s elapsed`;
-          }
-          }
-        }
-        }
-      },
-      scales: {
-        x: {
-        type: 'linear',
-        display: true,
-        title: {
-          display: true,
-          text: 't [s]'
-        },
-        grid: {
-          color: 'rgba(255, 255, 255, 0.1)'
-        }
-        },
-        y: {
-        type: 'linear',
-        display: true,
-        title: {
-          display: true,
-          text: 'cpu-system [s]'
-        },
-        grid: {
-          color: 'rgba(255, 255, 255, 0.1)'
-        }
-        }
-      },
-      elements: {
-        point: {
-        radius: 0,
-        hoverRadius: 0
-        }
-      }
-      }
-    };
-
-    row.charts.push(new ChartControl('cpu-system', new Chart(ctx, config), true));
-  }
-
-  createCPUPercentChart(row: BenchmarksResultDescriptionRow) {
-    const measurements = row.baseMeasurements;
-
-    const ctx = document.getElementById('canvas-cpu-percent-' + row.result.Id) as HTMLCanvasElement | null;
-    if (!ctx) {
-      console.error('No canvas element found for chart creation - neither ViewChild nor DOM query worked - ' + row.result.Id);
-      return;
-    }
-
-    if (!measurements || !measurements.iterations || measurements.iterations.length === 0) {
-      console.error('No measurements data available for CPU chart');
-      return;
-    }
-
-    // Generate colors for each iteration
-    const colors = this.generateColors(measurements.iterations.length);
-
-    // Create datasets for each iteration
-    const datasets = measurements.iterations.map((iteration, iterIndex) => {
-      const data = iteration.metrics_detailed.map(metric => ({
-        x: metric.elapsed_time,
-        y: metric.process.cpu_percent
-      }));
-
-      return {
-        label: `Iteration ${iteration.id}`,
-        data: data,
-        borderColor: colors[iterIndex],
-        backgroundColor: colors[iterIndex] + '20', // Add transparency
-        borderWidth: 2,
-        fill: true,
-        tension: 0.1,
-        pointRadius: 0,        // Hide points for line data
-        pointHoverRadius: 0    // Hide points on hover for line data
-      };
-    });
-
-    // Create event markers datasets for each iteration
-    const eventDatasets = measurements.iterations.map((iteration, iterIndex) => {
-      // Convert event timestamps to elapsed time and get corresponding CPU values
-      const eventData = iteration.events.map(event => {
-        // Parse the event timestamp and convert to elapsed time
-        const eventTimestamp = new Date(event.timestamp).getTime() / 1000;
-        const startTimestamp = new Date(iteration.metrics_summary.summary.start_time).getTime() / 1000;
-        const elapsedTime = eventTimestamp - startTimestamp;
-
-        // Find the closest metric data point to interpolate CPU value
-        let cpuValue = 0;
-        if (iteration.metrics_detailed.length > 0) {
-          const closestMetric = iteration.metrics_detailed.reduce((closest, current) => {
-            return Math.abs(current.elapsed_time - elapsedTime) < Math.abs(closest.elapsed_time - elapsedTime)
-              ? current : closest;
-          });
-          cpuValue = closestMetric.process.cpu_percent;
-        }
-
-        return {
-          x: elapsedTime,
-          y: cpuValue,
-          eventName: event.name,
-          eventSubject: event.subject,
-          eventTimestamp: event.timestamp
-        };
-      }).filter(point => point.x >= 0); // Only include events that occurred after start
-
-      return {
-        label: `Events - Iteration ${iteration.id}`,
-        data: eventData,
-        borderColor: colors[iterIndex],
-        backgroundColor: colors[iterIndex],
-        borderWidth: 3,
-        fill: false,
-        showLine: false, // Only show points, no connecting lines
-        pointRadius: 6,
-        pointHoverRadius: 8,
-        pointStyle: 'circle',
-        pointBorderWidth: 2,
-        pointBorderColor: '#ffffff'
-      };
-    }).filter(dataset => dataset.data.length > 0); // Only include iterations that have events
-
-    // Combine line datasets and event datasets
-    const allDatasets = [...datasets, ...eventDatasets];
-
-    const config: ChartConfiguration<'line'> = {
-      type: 'line',
-      data: {
-      datasets: allDatasets
-      },
-      options: {
-      responsive: true,
-      maintainAspectRatio: false,
-      interaction: {
-        mode: 'index',
-        intersect: false,
-      },
-      plugins: {
-        title: {
-        display: true,
-        text: 'cpu(t)'
-        },
-        legend: {
-        display: false,
-        position: 'top'
-        },
-        tooltip: {
-        backgroundColor: 'rgba(0, 0, 0, 0.8)',
-        titleColor: '#ffffff',
-        bodyColor: '#ffffff',
-        borderColor: '#ffffff',
-        borderWidth: 1,
-        cornerRadius: 8,
-        callbacks: {
-          label: (context) => {
-          const dataPoint = context.raw as any;
-          const iterationLabel = context.dataset.label || '';
-          const timeValue = context.parsed.x.toFixed(2);
-          const cpuValue = context.parsed.y.toFixed(3);
-
-          // Check if this is an event marker
-          if (dataPoint && dataPoint.eventName) {
-            return [
-            `Event: ${dataPoint.eventName}`,
-            `Subject: ${dataPoint.eventSubject}`,
-            `Time: ${dataPoint.eventTimestamp}`,
-            `Elapsed: ${timeValue}s`,
-            `CPU: ${cpuValue}%`
-            ];
-          } else {
-            return `${iterationLabel}: ${cpuValue}% CPU at ${timeValue}s elapsed`;
-          }
-          }
-        }
-        }
-      },
-      scales: {
-        x: {
-        type: 'linear',
-        display: true,
-        title: {
-          display: true,
-          text: 't [s]'
-        },
-        grid: {
-          color: 'rgba(255, 255, 255, 0.1)'
-        }
-        },
-        y: {
-        type: 'linear',
-        display: true,
-        title: {
-          display: true,
-          text: 'cpu [%]'
-        },
-        grid: {
-          color: 'rgba(255, 255, 255, 0.1)'
-        }
-        }
-      },
-      elements: {
-        point: {
-        radius: 0,
-        hoverRadius: 0
-        }
-      }
-      }
-    };
-
-    row.charts.push(new ChartControl('cpu-percent', new Chart(ctx, config), true));
-  }
-
-  createRAMChart(row: BenchmarksResultDescriptionRow) {
-    const measurements = row.baseMeasurements;
-
-    const ctx = document.getElementById('canvas-ram-' + row.result.Id) as HTMLCanvasElement | null;
-    if (!ctx) {
-      console.error('No canvas element found for chart creation - neither ViewChild nor DOM query worked - ' + row.result.Id);
-      return;
-    }
-
-    if (!measurements || !measurements.iterations || measurements.iterations.length === 0) {
-      console.error('No measurements data available for CPU chart');
-      return;
-    }
-
-    // Generate colors for each iteration
-    const colors = this.generateColors(measurements.iterations.length);
-
-    const megabyte = 1024 * 1024;
-    // Create datasets for each iteration
-    const datasets = measurements.iterations.map((iteration, iterIndex) => {
-      const data = iteration.metrics_detailed.map(metric => ({
-        x: metric.elapsed_time,
-        y: metric.process.memory_rss / megabyte
-      }));
-
-      return {
-        label: `Iteration ${iteration.id}`,
-        data: data,
-        borderColor: colors[iterIndex],
-        backgroundColor: colors[iterIndex] + '20', // Add transparency
-        borderWidth: 2,
-        fill: true,
-        tension: 0.1,
-        pointRadius: 0,        // Hide points for line data
-        pointHoverRadius: 0    // Hide points on hover for line data
-      };
-    });
-
-    // Create event markers datasets for each iteration
-    const eventDatasets = measurements.iterations.map((iteration, iterIndex) => {
-      // Convert event timestamps to elapsed time and get corresponding CPU values
-      const eventData = iteration.events.map(event => {
-        // Parse the event timestamp and convert to elapsed time
-        const eventTimestamp = new Date(event.timestamp).getTime() / 1000;
-        const startTimestamp = new Date(iteration.metrics_summary.summary.start_time).getTime() / 1000;
-        const elapsedTime = eventTimestamp - startTimestamp;
-
-        // Find the closest metric data point to interpolate CPU value
-        let cpuValue = 0;
-        if (iteration.metrics_detailed.length > 0) {
-          const closestMetric = iteration.metrics_detailed.reduce((closest, current) => {
-            return Math.abs(current.elapsed_time - elapsedTime) < Math.abs(closest.elapsed_time - elapsedTime)
-              ? current : closest;
-          });
-          cpuValue = closestMetric.process.memory_rss / megabyte;
-        }
-
-        return {
-          x: elapsedTime,
-          y: cpuValue,
-          eventName: event.name,
-          eventSubject: event.subject,
-          eventTimestamp: event.timestamp
-        };
-      }).filter(point => point.x >= 0); // Only include events that occurred after start
-
-      return {
-        label: `Events - Iteration ${iteration.id}`,
-        data: eventData,
-        borderColor: colors[iterIndex],
-        backgroundColor: colors[iterIndex],
-        borderWidth: 3,
-        fill: false,
-        showLine: false, // Only show points, no connecting lines
-        pointRadius: 6,
-        pointHoverRadius: 8,
-        pointStyle: 'circle',
-        pointBorderWidth: 2,
-        pointBorderColor: '#ffffff'
-      };
-    }).filter(dataset => dataset.data.length > 0); // Only include iterations that have events
-
-    // Combine line datasets and event datasets
-    const allDatasets = [...datasets, ...eventDatasets];
-
-    const config: ChartConfiguration<'line'> = {
-      type: 'line',
-      data: {
-      datasets: allDatasets
-      },
-      options: {
-      responsive: true,
-      maintainAspectRatio: false,
-      interaction: {
-        mode: 'index',
-        intersect: false,
-      },
-      plugins: {
-        title: {
-        display: true,
-        text: 'ram(t)'
-        },
-        legend: {
-        display: false,
-        position: 'top'
-        },
-        tooltip: {
-          backgroundColor: 'rgba(0, 0, 0, 0.8)',
-          titleColor: '#ffffff',
-          bodyColor: '#ffffff',
-          borderColor: '#ffffff',
-          borderWidth: 1,
-          cornerRadius: 8,
-          callbacks: {
-            label: (context) => {
-              const dataPoint = context.raw as any;
-              const iterationLabel = context.dataset.label || '';
-              const timeValue = context.parsed.x.toFixed(2);
-              const cpuValue = context.parsed.y.toFixed(3);
-
-              // Check if this is an event marker
-              if (dataPoint && dataPoint.eventName) {
-                return [
-                `Event: ${dataPoint.eventName}`,
-                `Subject: ${dataPoint.eventSubject}`,
-                `Time: ${dataPoint.eventTimestamp}`,
-                `Elapsed: ${timeValue}s`,
-                `RAM: ${cpuValue}MB`
-                ];
-              } else {
-                return `${iterationLabel}: ${cpuValue}MB RAM at ${timeValue}s elapsed`;
-              }
-            }
-          }
-        }
-      },
-      scales: {
-        x: {
-        type: 'linear',
-        display: true,
-        title: {
-          display: true,
-          text: 't [s]'
-        },
-        grid: {
-          color: 'rgba(255, 255, 255, 0.1)'
-        }
-        },
-        y: {
-        type: 'linear',
-        display: true,
-        title: {
-          display: true,
-          text: 'ram [MB]'
-        },
-        grid: {
-          color: 'rgba(255, 255, 255, 0.1)'
-        }
-        }
-      },
-      elements: {
-        point: {
-        radius: 0,
-        hoverRadius: 0
-        }
-      }
-      }
-    };
-
-    row.charts.push(new ChartControl('cpu-percent', new Chart(ctx, config), true));
-  }
-
-  createIOWriteChart(row: BenchmarksResultDescriptionRow) {
-    const measurements = row.baseMeasurements;
-
-    const ctx = document.getElementById('canvas-io-write-' + row.result.Id) as HTMLCanvasElement | null;
-    if (!ctx) {
-      console.error('No canvas element found for chart creation - neither ViewChild nor DOM query worked - ' + row.result.Id);
-      return;
-    }
-
-    if (!measurements || !measurements.iterations || measurements.iterations.length === 0) {
-      console.error('No measurements data available for CPU chart');
-      return;
-    }
-
-    // Generate colors for each iteration
-    const colors = this.generateColors(measurements.iterations.length);
-
-    const megabyte = 1024 * 1024;
-    // Create datasets for each iteration
-    const datasets = measurements.iterations.map((iteration, iterIndex) => {
-      const data = iteration.metrics_detailed.map(metric => ({
-        x: metric.elapsed_time,
-        y: metric.process.io_write_bytes / megabyte
-      }));
-
-      return {
-        label: `Iteration ${iteration.id}`,
-        data: data,
-        borderColor: colors[iterIndex],
-        backgroundColor: colors[iterIndex] + '20', // Add transparency
-        borderWidth: 2,
-        fill: true,
-        tension: 0.1,
-        pointRadius: 0,        // Hide points for line data
-        pointHoverRadius: 0    // Hide points on hover for line data
-      };
-    });
-
-    // Create event markers datasets for each iteration
-    const eventDatasets = measurements.iterations.map((iteration, iterIndex) => {
-      // Convert event timestamps to elapsed time and get corresponding CPU values
-      const eventData = iteration.events.map(event => {
-        // Parse the event timestamp and convert to elapsed time
-        const eventTimestamp = new Date(event.timestamp).getTime() / 1000;
-        const startTimestamp = new Date(iteration.metrics_summary.summary.start_time).getTime() / 1000;
-        const elapsedTime = eventTimestamp - startTimestamp;
-
-        // Find the closest metric data point to interpolate CPU value
-        let cpuValue = 0;
-        if (iteration.metrics_detailed.length > 0) {
-          const closestMetric = iteration.metrics_detailed.reduce((closest, current) => {
-            return Math.abs(current.elapsed_time - elapsedTime) < Math.abs(closest.elapsed_time - elapsedTime)
-              ? current : closest;
-          });
-          cpuValue = closestMetric.process.io_write_bytes / megabyte;
-        }
-
-        return {
-          x: elapsedTime,
-          y: cpuValue,
-          eventName: event.name,
-          eventSubject: event.subject,
-          eventTimestamp: event.timestamp
-        };
-      }).filter(point => point.x >= 0); // Only include events that occurred after start
-
-      return {
-        label: `Events - Iteration ${iteration.id}`,
-        data: eventData,
-        borderColor: colors[iterIndex],
-        backgroundColor: colors[iterIndex],
-        borderWidth: 3,
-        fill: false,
-        showLine: false, // Only show points, no connecting lines
-        pointRadius: 6,
-        pointHoverRadius: 8,
-        pointStyle: 'circle',
-        pointBorderWidth: 2,
-        pointBorderColor: '#ffffff'
-      };
-    }).filter(dataset => dataset.data.length > 0); // Only include iterations that have events
-
-    // Combine line datasets and event datasets
-    const allDatasets = [...datasets, ...eventDatasets];
-
-    const config: ChartConfiguration<'line'> = {
-      type: 'line',
-      data: {
-      datasets: allDatasets
-      },
-      options: {
-      responsive: true,
-      maintainAspectRatio: false,
-      interaction: {
-        mode: 'index',
-        intersect: false,
-      },
-      plugins: {
-        title: {
-        display: true,
-        text: 'io-write(t)'
-        },
-        legend: {
-        display: false,
-        position: 'top'
-        },
-        tooltip: {
-          backgroundColor: 'rgba(0, 0, 0, 0.8)',
-          titleColor: '#ffffff',
-          bodyColor: '#ffffff',
-          borderColor: '#ffffff',
-          borderWidth: 1,
-          cornerRadius: 8,
-          callbacks: {
-            label: (context) => {
-              const dataPoint = context.raw as any;
-              const iterationLabel = context.dataset.label || '';
-              const timeValue = context.parsed.x.toFixed(2);
-              const cpuValue = context.parsed.y.toFixed(3);
-
-              // Check if this is an event marker
-              if (dataPoint && dataPoint.eventName) {
-                return [
-                `Event: ${dataPoint.eventName}`,
-                `Subject: ${dataPoint.eventSubject}`,
-                `Time: ${dataPoint.eventTimestamp}`,
-                `Elapsed: ${timeValue}s`,
-                `I/O Write: ${cpuValue}MB`
-                ];
-              } else {
-                return `${iterationLabel}: ${cpuValue}MB I/O Write at ${timeValue}s elapsed`;
-              }
-            }
-          }
-        }
-      },
-      scales: {
-        x: {
-        type: 'linear',
-        display: true,
-        title: {
-          display: true,
-          text: 't [s]'
-        },
-        grid: {
-          color: 'rgba(255, 255, 255, 0.1)'
-        }
-        },
-        y: {
-        type: 'linear',
-        display: true,
-        title: {
-          display: true,
-          text: 'io-write [MB]'
-        },
-        grid: {
-          color: 'rgba(255, 255, 255, 0.1)'
-        }
-        }
-      },
-      elements: {
-        point: {
-        radius: 0,
-        hoverRadius: 0
-        }
-      }
-      }
-    };
-
-    row.charts.push(new ChartControl('io-write', new Chart(ctx, config), true));
-  }
-
-  createIOReadChart(row: BenchmarksResultDescriptionRow) {
-    const measurements = row.baseMeasurements;
-
-    const ctx = document.getElementById('canvas-io-read-' + row.result.Id) as HTMLCanvasElement | null;
-    if (!ctx) {
-      console.error('No canvas element found for chart creation - neither ViewChild nor DOM query worked - ' + row.result.Id);
-      return;
-    }
-
-    if (!measurements || !measurements.iterations || measurements.iterations.length === 0) {
-      console.error('No measurements data available for CPU chart');
-      return;
-    }
-
-    // Generate colors for each iteration
-    const colors = this.generateColors(measurements.iterations.length);
-
-    const megabyte = 1024 * 1024;
-    // Create datasets for each iteration
-    const datasets = measurements.iterations.map((iteration, iterIndex) => {
-      const data = iteration.metrics_detailed.map(metric => ({
-        x: metric.elapsed_time,
-        y: metric.process.io_read_bytes / megabyte
-      }));
-
-      return {
-        label: `Iteration ${iteration.id}`,
-        data: data,
-        borderColor: colors[iterIndex],
-        backgroundColor: colors[iterIndex] + '20', // Add transparency
-        borderWidth: 2,
-        fill: true,
-        tension: 0.1,
-        pointRadius: 0,        // Hide points for line data
-        pointHoverRadius: 0    // Hide points on hover for line data
-      };
-    });
-
-    // Create event markers datasets for each iteration
-    const eventDatasets = measurements.iterations.map((iteration, iterIndex) => {
-      // Convert event timestamps to elapsed time and get corresponding CPU values
-      const eventData = iteration.events.map(event => {
-        // Parse the event timestamp and convert to elapsed time
-        const eventTimestamp = new Date(event.timestamp).getTime() / 1000;
-        const startTimestamp = new Date(iteration.metrics_summary.summary.start_time).getTime() / 1000;
-        const elapsedTime = eventTimestamp - startTimestamp;
-
-        // Find the closest metric data point to interpolate CPU value
-        let cpuValue = 0;
-        if (iteration.metrics_detailed.length > 0) {
-          const closestMetric = iteration.metrics_detailed.reduce((closest, current) => {
-            return Math.abs(current.elapsed_time - elapsedTime) < Math.abs(closest.elapsed_time - elapsedTime)
-              ? current : closest;
-          });
-          cpuValue = closestMetric.process.memory_rss / megabyte;
-        }
-
-        return {
-          x: elapsedTime,
-          y: cpuValue,
-          eventName: event.name,
-          eventSubject: event.subject,
-          eventTimestamp: event.timestamp
-        };
-      }).filter(point => point.x >= 0); // Only include events that occurred after start
-
-      return {
-        label: `Events - Iteration ${iteration.id}`,
-        data: eventData,
-        borderColor: colors[iterIndex],
-        backgroundColor: colors[iterIndex],
-        borderWidth: 3,
-        fill: false,
-        showLine: false, // Only show points, no connecting lines
-        pointRadius: 6,
-        pointHoverRadius: 8,
-        pointStyle: 'circle',
-        pointBorderWidth: 2,
-        pointBorderColor: '#ffffff'
-      };
-    }).filter(dataset => dataset.data.length > 0); // Only include iterations that have events
-
-    // Combine line datasets and event datasets
-    const allDatasets = [...datasets, ...eventDatasets];
-
-    const config: ChartConfiguration<'line'> = {
-      type: 'line',
-      data: {
-      datasets: allDatasets
-      },
-      options: {
-      responsive: true,
-      maintainAspectRatio: false,
-      interaction: {
-        mode: 'index',
-        intersect: false,
-      },
-      plugins: {
-        title: {
-        display: true,
-        text: 'io-read(t)'
-        },
-        legend: {
-        display: false,
-        position: 'top'
-        },
-        tooltip: {
-          backgroundColor: 'rgba(0, 0, 0, 0.8)',
-          titleColor: '#ffffff',
-          bodyColor: '#ffffff',
-          borderColor: '#ffffff',
-          borderWidth: 1,
-          cornerRadius: 8,
-          callbacks: {
-            label: (context) => {
-              const dataPoint = context.raw as any;
-              const iterationLabel = context.dataset.label || '';
-              const timeValue = context.parsed.x.toFixed(2);
-              const cpuValue = context.parsed.y.toFixed(3);
-
-              // Check if this is an event marker
-              if (dataPoint && dataPoint.eventName) {
-                return [
-                `Event: ${dataPoint.eventName}`,
-                `Subject: ${dataPoint.eventSubject}`,
-                `Time: ${dataPoint.eventTimestamp}`,
-                `Elapsed: ${timeValue}s`,
-                `I/O Read: ${cpuValue}MB`
-                ];
-              } else {
-                return `${iterationLabel}: ${cpuValue}MB I/O Read at ${timeValue}s elapsed`;
-              }
-            }
-          }
-        }
-      },
-      scales: {
-        x: {
-        type: 'linear',
-        display: true,
-        title: {
-          display: true,
-          text: 't [s]'
-        },
-        grid: {
-          color: 'rgba(255, 255, 255, 0.1)'
-        }
-        },
-        y: {
-        type: 'linear',
-        display: true,
-        title: {
-          display: true,
-          text: 'io-read [MB]'
-        },
-        grid: {
-          color: 'rgba(255, 255, 255, 0.1)'
-        }
-        }
-      },
-      elements: {
-        point: {
-        radius: 0,
-        hoverRadius: 0
-        }
-      }
-      }
-    };
-
-    row.charts.push(new ChartControl('io-read', new Chart(ctx, config), true));
-  }
-
-  createNetworkSentChart(row: BenchmarksResultDescriptionRow) {
-    const measurements = row.baseMeasurements;
-
-    const ctx = document.getElementById('canvas-network-sent-' + row.result.Id) as HTMLCanvasElement | null;
-    if (!ctx) {
-      console.error('No canvas element found for chart creation - neither ViewChild nor DOM query worked - ' + row.result.Id);
-      return;
-    }
-
-    if (!measurements || !measurements.iterations || measurements.iterations.length === 0) {
-      console.error('No measurements data available for CPU chart');
-      return;
-    }
-
-    // Generate colors for each iteration
-    const colors = this.generateColors(measurements.iterations.length);
-
-    const megabyte = 1024 * 1024;
-    // Create datasets for each iteration
-    const datasets = measurements.iterations.map((iteration, iterIndex) => {
-      const data = iteration.metrics_detailed.map(metric => ({
-        x: metric.elapsed_time,
-        y: metric.process.network_bytes_sent / megabyte
-      }));
-
-      return {
-        label: `Iteration ${iteration.id}`,
-        data: data,
-        borderColor: colors[iterIndex],
-        backgroundColor: colors[iterIndex] + '20', // Add transparency
-        borderWidth: 2,
-        fill: true,
-        tension: 0.1,
-        pointRadius: 0,        // Hide points for line data
-        pointHoverRadius: 0    // Hide points on hover for line data
-      };
-    });
-
-    // Create event markers datasets for each iteration
-    const eventDatasets = measurements.iterations.map((iteration, iterIndex) => {
-      // Convert event timestamps to elapsed time and get corresponding CPU values
-      const eventData = iteration.events.map(event => {
-        // Parse the event timestamp and convert to elapsed time
-        const eventTimestamp = new Date(event.timestamp).getTime() / 1000;
-        const startTimestamp = new Date(iteration.metrics_summary.summary.start_time).getTime() / 1000;
-        const elapsedTime = eventTimestamp - startTimestamp;
-
-        // Find the closest metric data point to interpolate CPU value
-        let cpuValue = 0;
-        if (iteration.metrics_detailed.length > 0) {
-          const closestMetric = iteration.metrics_detailed.reduce((closest, current) => {
-            return Math.abs(current.elapsed_time - elapsedTime) < Math.abs(closest.elapsed_time - elapsedTime)
-              ? current : closest;
-          });
-          cpuValue = closestMetric.process.network_bytes_sent / megabyte;
-        }
-
-        return {
-          x: elapsedTime,
-          y: cpuValue,
-          eventName: event.name,
-          eventSubject: event.subject,
-          eventTimestamp: event.timestamp
-        };
-      }).filter(point => point.x >= 0); // Only include events that occurred after start
-
-      return {
-        label: `Events - Iteration ${iteration.id}`,
-        data: eventData,
-        borderColor: colors[iterIndex],
-        backgroundColor: colors[iterIndex],
-        borderWidth: 3,
-        fill: false,
-        showLine: false, // Only show points, no connecting lines
-        pointRadius: 6,
-        pointHoverRadius: 8,
-        pointStyle: 'circle',
-        pointBorderWidth: 2,
-        pointBorderColor: '#ffffff'
-      };
-    }).filter(dataset => dataset.data.length > 0); // Only include iterations that have events
-
-    // Combine line datasets and event datasets
-    const allDatasets = [...datasets, ...eventDatasets];
-
-    const config: ChartConfiguration<'line'> = {
-      type: 'line',
-      data: {
-      datasets: allDatasets
-      },
-      options: {
-      responsive: true,
-      maintainAspectRatio: false,
-      interaction: {
-        mode: 'index',
-        intersect: false,
-      },
-      plugins: {
-        title: {
-        display: true,
-        text: 'network-sent(t)'
-        },
-        legend: {
-        display: false,
-        position: 'top'
-        },
-        tooltip: {
-          backgroundColor: 'rgba(0, 0, 0, 0.8)',
-          titleColor: '#ffffff',
-          bodyColor: '#ffffff',
-          borderColor: '#ffffff',
-          borderWidth: 1,
-          cornerRadius: 8,
-          callbacks: {
-            label: (context) => {
-              const dataPoint = context.raw as any;
-              const iterationLabel = context.dataset.label || '';
-              const timeValue = context.parsed.x.toFixed(2);
-              const cpuValue = context.parsed.y.toFixed(3);
-
-              // Check if this is an event marker
-              if (dataPoint && dataPoint.eventName) {
-                return [
-                `Event: ${dataPoint.eventName}`,
-                `Subject: ${dataPoint.eventSubject}`,
-                `Time: ${dataPoint.eventTimestamp}`,
-                `Elapsed: ${timeValue}s`,
-                `Network Sent: ${cpuValue}MB`
-                ];
-              } else {
-                return `${iterationLabel}: ${cpuValue}MB Network Sent at ${timeValue}s elapsed`;
-              }
-            }
-          }
-        }
-      },
-      scales: {
-        x: {
-        type: 'linear',
-        display: true,
-        title: {
-          display: true,
-          text: 't [s]'
-        },
-        grid: {
-          color: 'rgba(255, 255, 255, 0.1)'
-        }
-        },
-        y: {
-        type: 'linear',
-        display: true,
-        title: {
-          display: true,
-          text: 'network-sent [MB]'
-        },
-        grid: {
-          color: 'rgba(255, 255, 255, 0.1)'
-        }
-        }
-      },
-      elements: {
-        point: {
-        radius: 0,
-        hoverRadius: 0
-        }
-      }
-      }
-    };
-
-    row.charts.push(new ChartControl('network-sent', new Chart(ctx, config), true));
-  }
-
-  createNetworkRecvChart(row: BenchmarksResultDescriptionRow) {
-    const measurements = row.baseMeasurements;
-
-    const ctx = document.getElementById('canvas-network-recv-' + row.result.Id) as HTMLCanvasElement | null;
-    if (!ctx) {
-      console.error('No canvas element found for chart creation - neither ViewChild nor DOM query worked - ' + row.result.Id);
-      return;
-    }
-
-    if (!measurements || !measurements.iterations || measurements.iterations.length === 0) {
-      console.error('No measurements data available for CPU chart');
-      return;
-    }
-
-    // Generate colors for each iteration
-    const colors = this.generateColors(measurements.iterations.length);
-
-    const megabyte = 1024 * 1024;
-    // Create datasets for each iteration
-    const datasets = measurements.iterations.map((iteration, iterIndex) => {
-      const data = iteration.metrics_detailed.map(metric => ({
-        x: metric.elapsed_time,
-        y: metric.process.network_bytes_recv / megabyte
-      }));
-
-      return {
-        label: `Iteration ${iteration.id}`,
-        data: data,
-        borderColor: colors[iterIndex],
-        backgroundColor: colors[iterIndex] + '20', // Add transparency
-        borderWidth: 2,
-        fill: true,
-        tension: 0.1,
-        pointRadius: 0,        // Hide points for line data
-        pointHoverRadius: 0    // Hide points on hover for line data
-      };
-    });
-
-    // Create event markers datasets for each iteration
-    const eventDatasets = measurements.iterations.map((iteration, iterIndex) => {
-      // Convert event timestamps to elapsed time and get corresponding CPU values
-      const eventData = iteration.events.map(event => {
-        // Parse the event timestamp and convert to elapsed time
-        const eventTimestamp = new Date(event.timestamp).getTime() / 1000;
-        const startTimestamp = new Date(iteration.metrics_summary.summary.start_time).getTime() / 1000;
-        const elapsedTime = eventTimestamp - startTimestamp;
-
-        // Find the closest metric data point to interpolate CPU value
-        let cpuValue = 0;
-        if (iteration.metrics_detailed.length > 0) {
-          const closestMetric = iteration.metrics_detailed.reduce((closest, current) => {
-            return Math.abs(current.elapsed_time - elapsedTime) < Math.abs(closest.elapsed_time - elapsedTime)
-              ? current : closest;
-          });
-          cpuValue = closestMetric.process.network_bytes_recv / megabyte;
-        }
-
-        return {
-          x: elapsedTime,
-          y: cpuValue,
-          eventName: event.name,
-          eventSubject: event.subject,
-          eventTimestamp: event.timestamp
-        };
-      }).filter(point => point.x >= 0); // Only include events that occurred after start
-
-      return {
-        label: `Events - Iteration ${iteration.id}`,
-        data: eventData,
-        borderColor: colors[iterIndex],
-        backgroundColor: colors[iterIndex],
-        borderWidth: 3,
-        fill: false,
-        showLine: false, // Only show points, no connecting lines
-        pointRadius: 6,
-        pointHoverRadius: 8,
-        pointStyle: 'circle',
-        pointBorderWidth: 2,
-        pointBorderColor: '#ffffff'
-      };
-    }).filter(dataset => dataset.data.length > 0); // Only include iterations that have events
-
-    // Combine line datasets and event datasets
-    const allDatasets = [...datasets, ...eventDatasets];
-
-    const config: ChartConfiguration<'line'> = {
-      type: 'line',
-      data: {
-      datasets: allDatasets
-      },
-      options: {
-      responsive: true,
-      maintainAspectRatio: false,
-      interaction: {
-        mode: 'index',
-        intersect: false,
-      },
-      plugins: {
-        title: {
-        display: true,
-        text: 'network-recv(t)'
-        },
-        legend: {
-        display: false,
-        position: 'top'
-        },
-        tooltip: {
-          backgroundColor: 'rgba(0, 0, 0, 0.8)',
-          titleColor: '#ffffff',
-          bodyColor: '#ffffff',
-          borderColor: '#ffffff',
-          borderWidth: 1,
-          cornerRadius: 8,
-          callbacks: {
-            label: (context) => {
-              const dataPoint = context.raw as any;
-              const iterationLabel = context.dataset.label || '';
-              const timeValue = context.parsed.x.toFixed(2);
-              const cpuValue = context.parsed.y.toFixed(3);
-
-              // Check if this is an event marker
-              if (dataPoint && dataPoint.eventName) {
-                return [
-                `Event: ${dataPoint.eventName}`,
-                `Subject: ${dataPoint.eventSubject}`,
-                `Time: ${dataPoint.eventTimestamp}`,
-                `Elapsed: ${timeValue}s`,
-                `Network Receive: ${cpuValue}MB`
-                ];
-              } else {
-                return `${iterationLabel}: ${cpuValue}MB Network Receive at ${timeValue}s elapsed`;
-              }
-            }
-          }
-        }
-      },
-      scales: {
-        x: {
-        type: 'linear',
-        display: true,
-        title: {
-          display: true,
-          text: 't [s]'
-        },
-        grid: {
-          color: 'rgba(255, 255, 255, 0.1)'
-        }
-        },
-        y: {
-        type: 'linear',
-        display: true,
-        title: {
-          display: true,
-          text: 'network-recv [MB]'
-        },
-        grid: {
-          color: 'rgba(255, 255, 255, 0.1)'
-        }
-        }
-      },
-      elements: {
-        point: {
-        radius: 0,
-        hoverRadius: 0
-        }
-      }
-      }
-    };
-
-    row.charts.push(new ChartControl('network-recv', new Chart(ctx, config), true));
-  }
-
-  toggleCpuChartLegendDropdown() {
-    this.cpuChartLegendDropdownOpen = !this.cpuChartLegendDropdownOpen;
   }
 
   toggleHeaderFilter(name: 'iterations' | 'profile'): void {
@@ -1688,214 +363,22 @@ export class BenchmarksRunResultsComponent implements OnInit, AfterViewInit, OnD
     this.benchmarksResultsRows.forEach(r => r.iterationDropdownOpen = false);
   }
 
-  toggleCpuChartDataset(row: BenchmarksResultDescriptionRow, datasetKey: string) {
-    if (row.charts.length === 0) return;
-
-    const datasetIndex = parseInt(datasetKey.replace('dataset_', ''));
-    const dataset = row.charts[0].chart.data.datasets?.[datasetIndex];
-
-    if (dataset) {
-      dataset.hidden = !dataset.hidden;
-
-      row.charts.forEach(chart => {
-        if (chart instanceof ChartControl) {
-          chart.chartDatasetVisibility[datasetKey] = !dataset.hidden;
-          chart.chart.update();
-        }
-      });
+  /** Legend click: show / hide one iteration in all of the row's charts. */
+  toggleChartSeries(row: BenchmarksResultDescriptionRow, index: number) {
+    const series = row.chartSeries[index];
+    if (!series) {
+      return;
     }
-  }
-
-  getCpuChartDatasetLabel(row: BenchmarksResultDescriptionRow, datasetKey: string): string {
-    if (row.charts.length === 0) return '';
-
-    const datasetIndex = parseInt(datasetKey.replace('dataset_', ''));
-    const dataset = row.charts[0].chart.data.datasets?.[datasetIndex];
-
-    return dataset?.label || `Dataset ${datasetIndex + 1}`;
-  }
-
-  getCpuChartDatasetKeys(row: BenchmarksResultDescriptionRow): string[] {
-    if (row.charts.length === 0) return [];
-
-    return Object.keys(row.charts[0].chartDatasetVisibility);
+    series.visible = !series.visible;
+    row.charts.forEach(chart => setTimeSeriesVisibility(chart, index, series.visible));
   }
 
   @HostListener('document:click', ['$event'])
   onDocumentClick(event: MouseEvent) {
     const target = event.target as HTMLElement;
-    const dropdown = target.closest('.cpu-chart-legend-dropdown');
-    const button = target.closest('.cpu-chart-legend-button');
-
-    if (!dropdown && !button && this.cpuChartLegendDropdownOpen) {
-      this.cpuChartLegendDropdownOpen = false;
-    }
-
     if (!target.closest('.tf-dropdown')) {
       this.openHeaderFilter = null;
       this.closeAllIterationDropdowns();
-    }
-  }
-
-  private generateColors(count: number): string[] {
-    const colors = [
-      '#2196f3', // Blue
-      '#ff9800', // Orange
-      '#4caf50', // Green
-      '#f44336', // Red
-      '#9c27b0', // Purple
-      '#00bcd4', // Cyan
-      '#ff5722', // Deep Orange
-      '#795548', // Brown
-      '#607d8b', // Blue Grey
-      '#e91e63'  // Pink
-    ];
-
-    // If we need more colors than predefined, generate them
-    if (count > colors.length) {
-      for (let i = colors.length; i < count; i++) {
-        const hue = (i * 137.508) % 360; // Golden angle approximation for good distribution
-        colors.push(`hsl(${hue}, 70%, 50%)`);
-      }
-    }
-
-    return colors.slice(0, count);
-  }
-
-  createStatusChart(benchmarksRunDetails: BenchmarksRunDetailsDescription, canvasId?: string): Chart | null {
-    if (!benchmarksRunDetails) {
-      console.log('No benchmarks run details available for chart creation.');
-      return null;
-    }
-
-    console.log('Attempting to create chart');
-
-    // Use either provided canvasId or default selector
-    const selector = canvasId ? `#${canvasId}` : '#main-results-chart';
-    const ctx = document.querySelector(selector) as HTMLCanvasElement;
-    if (!ctx) {
-      console.error(`No canvas element found for chart creation with selector: ${selector}`);
-      return null;
-    }
-
-    console.log('Creating status chart with canvas, data:', benchmarksRunDetails);
-    return this.createChartWithContext(ctx, benchmarksRunDetails);
-  }
-
-  private createChartWithContext(ctx: HTMLCanvasElement, benchmarksRunDetails: BenchmarksRunDetailsDescription): Chart {
-    const testCounts = [
-      benchmarksRunDetails.CompletedBenchmarks,
-      benchmarksRunDetails.RunningBenchmarks,
-      benchmarksRunDetails.QueuedBenchmarks,
-      0
-    ];
-
-    const data = {
-      labels: [
-        `Completed (${benchmarksRunDetails.CompletedBenchmarks})`,
-        `Running (${benchmarksRunDetails.RunningBenchmarks})`,
-        `Queued (${benchmarksRunDetails.QueuedBenchmarks})`,
-        `Total (${benchmarksRunDetails.CompletedBenchmarks + benchmarksRunDetails.RunningBenchmarks + benchmarksRunDetails.QueuedBenchmarks})`
-      ],
-      datasets: [{
-        data: testCounts,
-        backgroundColor: [
-          '#2196f3',  // Blue for completed
-          '#ff9800',  // Orange for running
-          '#9e9e9e',  // Grey for queued
-          '#ffffff00'   // Transparent for total
-        ],
-        // borderColor: '#ffffff',
-        // borderWidth: 3,
-        cutout: '60%',
-        hoverOffset: 8,
-        // hoverBorderWidth: 4
-      }]
-    };
-
-    const config: ChartConfiguration<'doughnut'> = {
-      type: 'doughnut',
-      data: data,
-      options: {
-        responsive: true,
-        maintainAspectRatio: false,
-        plugins: {
-          legend: {
-            display: true,
-            position: 'right',
-            labels: {
-              padding: 15,
-              usePointStyle: true,
-              pointStyle: 'circle',
-              font: {
-                size: 13,
-                weight: 500
-              }
-            }
-          },
-          tooltip: {
-            backgroundColor: 'rgba(0, 0, 0, 0.8)',
-            titleColor: '#ffffff',
-            bodyColor: '#ffffff',
-            borderColor: '#ffffff',
-            borderWidth: 1,
-            cornerRadius: 8,
-            displayColors: true,
-            callbacks: {
-              label: (context) => {
-                const label = context.label || '';
-                const value = context.parsed;
-                const total = this.benchmarksRunDetails!.TotalBenchmarks;
-                const percentage = total > 0 ? ((value / total) * 100).toFixed(1) : '0';
-                return `${label}: ${value} tests (${percentage}%)`;
-              }
-            }
-          }
-        },
-        elements: {
-          arc: {
-            borderRadius: 4
-          }
-        },
-        layout: {
-          padding: {
-            top: 20,
-            bottom: 20,
-            left: 10,
-            right: 10
-          }
-        }
-      }
-    };
-
-    const chart = new Chart(ctx, config);
-
-    // Store the main status chart reference for cleanup
-    if (!this.statusChart) {
-      this.statusChart = chart;
-    }
-
-    return chart;
-  }
-
-  // Method to create multiple results charts dynamically
-  createMultipleResultsCharts(chartConfigs: Array<{id: string, data: BenchmarksRunDetailsDescription}>): void {
-    chartConfigs.forEach(config => {
-      setTimeout(() => {
-        const chart = this.createStatusChart(config.data, config.id);
-        if (chart) {
-          this.resultCharts.set(config.id, chart);
-        }
-      }, 0);
-    });
-  }
-
-  // Method to destroy a specific results chart
-  destroyResultsChart(chartId: string): void {
-    const chart = this.resultCharts.get(chartId);
-    if (chart) {
-      chart.destroy();
-      this.resultCharts.delete(chartId);
     }
   }
 

@@ -2,8 +2,8 @@
   <div class="dialog-container user-profile-dialog" (click)="$event.stopPropagation()">
     <div class="dialog-header">
       <h2 class="dialog-title">User Profile</h2>
-      <button class="close-btn" (click)="onClose()" type="button">
-        <app-icon name="close" style="width:20px;height:20px;"></app-icon>
+      <button class="close-btn" (click)="onClose()" type="button" aria-label="Close">
+        <app-icon name="close"></app-icon>
       </button>
     </div>
 
@@ -15,17 +15,17 @@
 
         <div class="user-details">
           <div class="user-field">
-            <span class="field-label">Username:</span>
+            <span class="field-label">Username</span>
             <span class="field-value">{{ user.username }}</span>
           </div>
 
           <div class="user-field">
-            <span class="field-label">Email:</span>
+            <span class="field-label">Email</span>
             <span class="field-value">{{ user.email }}</span>
           </div>
 
           <div class="user-field" *ngIf="user.emailConfirmed !== undefined">
-            <span class="field-label">Email Status:</span>
+            <span class="field-label">Email status</span>
             <span class="field-value">
               <span *ngIf="user.emailConfirmed" class="test-status status-confirmed">Confirmed</span>
               <span *ngIf="!user.emailConfirmed" class="test-status status-pending">Pending</span>
@@ -33,8 +33,8 @@
           </div>
 
           <div class="user-field" *ngIf="user.creationTimestamp">
-            <span class="field-label">Member Since:</span>
-            <span class="field-value">{{ user.creationTimestamp | date:'medium' }}</span>
+            <span class="field-label">Member since</span>
+            <span class="field-value">{{ user.creationTimestamp | date:'dd/MM/yyyy' }}</span>
           </div>
         </div>
       </div>
@@ -45,7 +45,7 @@
         Close
       </button>
       <button class="btn btn-primary btn-modal" (click)="onLogout()">
-        Logout
+        Log out
       </button>
     </div>
   </div>

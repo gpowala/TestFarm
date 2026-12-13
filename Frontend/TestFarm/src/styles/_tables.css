@@ -1,134 +1,156 @@
 /* ==========================================================================
-   Tables — shared list-table styling used across all data grids.
-   Canonical values come from the Repositories page.
+   Tables — one look for every data grid.
+
+   Alignment rule (the thing that makes tables read as consistent):
+     text      → left   (default)
+     numbers   → right  (.num  — measures, durations, counts; mono, tabular)
+     controls  → right  (.actions — the trailing icon / menu column)
+   Nothing is centred. Headers align with their column.
 
    Structure:
      <div class="data-table-wrap">
        <table class="data-table">
          <thead><tr>
            <th class="column">…</th>
-           <th class="column-sortable">… <app-icon name="sort" class="icon-sort"></app-icon></th>
+           <th class="column-sortable" data-sort="…">… <app-icon name="sort" class="icon-sort"></app-icon></th>
          </tr></thead>
-         <tbody><tr class="row-…">
+         <tbody><tr>
            <td class="cell">…</td>
          </tr></tbody>
        </table>
      </div>
    ========================================================================== */
 
-/* --- Table shell (header look & spacing — the Repositories standard) ------ */
 .data-table-wrap {
   overflow-x: auto;
-  background: linear-gradient(315deg, #f8f9fa 0%, #ffffff 100%);
-  border-radius: 8px;
-  border: 1px solid #e9ecef;
+  background: var(--tf-surface-1);
+  border: 1px solid var(--tf-border);
+  border-radius: var(--tf-radius-lg);
 }
 
 .data-table {
   width: 100%;
-  border-collapse: collapse;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: var(--tf-fs-sm);
 }
 
-.data-table thead tr {
-  background: #eef1f3;
-  border-bottom: 2px solid #e9ecef;
-  font-size: 0.75rem;
-}
-
-.data-table tbody tr {
-  border-bottom: 1px solid #f5f5f5;
-  transition: all 0.3s ease;
-  cursor: pointer;
-}
-
-.data-table tbody tr:last-child {
-  border-bottom: none;
-}
-
-/* --- Column headers ------------------------------------------------------- */
-/* Both sortable and non-sortable headers use the same small header font. */
-.column {
-  padding: 0.55rem 1rem;
-  font-size: 0.75rem;
+/* ---- Header -------------------------------------------------------------- */
+.column,
+.column-sortable {
+  height: 38px;
+  padding: 0 0.75rem;
+  background: var(--tf-surface-2);
+  border-bottom: 1px solid var(--tf-border);
+  color: var(--tf-text-3);
+  font-size: var(--tf-fs-xs);
   font-weight: 600;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
-  color: #2c3e50;
-  cursor: pointer;
+  text-align: left;
+  white-space: nowrap;
   user-select: none;
-  transition: all 0.2s ease;
-  position: relative;
-  text-align: center;
 }
 
 .column-sortable {
-  padding: 0.55rem 1rem;
-  font-size: 0.75rem;
-  font-weight: 600;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
-  color: #2c3e50;
   cursor: pointer;
-  user-select: none;
-  transition: all 0.2s ease;
-  position: relative;
-  text-align: center;
+  transition: color 0.15s ease;
 }
 
 .column-sortable:hover {
-  color: #0a4174;
-  box-shadow: inset 0 -3px 0 rgba(10, 65, 116, 0.3);
+  color: var(--tf-text);
 }
 
-/* Keep the header label centered even with a sort arrow. The arrow stays
-   in normal flow (so it never overlaps or wraps), and an invisible mirror
-   spacer of the same width sits on the left — the label stays dead-centered. */
-.column-sortable {
-  white-space: nowrap;
+.column:first-child,
+.column-sortable:first-child,
+.cell:first-child {
+  padding-left: 1.15rem;
 }
 
-.column-sortable::before {
-  content: '';
-  display: inline-block;
-  width: 14px;
-  margin-right: 0.4rem;
-  vertical-align: middle;
+.column:last-child,
+.column-sortable:last-child,
+.cell:last-child {
+  padding-right: 1.15rem;
 }
 
-.column-sortable app-icon {
-  width: 14px !important;
-  height: 14px !important;
-  margin: 0 0 0 0.4rem !important;
-  vertical-align: middle;
-}
-
-.column.fit-content,
-.column-sortable.fit-content {
-  white-space: nowrap;
+.fit-content {
   width: 1%;
+  white-space: nowrap;
 }
 
-/* --- Body cells ----------------------------------------------------------- */
+/* ---- Body ---------------------------------------------------------------- */
 .cell {
-  padding: 0.5rem;
-  font-weight: 500;
-  color: #2c3e50;
-  text-align: center;
+  height: 44px;
+  padding: 0.4rem 0.75rem;
+  border-bottom: 1px solid var(--tf-border);
+  color: var(--tf-text);
+  text-align: left;
+  vertical-align: middle;
 }
 
-/* --- In-cell links -------------------------------------------------------- */
+.data-table > tbody > tr:last-child > td {
+  border-bottom: none;
+}
+
+.data-table > tbody > tr {
+  transition: background 0.12s ease;
+}
+
+.data-table > tbody > tr:not(.row-detail):not(.row-sub):hover {
+  background: var(--tf-surface-2);
+}
+
+/* Alignment modifiers (header and body cells) */
+.num {
+  text-align: right;
+  font-family: var(--tf-font-mono);
+  font-size: 0.94em;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
+}
+
+th.num {
+  font-family: inherit;
+  font-size: var(--tf-fs-xs);
+  letter-spacing: 0;
+}
+
+.actions {
+  text-align: right;
+}
+
+.cell-muted {
+  color: var(--tf-text-2);
+}
+
+.cell-strong {
+  font-weight: 600;
+}
+
+/* Several inline things in one cell (name + action icons, chips …) */
+.cell-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  vertical-align: middle;
+}
+
+.cell-inline.wrap {
+  flex-wrap: wrap;
+}
+
+/* ---- In-cell links & actions --------------------------------------------- */
 .row-link {
+  color: var(--tf-accent);
+  font-weight: 500;
   text-decoration: none;
-  color: #0a4174;
 }
 
 .row-link:hover {
   text-decoration: underline;
+  text-underline-offset: 3px;
 }
 
 .action-item {
   display: inline-block;
-  margin: 0 10px;
 }
 
 .row-action-link {
@@ -137,93 +159,257 @@
   justify-content: center;
   width: 30px;
   height: 30px;
-  color: #6c757d;
+  border-radius: var(--tf-radius-sm);
+  color: var(--tf-text-3);
   text-decoration: none;
-  transition: all 0.3s ease;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
 }
 
 .row-action-link:hover {
-  color: #0a4174;
+  background: var(--tf-surface-3);
+  color: var(--tf-accent);
 }
 
-/* --- Row selection / hover states ---------------------------------------- */
-.row-checked-and-active {
-  background: linear-gradient(315deg, rgba(108, 123, 138, 0.15) 0%, rgba(108, 123, 138, 0.10) 100%);
+.row-action-link app-icon {
+  width: 18px;
+  height: 18px;
+}
+
+/* Icon-only actions name themselves on hover/focus */
+.row-action-link[data-tooltip] {
+  position: relative;
+}
+
+.row-action-link[data-tooltip]::after {
+  content: attr(data-tooltip);
+  position: absolute;
+  bottom: calc(100% + 6px);
+  right: 0;
+  z-index: 20;
+  padding: 0.3rem 0.55rem;
+  border-radius: var(--tf-radius-sm);
+  background: var(--tf-surface-raised);
+  border: 1px solid var(--tf-border-strong);
+  box-shadow: var(--tf-shadow-2);
+  color: var(--tf-text);
+  font-family: var(--tf-font-sans);
+  font-size: var(--tf-fs-xs);
+  font-weight: 500;
+  white-space: nowrap;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity 0.12s ease;
+}
+
+.row-action-link[data-tooltip]:hover::after,
+.row-action-link[data-tooltip]:focus-visible::after {
+  opacity: 1;
+  visibility: visible;
+}
+
+/* ---- Row review state ------------------------------------------------------
+   Clicking a row marks it reviewed (.row-checked) and current (.row-active);
+   the components swap these classes on <tr>, including -hovering variants.  */
+.row-inactive-hovering {
+  background: var(--tf-surface-2);
 }
 
 .row-checked {
-  background: linear-gradient(315deg, rgba(108, 123, 138, 0.06) 0%, rgba(108, 123, 138, 0.03) 100%);
+  background: var(--tf-accent-soft);
 }
 
-.row-active {
-  background: linear-gradient(315deg, rgba(108, 123, 138, 0.10) 0%, rgba(108, 123, 138, 0.06) 100%);
+.row-checked-hovering,
+.row-active,
+.row-checked-and-active {
+  background: var(--tf-accent-soft);
 }
 
-.row-inactive {
-  background: 'transparent'
-}
-
+.row-active-hovering,
 .row-checked-and-active-hovering {
-  background: linear-gradient(315deg, rgba(108, 123, 138, 0.20) 0%, rgba(108, 123, 138, 0.15) 100%);
+  background: var(--tf-accent-soft-strong);
 }
 
-.row-checked-hovering {
-  background: linear-gradient(315deg, rgba(108, 123, 138, 0.10) 0%, rgba(108, 123, 138, 0.06) 100%);
+.row-active > td:first-child,
+.row-active-hovering > td:first-child,
+.row-checked-and-active > td:first-child,
+.row-checked-and-active-hovering > td:first-child {
+  box-shadow: inset 3px 0 0 var(--tf-accent);
 }
 
-.row-active-hovering {
-  background: linear-gradient(180deg, rgba(108, 123, 138, 0.15) 0%, rgba(108, 123, 138, 0.10) 100%);
+/* ---- Expanded detail rows --------------------------------------------------
+   A row that opens under its parent (console output, diffs, history, hosts,
+   benchmark steps/charts) is a well cut into the table, not another row.   */
+.row-detail > td {
+  padding: 0;
+  background: var(--tf-surface-inset);
+  border-bottom: 1px solid var(--tf-border);
 }
 
-.row-inactive-hovering {
-  background: linear-gradient(180deg, rgba(10, 65, 116, 0.005) 0%, rgba(10, 65, 116, 0.03) 100%);
+.row-detail-pad {
+  padding: 0.9rem 1.15rem;
 }
 
-/* --- Inner / child tables -------------------------------------------------
-   Nested inside an expanded row of a main .data-table. Same look as the main
-   table, just a little smaller. Wrap the <table class="subtable"> in a
-   <div class="subtable-wrap"> for the framed, rounded container. */
+/* Content of a detail row that should stay in view while a wide table is
+   scrolled sideways (e.g. the benchmark charts under a 20-column table). */
+.data-table-wrap {
+  container-type: inline-size;
+}
+
+.row-detail-sticky {
+  position: sticky;
+  left: 0;
+  width: 100cqw;
+  padding: 0.9rem 1.15rem 1.15rem;
+}
+
+.row-detail-sticky > .chart-legend {
+  margin-bottom: 0.75rem;
+}
+
+/* ---- Sub-rows ---------------------------------------------------------------
+   Rows that break a parent row down (benchmark steps). They keep the parent's
+   columns so numbers line up, but sit in the well and read one step quieter. */
+.row-sub > td {
+  height: 34px;
+  background: var(--tf-surface-inset);
+  color: var(--tf-text-2);
+  font-size: var(--tf-fs-xs);
+}
+
+.row-sub > td.row-sub-name {
+  padding-left: 2.4rem;
+  color: var(--tf-text-2);
+  font-family: var(--tf-font-mono);
+}
+
+/* Console output: monospace, scrolls inside its own box. The max-width:0 on
+   the cell stops long unbroken lines from stretching the whole table. */
+.execution-output {
+  max-width: 0;
+}
+
+.execution-output > div {
+  max-height: 420px;
+  overflow: auto;
+  padding: 0.9rem 1.15rem;
+  color: var(--tf-text-2);
+  font-family: var(--tf-font-mono);
+  font-size: var(--tf-fs-xs);
+  line-height: 1.65;
+  white-space: nowrap;
+  scrollbar-width: thin;
+}
+
+/* ---- Inner / child tables --------------------------------------------------
+   Nested inside an expanded row. Same grammar as the main table, one step
+   smaller, sitting on the raised surface so it lifts off the well.          */
 .subtable-wrap {
-  margin: 12px 16px;
-  background: linear-gradient(315deg, #f8f9fa 0%, #ffffff 100%);
-  border: 1px solid #e9ecef;
-  border-radius: 8px;
+  margin: 0.9rem 1.15rem;
+  background: var(--tf-surface-1);
+  border: 1px solid var(--tf-border);
+  border-radius: var(--tf-radius-md);
   overflow: hidden;
 }
 
 .subtable {
   width: 100%;
-  border-collapse: collapse;
-  font-size: 0.8125rem;
-}
-
-.subtable thead tr {
-  background: #eef1f3;
-  border-bottom: 2px solid #e9ecef;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: var(--tf-fs-xs);
 }
 
 .subtable th {
-  padding: 0.5rem 0.9rem;
-  font-size: 0.7rem;
+  height: 32px;
+  padding: 0 0.9rem;
+  background: var(--tf-surface-2);
+  border-bottom: 1px solid var(--tf-border);
+  color: var(--tf-text-3);
+  font-size: var(--tf-fs-2xs);
   font-weight: 600;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
-  color: #2c3e50;
-  text-align: center;
+  text-align: left;
   white-space: nowrap;
 }
 
 .subtable td {
-  padding: 0.5rem 0.9rem;
-  color: #2c3e50;
-  text-align: center;
-  border-bottom: 1px solid #f5f5f5;
+  height: 38px;
+  padding: 0.3rem 0.9rem;
+  border-bottom: 1px solid var(--tf-border);
+  color: var(--tf-text);
+  text-align: left;
 }
 
 .subtable tbody tr:last-child td {
   border-bottom: none;
 }
 
-.subtable tbody tr:hover {
-  background: rgba(10, 65, 116, 0.03);
+.subtable tbody tr:not(.row-detail):hover {
+  background: var(--tf-surface-2);
+}
+
+.subtable .num,
+.subtable .actions {
+  text-align: right;
+}
+
+.subtable .row-detail > td {
+  height: auto;
+}
+
+/* ---- Share meter (diffs passed per test) ----------------------------------
+   One unit, read top to bottom: the count and its share sit on the two ends
+   of the bar they describe, so the numbers and the bar share one width and
+   one left edge instead of standing side by side as two unrelated things.  */
+.progress-bar-container {
+  display: inline-flex;
+  flex-direction: column;
+  gap: 5px;
+  width: 92px;
+  vertical-align: middle;
+}
+
+.progress-bar-label {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  font-family: var(--tf-font-mono);
+  font-size: var(--tf-fs-2xs);
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.progress-bar-count {
+  color: var(--tf-text);
+  font-weight: 600;
+}
+
+/* the denominator and the percentage are context for the numerator */
+.progress-bar-count .of,
+.progress-bar-share {
+  color: var(--tf-text-3);
+  font-weight: 400;
+}
+
+.progress-bar-track {
+  height: 4px;
+  border-radius: 2px;
+  background: var(--tf-chart-track);
+  overflow: hidden;
+}
+
+.progress-bar-fill {
+  display: block;
+  height: 100%;
+  min-width: 4px;
+  border-radius: 2px;
+  background: var(--tf-pass-mark);
+  transition: width 0.3s var(--tf-ease);
+}
+
+.progress-bar-none {
+  color: var(--tf-text-disabled);
+  font-family: var(--tf-font-mono);
+  font-size: var(--tf-fs-xs);
 }

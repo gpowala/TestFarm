@@ -1,29 +1,29 @@
-<div class="subtable-wrap" style="margin: 0;">
+<div class="subtable-wrap">
     <table class="subtable">
         <thead>
             <tr>
-                <th style="text-align: left;">Run Name</th>
+                <th>Run Name</th>
                 <th>Status</th>
                 <th>Execution Time</th>
-                <th>Details</th>
+                <th class="actions"><span class="sr-only">Details</span></th>
             </tr>
         </thead>
         <tbody>
             <ng-container *ngFor="let entry of testHistory">
-                <tr [ngClass]="{'expanded': entry.ShowDetails}">
-                    <td style="text-align: left;">{{ entry.TestRunName }}</td>
+                <tr>
+                    <td class="cell-strong">{{ entry.TestRunName }}</td>
                     <td>
                         <span class="test-status status-{{ entry.Status }}">{{ entry.Status }}</span>
                     </td>
-                    <td style="white-space: nowrap;">{{ entry.ExecutionTime | date:'medium' }}</td>
-                    <td>
-                        <button mat-button color="primary" (click)="entry.ShowDetails = !entry.ShowDetails">
-                            {{ entry.ShowDetails ? 'hide' : 'show' }}
+                    <td class="cell-muted mono">{{ entry.ExecutionTime | date:'dd/MM/yyyy HH:mm:ss' }}</td>
+                    <td class="actions">
+                        <button class="btn-toggle" [class.open]="entry.ShowDetails" [attr.aria-expanded]="entry.ShowDetails" (click)="entry.ShowDetails = !entry.ShowDetails">
+                            Output <app-icon name="chevron-down"></app-icon>
                         </button>
                     </td>
                 </tr>
-                <tr *ngIf="entry.ShowDetails" class="expanded-details">
-                    <td colspan="4" class="execution-output" style="padding: 0.75rem; text-align: left;">
+                <tr *ngIf="entry.ShowDetails" class="row-detail">
+                    <td colspan="4" class="execution-output">
                         <div [innerHTML]="entry.ExecutionOutput | consoleOutputToHtml"></div>
                     </td>
                 </tr>

@@ -3,7 +3,7 @@
     <div class="dialog-header">
       <h2 class="dialog-title">Add Repository</h2>
       <button class="close-btn" (click)="onCancel()" type="button">
-        <app-icon name="close" style="width:20px;height:20px;"></app-icon>
+        <app-icon class="icon-action" name="close"></app-icon>
       </button>
     </div>
 
@@ -65,9 +65,9 @@
               [class.form-input-error]="isFieldInvalid('token')"
               formControlName="token"
               placeholder="Enter personal access token">
-            <button type="button" class="toggle-password-btn" (click)="togglePasswordVisibility()">
-              <app-icon name="eye" *ngIf="!showPassword" style="width:20px;height:20px;"></app-icon>
-              <app-icon name="eye-off" *ngIf="showPassword" style="width:20px;height:20px;"></app-icon>
+            <button type="button" class="toggle-password-btn" (click)="togglePasswordVisibility()" [attr.aria-label]="showPassword ? 'Hide token' : 'Show token'">
+              <app-icon name="eye" *ngIf="!showPassword"></app-icon>
+              <app-icon name="eye-off" *ngIf="showPassword"></app-icon>
             </button>
           </div>
           <div class="form-error" *ngIf="isFieldInvalid('token')">

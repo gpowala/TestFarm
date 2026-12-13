@@ -1,8 +1,9 @@
 <div class="auth-page">
+  <div class="auth-brand"><app-brand></app-brand></div>
   <div class="auth-container">
     <div class="auth-header">
-      <h2 class="auth-title">Create Account</h2>
-      <p class="auth-subtitle">Register for TestFarm</p>
+      <h1 class="auth-title">Create account</h1>
+      <p class="auth-subtitle">You will get an e-mail to confirm the address.</p>
     </div>
 
     <form [formGroup]="registerForm" (ngSubmit)="onSubmit()" class="auth-form">
@@ -81,13 +82,13 @@
         type="submit"
         class="btn btn-primary btn-auth"
         [disabled]="registerForm.invalid || isLoading">
-        <span *ngIf="!isLoading">Create Account</span>
-        <span *ngIf="isLoading">Creating Account...</span>
+        <span *ngIf="!isLoading">Create account</span>
+        <span *ngIf="isLoading">Creating account…</span>
       </button>
 
       <!-- Login Link -->
       <div class="auth-footer">
-        <p>Already have an account? <a (click)="goToLogin()" class="auth-link">Sign in here</a></p>
+        <p>Already have an account? <a (click)="goToLogin()" class="auth-link">Sign in</a></p>
       </div>
     </form>
   </div>

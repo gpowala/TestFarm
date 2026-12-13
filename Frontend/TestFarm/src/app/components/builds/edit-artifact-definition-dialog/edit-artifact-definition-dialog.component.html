@@ -3,7 +3,7 @@
     <div class="dialog-header">
       <h2 class="dialog-title">Edit Artifact Definition</h2>
       <button class="close-btn" (click)="onCancel()" type="button">
-        <app-icon name="close" style="width:20px;height:20px;"></app-icon>
+        <app-icon class="icon-action" name="close"></app-icon>
       </button>
     </div>
 
@@ -51,7 +51,7 @@
               <span *ngFor="let tag of tags" class="tag-chip">
                 {{ tag }}
                 <button type="button" class="tag-remove" (click)="removeTag(tag)">
-                  <app-icon name="close" style="width:14px;height:14px;"></app-icon>
+                  <app-icon class="icon-sm" name="close"></app-icon>
                 </button>
               </span>
             </div>

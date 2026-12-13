@@ -43,6 +43,8 @@ import { RegisterComponent } from './components/auth/register/register.component
 import { ConfirmEmailComponent } from './components/auth/confirm-email/confirm-email.component';
 import { UserProfileComponent } from './components/user-profile/user-profile.component';
 import { IconComponent } from './components/shared/icon/icon.component';
+import { BrandComponent } from './components/shared/brand/brand.component';
+import { StatusDonutComponent } from './charts/status-donut.component';
 
 @NgModule({  declarations: [
     AppComponent,
@@ -70,7 +72,9 @@ import { IconComponent } from './components/shared/icon/icon.component';
     RegisterComponent,
     ConfirmEmailComponent,
     UserProfileComponent,
-    IconComponent
+    IconComponent,
+    BrandComponent,
+    StatusDonutComponent
   ],
   imports: [
     BrowserModule,

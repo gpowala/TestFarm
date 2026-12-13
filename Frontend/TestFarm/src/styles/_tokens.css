@@ -1,0 +1,164 @@
+/* ==========================================================================
+   Design tokens — the ONLY place colours, type, radii and shadows are defined.
+
+   Every other stylesheet (shared partials and component CSS) consumes these
+   custom properties and never hard-codes a colour. A theme is therefore just
+   a second set of values for the same names: light on :root, dark on
+   :root[data-theme="dark"]. Nothing can "stay light" in dark mode, because
+   nothing owns a colour of its own.
+
+   The chart layer (src/app/charts) reads the --tf-chart-* and status tokens
+   at render time, so charts follow the theme too.
+   ========================================================================== */
+
+:root {
+  color-scheme: light;
+
+  /* ---- Type ------------------------------------------------------------- */
+  --tf-font-sans: 'Instrument Sans Variable', 'Segoe UI', system-ui, -apple-system, sans-serif;
+  --tf-font-mono: 'JetBrains Mono Variable', 'Cascadia Code', Consolas, ui-monospace, monospace;
+
+  /* Scale (px at 16px root): 11.5 · 12.5 · 13.5 · 14.5 · 16 · 20 · 26 */
+  --tf-fs-2xs: 0.71875rem;
+  --tf-fs-xs: 0.78125rem;
+  --tf-fs-sm: 0.84375rem;
+  --tf-fs-base: 0.90625rem;
+  --tf-fs-md: 1rem;
+  --tf-fs-lg: 1.25rem;
+  --tf-fs-xl: 1.625rem;
+
+  /* ---- Shape & rhythm --------------------------------------------------- */
+  --tf-radius-xs: 4px;   /* checkboxes, tiny marks */
+  --tf-radius-sm: 6px;   /* chips, menu items */
+  --tf-radius-md: 8px;   /* buttons, inputs */
+  --tf-radius-lg: 12px;  /* tables, nested panels */
+  --tf-radius-xl: 16px;  /* islands, dialogs */
+  --tf-control-h: 36px;
+  --tf-ease: cubic-bezier(0.2, 0, 0, 1);
+
+  /* ---- Surfaces --------------------------------------------------------- */
+  --tf-canvas: #f2f4f9;
+  --tf-canvas-glow: rgba(78, 88, 230, 0.07);
+  --tf-surface-1: #ffffff;         /* islands, sidebar, dialogs */
+  --tf-surface-2: #f5f6fb;         /* inputs, table header, nested panels */
+  --tf-surface-3: #eaedf5;         /* hover, chips */
+  --tf-surface-raised: #ffffff;    /* menus, tooltips */
+  --tf-surface-inset: #f5f6fb;      /* wells: console output, expanded rows */
+  --tf-border: #e2e5ee;
+  --tf-border-strong: #cdd2e0;
+  --tf-highlight: rgba(255, 255, 255, 0.9);   /* top edge light on raised surfaces */
+  --tf-overlay: rgba(22, 27, 45, 0.45);
+
+  /* ---- Ink -------------------------------------------------------------- */
+  --tf-text: #1c2434;
+  --tf-text-2: #4a556b;
+  --tf-text-3: #6b7588;
+  --tf-text-disabled: #a3abbb;
+
+  /* ---- Accent (indigo) -------------------------------------------------- */
+  --tf-accent: #3d47d9;                         /* links, active nav, focus */
+  --tf-accent-solid: #4650e2;                   /* primary button fill */
+  --tf-accent-solid-hover: #3a44d2;
+  --tf-accent-on: #ffffff;                      /* text on the solid fill */
+  --tf-accent-soft: rgba(70, 80, 226, 0.09);    /* tinted backgrounds */
+  --tf-accent-soft-strong: rgba(70, 80, 226, 0.16);
+  --tf-accent-ring: rgba(70, 80, 226, 0.28);    /* focus ring */
+  --tf-brand-spark: #f0386f;                    /* logo only */
+
+  /* ---- Status (reserved: never used for anything but state) ------------- */
+  --tf-pass: #16794c;
+  --tf-pass-soft: rgba(22, 121, 76, 0.1);
+  --tf-pass-mark: #1f9d63;       /* chart marks, dots */
+  --tf-fail: #c0283e;
+  --tf-fail-soft: rgba(192, 40, 62, 0.09);
+  --tf-fail-mark: #dc3f55;
+  --tf-run: #9a6200;
+  --tf-run-soft: rgba(210, 142, 5, 0.14);
+  --tf-run-mark: #e0a019;
+  --tf-queue: #56617c;
+  --tf-queue-soft: rgba(86, 97, 124, 0.1);
+  --tf-queue-mark: #8b95ae;
+
+  /* ---- Elevation -------------------------------------------------------- */
+  --tf-shadow-1: 0 1px 2px rgba(22, 27, 45, 0.05), 0 4px 16px -6px rgba(22, 27, 45, 0.08);
+  --tf-shadow-2: 0 2px 6px rgba(22, 27, 45, 0.06), 0 16px 40px -12px rgba(22, 27, 45, 0.22);
+  --tf-shadow-btn: 0 1px 2px rgba(40, 48, 160, 0.3);
+
+  /* ---- Charts ----------------------------------------------------------- */
+  /* Categorical series: fixed order, validated for colour-blind separation
+     (adjacent pairs) on --tf-surface-1 in each theme. Never reorder or cycle. */
+  --tf-chart-1: #257de0;
+  --tf-chart-2: #f47230;
+  --tf-chart-3: #00b894;
+  --tf-chart-4: #f2a600;
+  --tf-chart-5: #ee7fac;
+  --tf-chart-6: #008a17;
+  --tf-chart-7: #6a4ce2;
+  --tf-chart-8: #ec4647;
+  --tf-chart-grid: #e6e9f0;
+  --tf-chart-axis: #c5cad8;
+  --tf-chart-track: #e9ecf3;     /* empty ring / unfilled meter */
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+
+  --tf-canvas: #0b0d14;
+  --tf-canvas-glow: rgba(91, 99, 240, 0.13);
+  --tf-surface-1: #12151f;
+  --tf-surface-2: #191d2b;
+  --tf-surface-3: #222739;
+  --tf-surface-raised: #1b2030;
+  --tf-surface-inset: #0d0f18;
+  --tf-border: #232839;
+  --tf-border-strong: #333a52;
+  --tf-highlight: rgba(255, 255, 255, 0.045);
+  --tf-overlay: rgba(4, 5, 10, 0.68);
+
+  --tf-text: #e9ebf5;
+  --tf-text-2: #a8adc4;
+  --tf-text-3: #7c829c;
+  --tf-text-disabled: #555b73;
+
+  --tf-accent: #8c93ff;
+  --tf-accent-solid: #5b63f0;
+  --tf-accent-solid-hover: #6d75f7;
+  --tf-accent-on: #ffffff;
+  --tf-accent-soft: rgba(124, 132, 255, 0.12);
+  --tf-accent-soft-strong: rgba(124, 132, 255, 0.2);
+  --tf-accent-ring: rgba(124, 132, 255, 0.4);
+  --tf-brand-spark: #ff4b82;
+
+  /* On a dark surface a fill glares long before text does, so marks (rings,
+     bars, meters) sit lower in lightness and chroma than the label colour.
+     Pass / fail marks are also kept apart in lightness (0.72 vs 0.64) so the
+     pair stays distinguishable with red-green colour blindness. */
+  --tf-pass: #7bd3af;
+  --tf-pass-soft: rgba(75, 188, 147, 0.13);
+  --tf-pass-mark: #4bbc93;
+  --tf-fail: #f4677b;
+  --tf-fail-soft: rgba(244, 103, 123, 0.13);
+  --tf-fail-mark: #e05864;
+  --tf-run: #f2b544;
+  --tf-run-soft: rgba(242, 181, 68, 0.13);
+  --tf-run-mark: #f2b544;
+  --tf-queue: #8e9bc0;
+  --tf-queue-soft: rgba(142, 155, 192, 0.12);
+  --tf-queue-mark: #5d6787;
+
+  --tf-shadow-1: 0 1px 2px rgba(0, 0, 0, 0.4), 0 12px 32px -16px rgba(0, 0, 0, 0.7);
+  --tf-shadow-2: 0 4px 12px rgba(0, 0, 0, 0.45), 0 24px 64px -16px rgba(0, 0, 0, 0.8);
+  --tf-shadow-btn: 0 1px 2px rgba(0, 0, 0, 0.5), 0 6px 18px -8px rgba(91, 99, 240, 0.7);
+
+  --tf-chart-1: #338ced;
+  --tf-chart-2: #e76624;
+  --tf-chart-3: #00a888;
+  --tf-chart-4: #d28e05;
+  --tf-chart-5: #e24d8b;
+  --tf-chart-6: #5ab352;
+  --tf-chart-7: #9887ef;
+  --tf-chart-8: #eb6263;
+  --tf-chart-grid: #1f2434;
+  --tf-chart-axis: #333a52;
+  --tf-chart-track: #1c2130;
+}

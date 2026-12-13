@@ -1,193 +1,239 @@
 /* ==========================================================================
-   Forms & dialogs — modal overlay/container, form fields, tags
+   Forms, dialogs, dropdown menus, tags.
    ========================================================================== */
 
-/* Modals */
-/* Dialog Overlay */
-.dialog-overlay {
-  position: fixed;
-  top: 0;
-  left: 0;
+/* ---- Text fields --------------------------------------------------------- */
+.form-input,
+.form-textarea,
+.search-input,
+.tf-select,
+.filter-select {
   width: 100%;
-  height: 100%;
-  background: rgba(44, 62, 80, 0.6);
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  z-index: 1000;
-  backdrop-filter: blur(4px);
+  height: var(--tf-control-h);
+  padding: 0 0.8rem;
+  background: var(--tf-surface-2);
+  border: 1px solid var(--tf-border-strong);
+  border-radius: var(--tf-radius-md);
+  color: var(--tf-text);
+  font-size: var(--tf-fs-sm);
+  transition: border-color 0.15s ease, box-shadow 0.15s ease, background 0.15s ease;
 }
 
-/* Dialog Container */
-.dialog-container {
-  background: linear-gradient(315deg, #f0f1f2 0%, #ffffff 100%);
-  border-radius: 16px;
-  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.12),
-              0 4px 16px rgba(0, 0, 0, 0.08),
-              inset -1px 0 0 rgba(0, 0, 0, 0.05);
-  border: 1px solid #e9ecef;
-  min-width: 500px;
-  max-width: 700px;
-  width: 90vw;
-  max-height: 90vh;
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
+.form-input::placeholder,
+.form-textarea::placeholder,
+.search-input::placeholder {
+  color: var(--tf-text-3);
 }
 
-/* Dialog Header */
-.dialog-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  padding: 1.5rem 2rem;
-  border-bottom: 1px solid #e9ecef;
-  background: linear-gradient(315deg, #f8f9fa 0%, #ffffff 100%);
+.form-input:hover,
+.form-textarea:hover,
+.search-input:hover,
+.tf-select:hover,
+.filter-select:hover {
+  border-color: var(--tf-text-3);
 }
 
-.dialog-title {
-  font-size: 1.5rem;
-  font-weight: 600;
-  color: #2c3e50;
-  margin: 0;
+.form-input:focus,
+.form-textarea:focus,
+.search-input:focus,
+.tf-select:focus,
+.filter-select:focus {
+  outline: none;
+  border-color: var(--tf-accent);
+  box-shadow: 0 0 0 3px var(--tf-accent-ring);
 }
 
-.close-btn {
-  background: none;
-  border: none;
+.form-textarea {
+  height: auto;
+  min-height: 132px;
+  padding: 0.65rem 0.8rem;
+  resize: vertical;
+  font-family: var(--tf-font-mono);
+  font-size: var(--tf-fs-xs);
+  line-height: 1.6;
+}
+
+/* Search field: magnifier drawn with a mask so it follows the text colour */
+.search-field {
+  position: relative;
+}
+
+.search-field::before {
+  content: '';
+  position: absolute;
+  left: 0.75rem;
+  top: 50%;
+  width: 15px;
+  height: 15px;
+  transform: translateY(-50%);
+  background: var(--tf-text-3);
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='m20 20-3.5-3.5'/%3E%3C/svg%3E") center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='m20 20-3.5-3.5'/%3E%3C/svg%3E") center / contain no-repeat;
+  pointer-events: none;
+}
+
+.search-field .search-input {
+  padding-left: 2.2rem;
+}
+
+select.tf-select,
+select.filter-select {
+  width: auto;
+  min-width: 140px;
+  padding-right: 2rem;
   cursor: pointer;
-  color: #6c757d;
-  padding: 0.5rem;
-  border-radius: 8px;
-  transition: all 0.2s ease;
-  display: flex;
-  align-items: center;
-  justify-content: center;
+  appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%237c829c' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 0.65rem center;
+  background-size: 14px;
 }
 
-.close-btn:hover {
-  background: linear-gradient(315deg, #f8f9fa 0%, #ffffff 100%);
-  color: #495057;
+select option {
+  background: var(--tf-surface-raised);
+  color: var(--tf-text);
 }
 
-/* Dialog Content */
-.dialog-content {
-  padding: 2rem 2rem 2rem 2rem;
-  flex: 1;
-  overflow-y: auto;
+input[type="checkbox"],
+input[type="radio"] {
+  width: 15px;
+  height: 15px;
+  accent-color: var(--tf-accent-solid);
+  cursor: pointer;
+  vertical-align: middle;
 }
 
-/* Form Styles */
+/* ---- Form layout --------------------------------------------------------- */
 .form-field {
-  margin-bottom: 1.5rem;
+  margin-bottom: 1.15rem;
 }
 
 .form-field:last-child {
-  margin-bottom: 0rem;
+  margin-bottom: 0;
 }
 
 .form-label {
   display: block;
+  margin-bottom: 0.4rem;
+  color: var(--tf-text-2);
+  font-size: var(--tf-fs-sm);
   font-weight: 500;
-  color: #2c3e50;
-  margin-bottom: 0.5rem;
-  font-size: 0.875rem;
 }
 
 .required {
-  color: #0a4174;
+  color: var(--tf-fail);
 }
 
-.form-input, .form-textarea {
-  width: 100%;
-  padding: 0.75rem 1rem;
-  border: 1px solid #dee2e6;
-  border-radius: 8px;
-  background: linear-gradient(315deg, #ffffff 0%, #f8f9fa 100%);
-  color: #2c3e50;
-  font-size: 0.875rem;
-  font-family: inherit;
-  transition: all 0.2s ease;
-  box-sizing: border-box;
-}
-
-.form-input:focus, .form-textarea:focus {
-  outline: none;
-  border-color: #0a4174;
-  box-shadow: 0 0 0 3px rgba(10, 65, 116, 0.1);
-  background: #ffffff;
-}
-
-.form-input-error {
-  border-color: #dc3545;
-  background: linear-gradient(315deg, #fdf2f2 0%, #fff5f5 100%);
+.form-input-error,
+.form-input-error:hover {
+  border-color: var(--tf-fail);
 }
 
 .form-input-error:focus {
-  border-color: #dc3545;
-  box-shadow: 0 0 0 3px rgba(220, 53, 69, 0.1);
-}
-
-.form-textarea {
-  resize: vertical;
-  min-height: 120px;
-  font-family: 'Consolas', 'Monaco', 'Courier New', monospace;
-  font-size: 0.8125rem;
-  line-height: 1.5;
+  border-color: var(--tf-fail);
+  box-shadow: 0 0 0 3px var(--tf-fail-soft);
 }
 
 .form-error {
-  color: #dc3545;
-  font-size: 0.75rem;
-  margin-top: 0.25rem;
+  margin-top: 0.35rem;
+  color: var(--tf-fail);
+  font-size: var(--tf-fs-xs);
   font-weight: 500;
 }
 
-/* Tags Container */
+.form-hint {
+  margin-top: 0.35rem;
+  color: var(--tf-text-3);
+  font-size: var(--tf-fs-xs);
+}
+
+/* Input with a trailing icon button (show / hide secret) */
+.password-input-container {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.password-input {
+  padding-right: 2.5rem;
+}
+
+.toggle-password-btn {
+  position: absolute;
+  right: 4px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border: none;
+  border-radius: var(--tf-radius-sm);
+  background: none;
+  color: var(--tf-text-3);
+  cursor: pointer;
+  transition: color 0.15s ease, background 0.15s ease;
+}
+
+.toggle-password-btn:hover {
+  background: var(--tf-surface-3);
+  color: var(--tf-text);
+}
+
+.toggle-password-btn app-icon {
+  width: 16px;
+  height: 16px;
+}
+
+/* ---- Tags ---------------------------------------------------------------- */
+.tag-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  height: 22px;
+  padding: 0 0.5rem;
+  background: var(--tf-surface-3);
+  border-radius: var(--tf-radius-sm);
+  color: var(--tf-text-2);
+  font-size: var(--tf-fs-xs);
+  font-weight: 500;
+  white-space: nowrap;
+}
+
 .tags-container {
-  border: 1px solid #dee2e6;
-  border-radius: 8px;
-  background: linear-gradient(315deg, #ffffff 0%, #f8f9fa 100%);
-  padding: 0.75rem;
-  min-height: 60px;
+  padding: 0.6rem;
+  background: var(--tf-surface-2);
+  border: 1px solid var(--tf-border-strong);
+  border-radius: var(--tf-radius-md);
 }
 
 .tags-list {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.5rem;
-  margin-bottom: 0.75rem;
+  gap: 0.4rem;
+  margin-bottom: 0.6rem;
 }
 
-.tag-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.5rem;
-  padding: 0.25rem 0.75rem;
-  background: linear-gradient(315deg, #e9ecef 0%, #f8f9fa 100%);
-  border-radius: 12px;
-  font-size: 0.75rem;
-  font-weight: 600;
-  border: 1px solid #dee2e6;
-  color: #495057;
+.tags-list:empty {
+  display: none;
 }
 
 .tag-remove {
-  background: none;
-  border: none;
-  cursor: pointer;
-  color: #6c757d;
-  padding: 2px;
-  border-radius: 50%;
   display: flex;
   align-items: center;
   justify-content: center;
-  transition: all 0.2s ease;
+  margin-right: -0.2rem;
+  padding: 2px;
+  border: none;
+  border-radius: 50%;
+  background: none;
+  color: var(--tf-text-3);
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
 }
 
 .tag-remove:hover {
-  background: rgba(220, 53, 69, 0.1);
-  color: #dc3545;
+  background: var(--tf-fail-soft);
+  color: var(--tf-fail);
 }
 
 .tag-input-container {
@@ -198,39 +244,202 @@
 
 .tag-input {
   flex: 1;
-  margin: 0;
-  border: 1px solid #dee2e6;
-  background: #ffffff;
+  background: var(--tf-surface-1);
 }
 
 .add-tag-btn {
-  padding: 0.5rem 1rem;
-  background: linear-gradient(315deg, #f8f9fa 0%, #ffffff 100%);
-  border: 1px solid #dee2e6;
-  border-radius: 6px;
-  color: #6c757d;
-  font-size: 0.75rem;
-  font-weight: 500;
-  cursor: pointer;
-  transition: all 0.2s ease;
+  height: var(--tf-control-h);
+  padding: 0 0.85rem;
+  background: var(--tf-surface-1);
+  border: 1px solid var(--tf-border-strong);
+  border-radius: var(--tf-radius-md);
+  color: var(--tf-text);
+  font-size: var(--tf-fs-xs);
+  font-weight: 600;
   white-space: nowrap;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease;
 }
 
 .add-tag-btn:hover:not(:disabled) {
-  background: linear-gradient(315deg, #e9ecef 0%, #f8f9fa 100%);
-  color: #495057;
-  border-color: #ced4da;
+  background: var(--tf-surface-3);
+  border-color: var(--tf-text-3);
 }
 
 .add-tag-btn:disabled {
-  opacity: 0.5;
+  color: var(--tf-text-disabled);
   cursor: not-allowed;
 }
 
-/* ==========================================================================
-   Dropdown menus (shared) — toolbar menus, column pickers, filters, row menus.
-   Blue border while open (like a focused input); builds-style hover on items.
-   ========================================================================== */
+/* ---- Dialogs ------------------------------------------------------------- */
+.dialog-overlay,
+.confirmation-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1.5rem;
+  background: var(--tf-overlay);
+  backdrop-filter: blur(6px);
+  animation: tf-fade-in 0.15s ease-out;
+}
+
+.dialog-container,
+.confirmation-dialog {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: 640px;
+  max-height: calc(100vh - 3rem);
+  overflow: hidden;
+  background: var(--tf-surface-1);
+  border: 1px solid var(--tf-border-strong);
+  border-radius: var(--tf-radius-xl);
+  box-shadow: inset 0 1px 0 var(--tf-highlight), var(--tf-shadow-2);
+  animation: tf-dialog-in 0.2s var(--tf-ease);
+}
+
+.confirmation-dialog {
+  max-width: 460px;
+}
+
+.dialog-container.dialog-large {
+  max-width: 980px;
+}
+
+.confirmation-dialog.wide {
+  max-width: 640px;
+}
+
+.dialog-header,
+.confirmation-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 1.1rem 1.1rem 1.1rem 1.5rem;
+  border-bottom: 1px solid var(--tf-border);
+}
+
+.dialog-title,
+.confirmation-header h3 {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  margin: 0;
+  color: var(--tf-text);
+  font-size: var(--tf-fs-lg);
+  font-weight: 650;
+  letter-spacing: -0.02em;
+}
+
+.dialog-title app-icon {
+  width: 20px;
+  height: 20px;
+  color: var(--tf-accent);
+}
+
+.dialog-subtitle {
+  margin-top: 0.2rem;
+  color: var(--tf-text-3);
+  font-size: var(--tf-fs-sm);
+}
+
+.close-btn,
+.close-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 32px;
+  height: 32px;
+  border: none;
+  border-radius: var(--tf-radius-md);
+  background: none;
+  color: var(--tf-text-3);
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.close-btn:hover,
+.close-button:hover {
+  background: var(--tf-surface-3);
+  color: var(--tf-text);
+}
+
+.close-btn:disabled,
+.close-button:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.close-btn app-icon,
+.close-button app-icon {
+  width: 18px;
+  height: 18px;
+}
+
+.dialog-content {
+  flex: 1;
+  padding: 1.5rem;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+
+.dialog-actions,
+.confirmation-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.6rem;
+  padding: 1rem 1.5rem;
+  border-top: 1px solid var(--tf-border);
+  background: var(--tf-surface-2);
+}
+
+.confirmation-body {
+  padding: 1.5rem;
+  text-align: center;
+}
+
+.confirmation-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 48px;
+  height: 48px;
+  margin-bottom: 1rem;
+  border-radius: 50%;
+  background: var(--tf-run-soft);
+  color: var(--tf-run);
+}
+
+.confirmation-icon app-icon {
+  width: 22px;
+  height: 22px;
+}
+
+.confirmation-message {
+  margin: 0;
+  color: var(--tf-text);
+  font-size: var(--tf-fs-base);
+  line-height: 1.5;
+}
+
+@keyframes tf-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes tf-dialog-in {
+  from { opacity: 0; transform: translateY(8px) scale(0.985); }
+  to { opacity: 1; transform: none; }
+}
+
+/* ---- Dropdown menus ------------------------------------------------------
+   Toolbar filters, column pickers, row menus. Trigger looks like a secondary
+   button; the menu is a raised sheet.                                        */
 .tf-dropdown {
   position: relative;
   display: inline-block;
@@ -240,56 +449,79 @@
   display: inline-flex;
   align-items: center;
   gap: 0.5rem;
-  padding: 0.75rem 1rem;
-  font: inherit;
-  font-size: 0.875rem;
+  height: var(--tf-control-h);
+  padding: 0 0.8rem;
+  background: var(--tf-surface-2);
+  border: 1px solid var(--tf-border-strong);
+  border-radius: var(--tf-radius-md);
+  box-shadow: inset 0 1px 0 var(--tf-highlight);
+  color: var(--tf-text);
+  font-size: var(--tf-fs-sm);
+  font-weight: 500;
   white-space: nowrap;
-  background: #ffffff;
-  border: 1px solid #c8d2dc;
-  border-radius: 8px;
-  color: #2c3e50;
   cursor: pointer;
   transition: border-color 0.15s ease, background 0.15s ease, box-shadow 0.15s ease;
 }
 
 .tf-dropdown-trigger:hover {
-  background: #f3f6f9;
+  background: var(--tf-surface-3);
+  border-color: var(--tf-text-3);
 }
 
 .tf-dropdown-trigger.active,
 .tf-dropdown-trigger:focus-visible {
   outline: none;
-  border-color: #0a4174;
-  box-shadow: 0 0 0 3px rgba(10, 65, 116, 0.15);
+  border-color: var(--tf-accent);
+  box-shadow: 0 0 0 3px var(--tf-accent-ring);
+}
+
+.tf-dropdown-trigger app-icon {
+  width: 14px;
+  height: 14px;
+  color: var(--tf-text-3);
+}
+
+/* Used like a <select> (label + chevron): keeps a stable width while the
+   chosen label changes. */
+.tf-dropdown-trigger.as-select {
+  min-width: 150px;
+  justify-content: space-between;
+}
+
+.tf-dropdown-trigger.compact {
+  height: 28px;
+  min-width: 56px;
+  padding: 0 0.5rem;
 }
 
 .tf-menu {
   position: absolute;
   top: calc(100% + 6px);
   right: 0;
-  width: max-content;
-  min-width: 210px;
   z-index: 1000;
-  background: #ffffff;
-  border: 1px solid #0a4174;
-  border-radius: 8px;
-  box-shadow: 0 8px 24px -6px rgba(16, 24, 40, 0.16), 0 2px 6px rgba(16, 24, 40, 0.06);
-  padding: 5px;
-  animation: tf-menu-in 0.15s ease;
+  width: max-content;
+  min-width: 100%;
+  max-height: 320px;
+  padding: 4px;
+  overflow-y: auto;
+  background: var(--tf-surface-raised);
+  border: 1px solid var(--tf-border-strong);
+  border-radius: 10px;
+  box-shadow: var(--tf-shadow-2);
+  text-align: left;
+  animation: tf-menu-in 0.12s var(--tf-ease);
 }
 
 @keyframes tf-menu-in {
-  from { opacity: 0; transform: translateY(-6px) scale(0.98); }
+  from { opacity: 0; transform: translateY(-4px); }
   to { opacity: 1; transform: none; }
 }
 
 .tf-menu-header {
-  padding: 0.5rem 0.6rem;
-  font-size: 0.72rem;
+  padding: 0.45rem 0.6rem 0.3rem;
+  color: var(--tf-text-3);
+  font-size: var(--tf-fs-2xs);
   font-weight: 600;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
-  color: #6c757d;
 }
 
 .tf-menu-item,
@@ -298,27 +530,33 @@
   align-items: center;
   gap: 0.6rem;
   width: 100%;
-  padding: 0.5rem 0.6rem;
+  min-height: 32px;
+  padding: 0 0.6rem;
   border: none;
+  border-radius: var(--tf-radius-sm);
   background: transparent;
-  color: #2c3e50;
-  font: inherit;
-  font-size: 0.875rem;
-  white-space: nowrap;
-  border-radius: 6px;
-  cursor: pointer;
+  color: var(--tf-text);
+  font-size: var(--tf-fs-sm);
+  font-weight: 450;
   text-align: left;
-  transition: background 0.15s ease, color 0.15s ease;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 0.1s ease, color 0.1s ease;
 }
 
 .tf-menu-item:hover:not(:disabled),
 .tf-menu-check:hover {
-  background: #eef1f4;
-  color: #0a4174;
+  background: var(--tf-accent-soft);
+  color: var(--tf-accent);
+}
+
+.tf-menu-item.danger:hover:not(:disabled) {
+  background: var(--tf-fail-soft);
+  color: var(--tf-fail);
 }
 
 .tf-menu-item:disabled {
-  opacity: 0.5;
+  color: var(--tf-text-disabled);
   cursor: not-allowed;
 }
 
@@ -326,66 +564,88 @@
   width: 16px;
   height: 16px;
   flex-shrink: 0;
+  color: var(--tf-text-3);
 }
 
-.tf-menu-check input {
-  accent-color: #0a4174;
+.tf-menu-item:hover:not(:disabled) app-icon {
+  color: inherit;
+}
+
+/* Secret field with a show/hide button inside it */
+.password-input-container {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.password-input-container .form-input {
+  padding-right: 2.6rem;
+}
+
+.toggle-password-btn {
+  position: absolute;
+  right: 0.35rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--tf-radius-sm);
+  background: transparent;
+  color: var(--tf-text-3);
   cursor: pointer;
+}
+
+.toggle-password-btn:hover {
+  background: var(--tf-surface-3);
+  color: var(--tf-text);
+}
+
+.toggle-password-btn app-icon {
+  width: 16px;
+  height: 16px;
+}
+
+.dialog-subtitle {
+  flex-basis: 100%;
+  margin-top: 0.15rem;
+  color: var(--tf-text-3);
+  font-size: var(--tf-fs-sm);
+  font-weight: 400;
+}
+
+/* Bulk actions at the top of a checklist menu */
+.tf-menu-actions {
+  display: flex;
+  gap: 0.35rem;
+  padding: 0.3rem 0.3rem 0.5rem;
+  margin-bottom: 0.25rem;
+  border-bottom: 1px solid var(--tf-border);
 }
 
 .tf-count {
-  background: #0a4174;
-  color: #ffffff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 0.3rem;
   border-radius: 999px;
-  padding: 0 0.45rem;
-  font-size: 0.72rem;
-  font-weight: 600;
-}
-
-/* Native <select> dropdowns (status/timespan filters) */
-.tf-select {
-  padding: 0.75rem;
-  border: 1px solid #c8d2dc;
-  border-radius: 8px;
-  background: #ffffff;
-  color: #2c3e50;
-  font-size: 0.875rem;
-  font-family: inherit;
-  min-width: 120px;
-  cursor: pointer;
-  transition: border-color 0.15s ease, box-shadow 0.15s ease;
-}
-
-.tf-select:focus {
-  outline: none;
-  border-color: #0a4174;
-  box-shadow: 0 0 0 3px rgba(10, 65, 116, 0.15);
-}
-
-/* Dialog Actions */
-.dialog-actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: 1rem;
-  padding: 1.5rem 2rem;
-  border-top: 1px solid #e9ecef;
-  background: linear-gradient(315deg, #f8f9fa 0%, #ffffff 100%);
+  background: var(--tf-accent-solid);
+  color: var(--tf-accent-on);
+  font-size: var(--tf-fs-2xs);
+  font-weight: 700;
 }
 
 @media (max-width: 768px) {
-  .dialog-container {
-    min-width: auto;
-    width: 95vw;
-    margin: 1rem;
-  }
-
-  .dialog-header,
-  .dialog-content,
-  .dialog-actions {
-    padding: 1rem;
+  .dialog-overlay,
+  .confirmation-overlay {
+    padding: 0.75rem;
   }
 
   .dialog-actions {
-    flex-direction: column;
+    flex-direction: column-reverse;
   }
 }

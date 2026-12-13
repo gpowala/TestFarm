@@ -1,3 +1,1 @@
-/* Shared table styling (.cell, .column, .column-sortable, .row-*, .row-link,
-   .row-action-link, .fit-content) now lives in src/styles/_tables.css.
-   No page-unique styles for this component. */
+/* Everything on this page comes from the shared styles in src/styles/. */

@@ -1,32 +1,33 @@
 <div class="auth-page">
+  <div class="auth-brand"><app-brand></app-brand></div>
   <div class="auth-container">
     <div class="auth-header">
-      <h2 class="auth-title">Email Confirmation</h2>
+      <h1 class="auth-title">Email confirmation</h1>
     </div>
 
     <div class="confirmation-content">
       <!-- Loading -->
-      <div *ngIf="isLoading" class="loading-message">
-        <div class="spinner"></div>
-        <p>Confirming your email...</p>
+      <div *ngIf="isLoading" class="auth-state">
+        <span class="spinner spinner-lg"></span>
+        <p class="redirect-message">Confirming your email…</p>
       </div>
 
       <!-- Success -->
-      <div *ngIf="!isLoading && isSuccess" class="success-content">
+      <div *ngIf="!isLoading && isSuccess" class="auth-state">
         <app-icon name="check-circle" class="status-icon success-icon"></app-icon>
         <p class="status-message">{{ message }}</p>
-        <p class="redirect-message">Redirecting to login...</p>
+        <p class="redirect-message">Taking you to sign in…</p>
         <button class="btn btn-primary btn-auth" (click)="goToLogin()">
-          Go to Login
+          Go to sign in
         </button>
       </div>
 
       <!-- Error -->
-      <div *ngIf="!isLoading && !isSuccess" class="error-content">
+      <div *ngIf="!isLoading && !isSuccess" class="auth-state">
         <app-icon name="x-circle" class="status-icon error-icon"></app-icon>
         <p class="status-message">{{ message }}</p>
         <button class="btn btn-primary btn-auth" (click)="goToLogin()">
-          Go to Login
+          Go to sign in
         </button>
       </div>
     </div>

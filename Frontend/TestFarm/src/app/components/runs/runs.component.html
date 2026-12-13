@@ -13,27 +13,26 @@
   <div class="islands-grid">
       <div class="island island-large">
           <!-- <button class="btn btn-primary" (click)="createArtifactDefinition()">
-            <app-icon name="file-add" style="width:16px;height:16px;"></app-icon>
+            <app-icon class="icon-btn" name="file-add"></app-icon>
             Create Artifact Definition
           </button>
           <button class="btn btn-secondary">
-            <app-icon name="add" style="width:16px;height:16px;"></app-icon>
+            <app-icon class="icon-btn" name="add"></app-icon>
             Add Artifact
           </button> -->
 
-          <div style="display: flex; gap: 1rem; margin-bottom: 1.5rem; flex-wrap: wrap;">
-              <div style="flex: 1; min-width: 200px;">
-                  <input type="text" id="dataSearch" placeholder="Search..."
+          <div class="toolbar">
+              <div class="toolbar-grow search-field">
+                  <input class="search-input" type="text" id="dataSearch" placeholder="Search runs" aria-label="Search runs"
                       [(ngModel)]="searchTerm"
-                      (input)="onSearchChange($event)"
-                      style="width: 100%; padding: 0.75rem; border: 1px solid #e9ecef; border-radius: 8px; background: linear-gradient(315deg, #f8f9fa 0%, #ffffff 100%); font-size: 0.875rem; transition: all 0.2s ease;">
+                      (input)="onSearchChange($event)">
 
               </div>
                   <div class="tf-dropdown">
-                      <button class="tf-dropdown-trigger" style="min-width: 150px; justify-content: space-between;"
+                      <button class="tf-dropdown-trigger as-select"
                               [class.active]="openFilter === 'timespan'" (click)="toggleFilter('timespan')">
                           {{ timespanPresets[selectedTimespan] }}
-                          <app-icon name="chevron-down-alt" style="width:14px;height:14px;"></app-icon>
+                          <app-icon class="icon-sm" name="chevron-down-alt"></app-icon>
                       </button>
                       <div class="tf-menu" *ngIf="openFilter === 'timespan'">
                           <button class="tf-menu-item" *ngFor="let timespan of timespanPresets | keyvalue"
@@ -41,10 +40,10 @@
                       </div>
                   </div>
                   <div class="tf-dropdown">
-                      <button class="tf-dropdown-trigger" style="min-width: 150px; justify-content: space-between;"
+                      <button class="tf-dropdown-trigger as-select"
                               [class.active]="openFilter === 'result'" (click)="toggleFilter('result')">
                           {{ resultPresets[selectedResult] }}
-                          <app-icon name="chevron-down-alt" style="width:14px;height:14px;"></app-icon>
+                          <app-icon class="icon-sm" name="chevron-down-alt"></app-icon>
                       </button>
                       <div class="tf-menu" *ngIf="openFilter === 'result'">
                           <button class="tf-menu-item" *ngFor="let result of resultPresets | keyvalue"
@@ -59,32 +58,32 @@
                             <th class="column-sortable fit-content" data-sort="id"
                             (click)="sortTable('id')">
                               Id
-                              <app-icon name="sort" style="width: 16px; height: 16px; display: inline-block; margin-left: 0.5rem; opacity: 0.5;"></app-icon>
+                              <app-icon class="icon-sort" name="sort"></app-icon>
                             </th>
-                          <th class="column-sortable" data-sort="name" style="text-align: center;"
+                          <th class="column-sortable" data-sort="name"
                           (click)="sortTable('name')">
                               Name
-                              <app-icon name="sort" style="width: 16px; height: 16px; display: inline-block; margin-left: 0.5rem; opacity: 0.5;"></app-icon>
+                              <app-icon class="icon-sort" name="sort"></app-icon>
                           </th>
-                          <th class="column" style="text-align: center;">
+                          <th class="column">
                               Status
                           </th>
-                          <th class="column-sortable" data-sort="repository" style="text-align: center;"
+                          <th class="column-sortable" data-sort="repository"
                           (click)="sortTable('repository')">
                               Repository
-                              <app-icon name="sort" style="width: 16px; height: 16px; display: inline-block; margin-left: 0.5rem; opacity: 0.5;"></app-icon>
+                              <app-icon class="icon-sort" name="sort"></app-icon>
                           </th>
-                          <th class="column-sortable" data-sort="suite" style="text-align: center;"
+                          <th class="column-sortable" data-sort="suite"
                           (click)="sortTable('suite')">
                               Suite
-                              <app-icon name="sort" style="width: 16px; height: 16px; display: inline-block; margin-left: 0.5rem; opacity: 0.5;"></app-icon>
+                              <app-icon class="icon-sort" name="sort"></app-icon>
                           </th>
-                          <th class="column-sortable" data-sort="grid" style="text-align: center;"
+                          <th class="column-sortable" data-sort="grid"
                           (click)="sortTable('grid')">
                               Grid
-                              <app-icon name="sort" style="width: 16px; height: 16px; display: inline-block; margin-left: 0.5rem; opacity: 0.5;"></app-icon>
+                              <app-icon class="icon-sort" name="sort"></app-icon>
                           </th>
-                          <th class="column" style="text-align: center;">
+                          <th class="column">
                               Created
                           </th>
                   </thead>
@@ -94,46 +93,46 @@
                         (mouseout)="onRowMouseOut(row, $event)"
                         (click)="markRowReviewed(row, $event)"
                         (dblclick)="removeRowFromReviewed(row, $event)">
-                        <td class="cell">
+                        <td class="cell cell-muted mono">
                            {{row.testsRun.Id}}
                         </td>
                         <td class="cell">
-                          <div style="display: flex; gap: 5px; justify-content: center; align-items: center;">
+                          <div class="cell-inline">
                             <a [routerLink]="['/tests-run-results', row.testsRun.Id]" class="row-link">
                             {{row.testsRun.Name}}
                             </a>
                           </div>
                         </td>
                         <td class="cell">
-                          <div style="display: flex; gap: 5px; justify-content: center; align-items: center;">
+                          <div class="cell-inline">
 
                             <span class="test-status status-{{ row.testsRun.OverallStatus }}">{{ row.testsRun.OverallStatus }}</span>
 
                           </div>
                         </td>
-                        <td class="cell">
-                          <div style="display: flex; gap: 5px; justify-content: center; align-items: center;">
+                        <td class="cell cell-muted">
+                          <div class="cell-inline">
 
                             {{row.testsRun.RepositoryName}}
 
                           </div>
                         </td>
-                        <td class="cell">
-                          <div style="display: flex; gap: 5px; justify-content: center; align-items: center;">
+                        <td class="cell cell-muted">
+                          <div class="cell-inline">
 
                             {{row.testsRun.SuiteName}}
 
                           </div>
                         </td>
-                        <td class="cell">
-                          <div style="display: flex; gap: 5px; justify-content: center; align-items: center;">
+                        <td class="cell cell-muted">
+                          <div class="cell-inline">
 
                             {{row.testsRun.GridName}}
 
                           </div>
                         </td>
-                        <td class="cell">
-                          <div style="display: flex; gap: 5px; justify-content: center; align-items: center;">
+                        <td class="cell cell-muted mono fit-content">
+                          <div class="cell-inline">
 
                             {{ row.testsRun.OverallCreationTimestamp | date:'dd/MM/yyyy HH:mm' }}
 
@@ -145,8 +144,8 @@
                   </tbody>
               </table>
           </div>
-          <div id="noResults" *ngIf="filteredTestsRunsRows.length === 0" style="text-align: center; padding: 2rem; color: #6c757d;">
-              <app-icon name="comment" style="width: 48px; height: 48px; margin-bottom: 1rem; opacity: 0.5;"></app-icon>
+          <div class="empty-state" id="noResults" *ngIf="filteredTestsRunsRows.length === 0">
+              <app-icon name="comment"></app-icon>
               <div>{{ searchTerm ? 'No tests runs match your search criteria' : 'No tests runs found' }}</div>
           </div>
       </div>

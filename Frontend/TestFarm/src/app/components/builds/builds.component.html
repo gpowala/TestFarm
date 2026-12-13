@@ -12,17 +12,16 @@
   </div>
   <div class="islands-grid">
       <div class="island island-large">
-          <button class="btn btn-primary" (click)="addArtifactDefinition()">
-            <app-icon name="file-add" style="width:16px;height:16px;"></app-icon>
-            Create Artifact Definition
-          </button>
-          <div style="display: flex; gap: 1rem; margin-bottom: 1.5rem; flex-wrap: wrap;">
-              <div style="flex: 1; min-width: 200px;">
-                  <input type="text" id="dataSearch" placeholder="Search..."
+          <div class="toolbar">
+              <div class="toolbar-grow search-field">
+                  <input class="search-input" type="text" id="dataSearch" placeholder="Search artifact definitions" aria-label="Search artifact definitions"
                       [(ngModel)]="searchTerm"
-                      (input)="onSearchChange($event)"
-                      style="width: 100%; padding: 0.75rem; border: 1px solid #e9ecef; border-radius: 8px; background: linear-gradient(315deg, #f8f9fa 0%, #ffffff 100%); font-size: 0.875rem; transition: all 0.2s ease;">
+                      (input)="onSearchChange($event)">
               </div>
+              <button class="btn btn-primary" (click)="addArtifactDefinition()">
+                <app-icon name="file-add"></app-icon>
+                Create Artifact Definition
+              </button>
           </div>
           <div class="data-table-wrap">
               <table id="artifactsDefinitionsTable" class="data-table">
@@ -31,12 +30,12 @@
                           <th class="column-sortable fit-content" data-sort="id"
                             (click)="sortTable('id')">
                               Id
-                              <app-icon name="sort" style="width: 12px; height: 12px; display: inline-block; margin-left: 0.5rem; opacity: 0.5;"></app-icon>
+                              <app-icon class="icon-sort" name="sort"></app-icon>
                             </th>
                           <th class="column-sortable" data-sort="name"
                           (click)="sortTable('name')">
                               Name
-                              <app-icon name="sort" style="width: 12px; height: 12px; display: inline-block; margin-left: 0.5rem; opacity: 0.5;"></app-icon>
+                              <app-icon class="icon-sort" name="sort"></app-icon>
                           </th>
                           <th class="column">
                               Tags
@@ -44,8 +43,8 @@
                           <th class="column">
                               Latest Version
                           </th>
-                          <th class="column fit-content">
-                              Actions
+                          <th class="column fit-content actions">
+                              <span class="sr-only">Actions</span>
                           </th>
                       </tr>
                   </thead>
@@ -55,7 +54,7 @@
                         (mouseout)="onRowMouseOut(row, $event)"
                         (click)="markRowReviewed(row, $event)"
                         (dblclick)="removeRowFromReviewed(row, $event)">
-                        <td class="cell">
+                        <td class="cell cell-muted mono">
                            {{row.artifact.Id}}
                         </td>
                         <td class="cell">
@@ -64,17 +63,17 @@
                           </a>
                         </td>
                         <td class="cell">
-                            <div style="display: flex; gap: 0.35rem; flex-wrap: wrap; justify-content: center;">
+                            <div class="cell-inline wrap">
                               <span *ngFor="let tag of row.artifact.Tags" class="tag-chip">{{tag}}</span>
                             </div>
                         </td>
-                        <td class="cell">
+                        <td class="cell mono">
                            {{ row.artifact.LatestBuild?.BuildName || 'N/A' }}
                         </td>
-                        <td class="cell">
-                            <div class="action-menu-container tf-dropdown">
-                              <button class="action-menu-trigger" [class.active]="row === activeMenuRow" (click)="toggleActionMenu(row, $event)">
-                                <app-icon name="dots-vertical" style="width:20px;height:20px;"></app-icon>
+                        <td class="cell actions">
+                            <div class="tf-dropdown">
+                              <button class="icon-button" aria-label="Row actions" [class.active]="row === activeMenuRow" (click)="toggleActionMenu(row, $event)">
+                                <app-icon class="icon-action" name="dots-vertical"></app-icon>
                               </button>
                               <div class="tf-menu" *ngIf="row === activeMenuRow">
                                 <button class="tf-menu-item" (click)="onMenuAction('notes', row, $event)">
@@ -93,7 +92,7 @@
                                   <app-icon name="edit-alt"></app-icon>
                                   Edit
                                 </button>
-                                <button class="tf-menu-item" (click)="onMenuAction('remove', row, $event)">
+                                <button class="tf-menu-item danger" (click)="onMenuAction('remove', row, $event)">
                                   <app-icon name="flask"></app-icon>
                                   Remove
                                 </button>
@@ -104,8 +103,8 @@
                   </tbody>
               </table>
           </div>
-          <div id="noResults" *ngIf="filteredArtifactsRows.length === 0" style="text-align: center; padding: 2rem; color: #6c757d;">
-              <app-icon name="comment" style="width: 48px; height: 48px; margin-bottom: 1rem; opacity: 0.5;"></app-icon>
+          <div class="empty-state" id="noResults" *ngIf="filteredArtifactsRows.length === 0">
+              <app-icon name="comment"></app-icon>
               <div>{{ searchTerm ? 'No artifacts match your search criteria' : 'No artifacts found' }}</div>
           </div>
       </div>

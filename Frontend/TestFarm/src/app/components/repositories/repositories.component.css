@@ -1,6 +1,1 @@
-/* Shared table styling lives in src/styles/_tables.css. Page-unique below. */
-
-.repo-name {
-  font-weight: 600;
-  color: #2c3e50;
-}
+/* Everything on this page comes from the shared styles in src/styles/. */

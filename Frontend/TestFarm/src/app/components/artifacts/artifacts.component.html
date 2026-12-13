@@ -37,17 +37,16 @@
 
   <div class="islands-grid">
       <div class="island island-large">
-          <button class="btn btn-primary" (click)="addArtifact()">
-            <app-icon name="add" style="width:16px;height:16px;"></app-icon>
-            Add Artifact
-          </button>
-          <div style="display: flex; gap: 1rem; margin-bottom: 1.5rem; flex-wrap: wrap;">
-              <div style="flex: 1; min-width: 200px;">
-                  <input type="text" id="dataSearch" placeholder="Search..."
+          <div class="toolbar">
+              <div class="toolbar-grow search-field">
+                  <input class="search-input" type="text" id="dataSearch" placeholder="Search artifacts" aria-label="Search artifacts"
                       [(ngModel)]="searchTerm"
-                      (input)="onSearchChange($event)"
-                      style="width: 100%; padding: 0.75rem; border: 1px solid #e9ecef; border-radius: 8px; background: linear-gradient(315deg, #f8f9fa 0%, #ffffff 100%); font-size: 0.875rem; transition: all 0.2s ease;">
+                      (input)="onSearchChange($event)">
               </div>
+              <button class="btn btn-primary" (click)="addArtifact()">
+                <app-icon name="add"></app-icon>
+                Add Artifact
+              </button>
           </div>
           <div class="data-table-wrap">
               <table id="artifactsTable" class="data-table">
@@ -56,37 +55,37 @@
                           <th class="column-sortable fit-content" data-sort="artifactId"
                             (click)="sortTable('artifactId')">
                               Artifact ID
-                              <app-icon name="sort" style="width: 16px; height: 16px; display: inline-block; margin-left: 0.5rem; opacity: 0.5;"></app-icon>
+                              <app-icon class="icon-sort" name="sort"></app-icon>
                           </th>
                           <th class="column-sortable fit-content" data-sort="buildId"
                             (click)="sortTable('buildId')">
                               Build ID
-                              <app-icon name="sort" style="width: 16px; height: 16px; display: inline-block; margin-left: 0.5rem; opacity: 0.5;"></app-icon>
+                              <app-icon class="icon-sort" name="sort"></app-icon>
                           </th>
-                          <th class="column-sortable" data-sort="buildName" style="text-align: center;"
+                          <th class="column-sortable" data-sort="buildName"
                           (click)="sortTable('buildName')">
                               Build Name
-                              <app-icon name="sort" style="width: 16px; height: 16px; display: inline-block; margin-left: 0.5rem; opacity: 0.5;"></app-icon>
+                              <app-icon class="icon-sort" name="sort"></app-icon>
                           </th>
-                          <th class="column-sortable" data-sort="repository" style="text-align: center;"
+                          <th class="column-sortable" data-sort="repository"
                           (click)="sortTable('repository')">
                               Repository
-                              <app-icon name="sort" style="width: 16px; height: 16px; display: inline-block; margin-left: 0.5rem; opacity: 0.5;"></app-icon>
+                              <app-icon class="icon-sort" name="sort"></app-icon>
                           </th>
-                          <th class="column-sortable" data-sort="branch" style="text-align: center;"
+                          <th class="column-sortable" data-sort="branch"
                           (click)="sortTable('branch')">
                               Branch
-                              <app-icon name="sort" style="width: 16px; height: 16px; display: inline-block; margin-left: 0.5rem; opacity: 0.5;"></app-icon>
+                              <app-icon class="icon-sort" name="sort"></app-icon>
                           </th>
-                          <th class="column-sortable" data-sort="revision" style="text-align: center;"
+                          <th class="column-sortable" data-sort="revision"
                           (click)="sortTable('revision')">
                               Revision
-                              <app-icon name="sort" style="width: 16px; height: 16px; display: inline-block; margin-left: 0.5rem; opacity: 0.5;"></app-icon>
+                              <app-icon class="icon-sort" name="sort"></app-icon>
                           </th>
-                          <th class="column-sortable" data-sort="createdAt" style="text-align: center;"
+                          <th class="column-sortable" data-sort="createdAt"
                           (click)="sortTable('createdAt')">
                               Created At
-                              <app-icon name="sort" style="width: 16px; height: 16px; display: inline-block; margin-left: 0.5rem; opacity: 0.5;"></app-icon>
+                              <app-icon class="icon-sort" name="sort"></app-icon>
                           </th>
                           <!-- <th class="column">
                               Tags
@@ -99,10 +98,10 @@
                         (mouseout)="onRowMouseOut(row, $event)"
                         (click)="markRowReviewed(row, $event)"
                         (dblclick)="removeRowFromReviewed(row, $event)">
-                        <td class="cell">
+                        <td class="cell cell-muted mono">
                           {{row.artifact.Id}}
                         </td>
-                        <td class="cell">
+                        <td class="cell mono">
                           <a href="{{row.artifact.BuildPageUrl}}" class="row-link">
                             {{row.artifact.BuildId}}
                           </a>
@@ -112,20 +111,20 @@
                             {{row.artifact.BuildName}}
                           </a>
                         </td>
-                        <td class="cell">
+                        <td class="cell cell-muted">
                           {{row.artifact.Repository}}
                         </td>
-                        <td class="cell">
+                        <td class="cell mono">
                           {{row.artifact.Branch}}
                         </td>
-                        <td class="cell">
+                        <td class="cell cell-muted mono">
                           {{row.artifact.Revision}}
                         </td>
-                        <td class="cell">
+                        <td class="cell cell-muted mono fit-content">
                           {{row.artifact.CreationTimestamp | date:'dd/MM/yyyy HH:mm'}}
                         </td>
                         <!-- <td class="cell">
-                            <div style="display: flex; gap: 0.35rem; flex-wrap: wrap; justify-content: center;">
+                            <div class="cell-inline wrap">
                               <span *ngFor="let tag of row.artifact.Tags" class="tag-chip">{{tag}}</span>
                             </div>
                         </td> -->
@@ -133,8 +132,8 @@
                   </tbody>
               </table>
           </div>
-          <div id="noResults" *ngIf="filteredArtifactsRows.length === 0" style="text-align: center; padding: 2rem; color: #6c757d;">
-              <app-icon name="comment" style="width: 48px; height: 48px; margin-bottom: 1rem; opacity: 0.5;"></app-icon>
+          <div class="empty-state" id="noResults" *ngIf="filteredArtifactsRows.length === 0">
+              <app-icon name="comment"></app-icon>
               <div>{{ searchTerm ? 'No artifacts match your search criteria' : 'No artifacts found' }}</div>
           </div>
       </div>

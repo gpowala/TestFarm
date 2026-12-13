@@ -2,11 +2,11 @@
   <div class="dialog-container" (click)="$event.stopPropagation()">
     <div class="dialog-header">
       <div>
-        <h2 class="dialog-title" style="width: 100%;">Add Artifact</h2>
-        <div class="dialog-subtitle" style="margin-top: 0.5rem; font-size: small; color: #6c757d;">for {{ artifactDefinitionName }}</div>
+        <h2 class="dialog-title">Add Artifact</h2>
+        <div class="dialog-subtitle">for {{ artifactDefinitionName }}</div>
       </div>
       <button class="close-btn" (click)="onCancel()" type="button">
-        <app-icon name="close" style="width:20px;height:20px;"></app-icon>
+        <app-icon class="icon-action" name="close"></app-icon>
       </button>
     </div>
 
@@ -126,7 +126,7 @@
               <span *ngFor="let tag of tags" class="tag-chip">
                 {{ tag }}
                 <button type="button" class="tag-remove" (click)="removeTag(tag)">
-                  <app-icon name="close" style="width:14px;height:14px;"></app-icon>
+                  <app-icon class="icon-sm" name="close"></app-icon>
                 </button>
               </span>
             </div>

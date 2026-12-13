@@ -24,16 +24,12 @@
       </div>
       <div class="test-item">
         <span class="test-name">Name</span>
-        <span style="color: #6c757d; font-size: 0.875rem;">{{ testsRunDetails?.Name }}</span>
+        <span class="kv-value">{{ testsRunDetails?.Name }}</span>
       </div>
       <div class="test-item">
         <span class="test-name">Artifacts</span>
         <ng-container *ngIf="getArtifactNames(testsRunDetails?.Artifacts ?? []) as artifactNames">
-          <span
-            class="artifact-names"
-            [title]="artifactNames"
-            style="color: #6c757d; font-size: 0.875rem; cursor: help; text-decoration: underline dotted;"
-          >
+          <span class="kv-value" [title]="artifactNames">
             {{ artifactNames.length > 30
               ? (artifactNames | slice: 0:30) + '...'
               : artifactNames }}
@@ -42,20 +38,20 @@
       </div>
       <div class="test-item">
         <span class="test-name">Repository</span>
-        <span style="color: #6c757d; font-size: 0.875rem;">{{ testsRunDetails?.RepositoryName }}</span>
+        <span class="kv-value">{{ testsRunDetails?.RepositoryName }}</span>
       </div>
       <div class="test-item">
         <span class="test-name">Suite</span>
-        <span style="color: #6c757d; font-size: 0.875rem; display: flex; align-items: center; gap: 0.5rem;">
+        <span class="kv-value">
           {{ testsRunDetails?.SuiteName }}
-          <a class="row-action-link" data-tooltip="View Suite Statistics" (click)="openSuiteStatisticsDialog($event)" style="cursor: pointer; display: inline-flex;">
-            <app-icon name="share" style="width:18px;height:18px;"></app-icon>
+          <a class="row-action-link" data-tooltip="Suite statistics" aria-label="Suite statistics" (click)="openSuiteStatisticsDialog($event)">
+            <app-icon name="share"></app-icon>
           </a>
         </span>
       </div>
       <div class="test-item">
         <span class="test-name">Grid</span>
-        <span style="color: #6c757d; font-size: 0.875rem;">{{ testsRunDetails?.GridName }}</span>
+        <span class="kv-value">{{ testsRunDetails?.GridName }}</span>
       </div>
     </div>
 
@@ -68,19 +64,19 @@
       </div>
       <div class="test-item">
           <span class="test-name">Scheduled</span>
-          <span style="color: #6c757d; font-size: 0.875rem;">{{ testsRunDetails?.OverallCreationTimestamp | date:'dd/MM/yyyy HH:mm:ss' }}</span>
+          <span class="kv-value mono">{{ testsRunDetails?.OverallCreationTimestamp | date:'dd/MM/yyyy HH:mm:ss' }}</span>
       </div>
       <div class="test-item">
           <span class="test-name">Started</span>
-          <span style="color: #6c757d; font-size: 0.875rem;">{{ testsRunDetails?.OverallExecutionStartTimestamp | date:'dd/MM/yyyy HH:mm:ss' }}</span>
+          <span class="kv-value mono">{{ testsRunDetails?.OverallExecutionStartTimestamp | date:'dd/MM/yyyy HH:mm:ss' }}</span>
       </div>
       <div class="test-item">
           <span class="test-name">Finished</span>
-          <span style="color: #6c757d; font-size: 0.875rem;">{{ testsRunDetails?.OverallExecutionEndTimestamp ? (testsRunDetails?.OverallExecutionEndTimestamp | date:'dd/MM/yyyy HH:mm:ss') : 'N/A' }}</span>
+          <span class="kv-value mono">{{ testsRunDetails?.OverallExecutionEndTimestamp ? (testsRunDetails?.OverallExecutionEndTimestamp | date:'dd/MM/yyyy HH:mm:ss') : 'N/A' }}</span>
       </div>
       <div class="test-item">
           <span class="test-name">Duration</span>
-          <span style="color: #6c757d; font-size: 0.875rem;">
+          <span class="kv-value mono">
             {{ testsRunDetails?.TotalDurationMs
                 ? (((testsRunDetails?.TotalDurationMs ?? 0) / 60000) | number:'1.0-0') + 'm ' +
                   ((((testsRunDetails?.TotalDurationMs ?? 0) / 1000) % 60) | number:'1.0-0') + 's'
@@ -89,7 +85,7 @@
       </div>
       <div class="test-item">
           <span class="test-name">Status</span>
-          <span style="color: #6c757d; font-size: 0.875rem;">
+          <span class="kv-value">
             <span class="test-status"
                     [ngClass]="{
                       'status-passed': testsRunDetails?.OverallStatus === 'passed',
@@ -103,35 +99,14 @@
       </div>
     </div>
 
-    <div class="island-chart">
-      <!-- <div class="island-header">
+    <div class="island">
+      <div class="island-header">
           <h3 class="island-title">
-              <app-icon name="filter" class="island-icon"></app-icon>
-              Execution Timeline
+              <app-icon name="activity" class="island-icon"></app-icon>
+              Results
           </h3>
       </div>
-      <div class="test-item">
-          <span class="test-name">Scheduled</span>
-          <span style="color: #6c757d; font-size: 0.875rem;">{{ testsRunDetails?.OverallCreationTimestamp | date:'dd/MM/yyyy HH:mm:ss' }}</span>
-      </div>
-      <div class="test-item">
-          <span class="test-name">Started</span>
-          <span style="color: #6c757d; font-size: 0.875rem;">{{ testsRunDetails?.OverallExecutionStartTimestamp | date:'dd/MM/yyyy HH:mm:ss' }}</span>
-      </div>
-      <div class="test-item">
-          <span class="test-name">Finished</span>
-          <span style="color: #6c757d; font-size: 0.875rem;">{{ testsRunDetails?.OverallExecutionEndTimestamp | date:'dd/MM/yyyy HH:mm:ss' }}</span>
-      </div>
-      <div class="test-item">
-          <span class="test-name">Duration</span>
-          <span style="color: #6c757d; font-size: 0.875rem;">
-            {{ testsRunDetails?.TotalDurationMs
-                ? (((testsRunDetails?.TotalDurationMs ?? 0) / 60000) | number:'1.0-0') + 'm ' +
-                  ((((testsRunDetails?.TotalDurationMs ?? 0) / 1000) % 60) | number:'1.0-0') + 's'
-                : 'N/A' }}
-          </span>
-      </div> -->
-      <canvas #resultsChart data-chart="results"></canvas>
+      <app-status-donut [segments]="statusSegments" caption="passed" label="Share of tests by status"></app-status-donut>
     </div>
   </div>
   <!-- <div class="stats-row" *ngIf="testsRunDetails">
@@ -158,109 +133,100 @@
 </div> -->
   <div class="islands-grid">
       <div class="island island-large">
-          <button class="btn btn-secondary" [disabled]="!enableCancelButton()" (click)="cancelTestsRun()">
-            Cancel Tests Run
-          </button>
-          <div style="display: flex; gap: 1rem; margin-bottom: 1.5rem; flex-wrap: wrap; align-items: center;">
-              <div style="flex: 1; min-width: 200px;">
-                  <input type="text" id="dataSearch" placeholder="Search..."
+          <div class="toolbar">
+              <div class="toolbar-grow search-field">
+                  <input class="search-input" type="text" id="dataSearch" placeholder="Search tests" aria-label="Search tests"
                       [(ngModel)]="searchTerm"
-                      (input)="onSearchChange($event)"
-                      style="width: 100%; padding: 0.75rem; border: 1px solid #e9ecef; border-radius: 8px; background: linear-gradient(315deg, #f8f9fa 0%, #ffffff 100%); font-size: 0.875rem; transition: all 0.2s ease;">
+                      (input)="onSearchChange($event)">
               </div>
               <div class="tf-dropdown">
                   <button class="tf-dropdown-trigger" [class.active]="showActionsMenu" (click)="toggleActionsMenu()">
-                      <app-icon name="circle" style="width:16px;height:16px;"></app-icon>
+                      <app-icon class="icon-btn" name="circle"></app-icon>
                       Actions
                       <span *ngIf="selectedCount > 0" class="tf-count">{{ selectedCount }}</span>
                   </button>
                   <div *ngIf="showActionsMenu" class="tf-menu">
                       <button class="tf-menu-item" (click)="startRebaseline()" [disabled]="selectedCount === 0">
-                          <app-icon name="refresh" style="width:16px;height:16px;"></app-icon>
+                          <app-icon class="icon-btn" name="refresh"></app-icon>
                           Rebaseline selected
                       </button>
                   </div>
               </div>
               <div class="tf-dropdown">
                   <button class="tf-dropdown-trigger" [class.active]="showColumnSelector" (click)="toggleColumnSelector()">
-                      <app-icon name="funnel" style="width:16px;height:16px;"></app-icon>
+                      <app-icon class="icon-btn" name="funnel"></app-icon>
                       Columns
                   </button>
                   <div *ngIf="showColumnSelector" class="tf-menu">
                       <div class="tf-menu-header">Select columns</div>
                           <label class="tf-menu-check">
-                              <input type="checkbox" [(ngModel)]="columnVisibility.path" (change)="onColumnVisibilityChange()"
-                                    >
+                              <input type="checkbox" [(ngModel)]="columnVisibility.path" (change)="onColumnVisibilityChange()">
                               <span>Path</span>
                           </label>
                           <label class="tf-menu-check">
-                              <input type="checkbox" [(ngModel)]="columnVisibility.name" (change)="onColumnVisibilityChange()"
-                                    >
+                              <input type="checkbox" [(ngModel)]="columnVisibility.name" (change)="onColumnVisibilityChange()">
                               <span>Name</span>
                           </label>
                           <label class="tf-menu-check">
-                              <input type="checkbox" [(ngModel)]="columnVisibility.status" (change)="onColumnVisibilityChange()"
-                                    >
+                              <input type="checkbox" [(ngModel)]="columnVisibility.status" (change)="onColumnVisibilityChange()">
                               <span>Status</span>
                           </label>
                           <label class="tf-menu-check">
-                              <input type="checkbox" [(ngModel)]="columnVisibility.duration" (change)="onColumnVisibilityChange()"
-                                    >
+                              <input type="checkbox" [(ngModel)]="columnVisibility.duration" (change)="onColumnVisibilityChange()">
                               <span>Duration</span>
                           </label>
                           <label class="tf-menu-check">
-                              <input type="checkbox" [(ngModel)]="columnVisibility.progress" (change)="onColumnVisibilityChange()"
-                                    >
+                              <input type="checkbox" [(ngModel)]="columnVisibility.progress" (change)="onColumnVisibilityChange()">
                               <span>Progress</span>
                           </label>
                           <label class="tf-menu-check">
-                              <input type="checkbox" [(ngModel)]="columnVisibility.actions" (change)="onColumnVisibilityChange()"
-                                    >
+                              <input type="checkbox" [(ngModel)]="columnVisibility.actions" (change)="onColumnVisibilityChange()">
                               <span>Actions</span>
                           </label>
                           <label class="tf-menu-check">
-                              <input type="checkbox" [(ngModel)]="columnVisibility.download" (change)="onColumnVisibilityChange()"
-                                    >
+                              <input type="checkbox" [(ngModel)]="columnVisibility.download" (change)="onColumnVisibilityChange()">
                               <span>Download</span>
                           </label>
                   </div>
               </div>
+              <button class="btn btn-danger" [disabled]="!enableCancelButton()" (click)="cancelTestsRun()">
+                <app-icon name="stop"></app-icon>
+                Cancel Tests Run
+              </button>
           </div>
 
           <div class="data-table-wrap">
               <table id="testsRunsTable" class="data-table">
                   <thead>
                       <tr>
-                          <th class="column fit-content" style="text-align: center; width: 1%;">
-                              <input type="checkbox" title="Select all"
+                          <th class="column fit-content">
+                              <input type="checkbox" title="Select all" aria-label="Select all"
                                      [checked]="allRowsSelected"
-                                     (change)="toggleSelectAll($event)"
-                                     style="cursor: pointer;">
+                                     (change)="toggleSelectAll($event)">
                           </th>
-                          <th *ngIf="columnVisibility.path" class="column-sortable fit-content" data-sort="path" style="text-align: left;"
+                          <th *ngIf="columnVisibility.path" class="column-sortable fit-content" data-sort="path"
                           (click)="sortTable('path')">
                               Path
-                              <app-icon name="sort" style="width: 16px; height: 16px; display: inline-block; margin-left: 0.5rem; opacity: 0.5;"></app-icon>
+                              <app-icon class="icon-sort" name="sort"></app-icon>
                           </th>
-                          <th *ngIf="columnVisibility.name" class="column-sortable fit-content" data-sort="name" style="text-align: left;"
+                          <th *ngIf="columnVisibility.name" class="column-sortable" data-sort="name"
                           (click)="sortTable('name')">
                               Name
-                              <app-icon name="sort" style="width: 16px; height: 16px; display: inline-block; margin-left: 0.5rem; opacity: 0.5;"></app-icon>
+                              <app-icon class="icon-sort" name="sort"></app-icon>
                           </th>
-                          <th *ngIf="columnVisibility.status" class="column-sortable fit-content" data-sort="status" style="text-align: center;"
+                          <th *ngIf="columnVisibility.status" class="column-sortable fit-content" data-sort="status"
                           (click)="sortTable('status')">
                               Status
-                              <app-icon name="sort" style="width: 16px; height: 16px; display: inline-block; margin-left: 0.5rem; opacity: 0.5;"></app-icon>
+                              <app-icon class="icon-sort" name="sort"></app-icon>
                           </th>
-                          <th *ngIf="columnVisibility.progress" class="column fit-content" style="text-align: center;">
+                          <th *ngIf="columnVisibility.progress" class="column fit-content">
                               Progress
                           </th>
-                          <th *ngIf="columnVisibility.duration" class="column fit-content" style="text-align: center;">
+                          <th *ngIf="columnVisibility.duration" class="column fit-content num">
                               Duration
                           </th>
-                          <th *ngIf="columnVisibility.actions" class="column fit-content" style="text-align: center;"></th>
-                          <th *ngIf="columnVisibility.download" class="column fit-content" style="text-align: center;"></th>
-                          <th class="column fit-content" style="text-align: center;"></th>
+                          <th *ngIf="columnVisibility.actions" class="column fit-content"><span class="sr-only">Details</span></th>
+                          <th class="column fit-content actions"><span class="sr-only">Download and statistics</span></th>
                       </tr>
                   </thead>
                   <tbody>
@@ -270,24 +236,19 @@
                         (mouseout)="onRowMouseOut(row, $event)"
                         (click)="markRowReviewed(row, $event)"
                         (dblclick)="removeRowFromReviewed(row, $event)">
-                        <td class="cell" style="text-align: center; width: 1%;">
-                          <input type="checkbox"
+                        <td class="cell fit-content">
+                          <input type="checkbox" aria-label="Select test"
                                  [(ngModel)]="row.selected"
-                                 (click)="onRowSelectionToggle($event)"
-                                 style="cursor: pointer;">
+                                 (click)="onRowSelectionToggle($event)">
                         </td>
-                        <td *ngIf="columnVisibility.path" class="cell">
-                          <div style="display: flex; padding: 0.5rem; justify-content: flex-start; align-items: center;">
+                        <td *ngIf="columnVisibility.path" class="cell cell-muted mono fit-content">
                            {{row.result.TestPath}}
-                          </div>
                         </td>
-                        <td *ngIf="columnVisibility.name" class="cell">
-                          <div style="display: flex; padding: 0.5rem; justify-content: flex-start; align-items: center;">
+                        <td *ngIf="columnVisibility.name" class="cell cell-strong">
                            {{row.result.TestName}}
-                          </div>
                         </td>
                         <td *ngIf="columnVisibility.status" class="cell">
-                          <div style="display: flex; gap: 5px; justify-content: center; align-items: center;">
+                          <div class="cell-inline">
 
                             <span class="test-status status-{{ row.result.Status }}">{{ row.result.Status }}</span>
 
@@ -295,87 +256,79 @@
                         </td>
 
                         <td *ngIf="columnVisibility.progress" class="cell">
-                          <div class="progress-bar-container"
-                               [title]="calculateDiffProgress(row.result).total > 0
-                                        ? calculateDiffProgress(row.result).passed + '/' + calculateDiffProgress(row.result).total + ' diffs passed (' + calculateDiffProgress(row.result).percentage + '%)'
-                                        : 'No diffs available'">
-                            <ng-container *ngIf="calculateDiffProgress(row.result) as progress">
-                              <div class="progress-bar-count" [class.na]="progress.total === 0">
-                                {{ progress.total > 0 ? progress.passed + '/' + progress.total : 'N/A' }}
+                          <ng-container *ngIf="calculateDiffProgress(row.result) as progress">
+                            <div class="progress-bar-container" *ngIf="progress.total > 0; else noDiffs"
+                                 [title]="progress.passed + ' of ' + progress.total + ' diffs passed'">
+                              <div class="progress-bar-label">
+                                <span class="progress-bar-count">{{ progress.passed }}<span class="of">/{{ progress.total }}</span></span>
+                                <span class="progress-bar-share">{{ progress.percentage }}%</span>
                               </div>
                               <div class="progress-bar-track">
-                                <span class="progress-bar-seg" *ngFor="let i of progressSegments"
-                                      [class.filled]="progress.total > 0 && i < filledSegments(progress.percentage)"></span>
+                                <span class="progress-bar-fill" *ngIf="progress.passed > 0" [style.width.%]="progress.percentage"></span>
                               </div>
-                            </ng-container>
-                          </div>
+                            </div>
+                            <ng-template #noDiffs>
+                              <span class="progress-bar-none" title="No diffs available">N/A</span>
+                            </ng-template>
+                          </ng-container>
                         </td>
 
-                        <td *ngIf="columnVisibility.duration" class="cell">
-                          <div style="padding: 1rem; color: #6c757d; font-family: monospace; font-size: medium;">
-
+                        <td *ngIf="columnVisibility.duration" class="cell num">
                             {{calculateExecutionTime(row.result)}}
+                        </td>
 
+                        <td *ngIf="columnVisibility.actions" class="cell fit-content">
+                          <div class="toggle-group" role="group" aria-label="Show for this test">
+                            <button class="btn-toggle" [class.open]="row.showDetails" [attr.aria-expanded]="row.showDetails" (click)="row.showDetails = !row.showDetails">
+                              Details
+                            </button>
+                            <button class="btn-toggle" [class.open]="row.showDiffs" [attr.aria-expanded]="row.showDiffs" (click)="row.showDiffs = !row.showDiffs">
+                              Diffs
+                            </button>
+                            <button class="btn-toggle" [class.open]="row.showHistory" [attr.aria-expanded]="row.showHistory" (click)="row.showHistory = !row.showHistory">
+                              History
+                            </button>
                           </div>
                         </td>
 
-                        <td *ngIf="columnVisibility.actions" class="cell">
-                          <div style="display: flex; gap: 5px; justify-content: center; align-items: center; width: 1%; min-width: fit-content; white-space: nowrap; font-family: monospace;">
-                            <button mat-button color="primary" (click)="row.showDetails = !row.showDetails">
-                                {{ row.showDetails ? 'details ▲' : 'details ▼' }}
-                            </button>
-                            <button mat-button color="primary" (click)="row.showDiffs = !row.showDiffs">
-                                {{ row.showDiffs ? 'diffs ▲' : 'diffs ▼' }}
-                            </button>
-                            <button mat-button color="primary" (click)="row.showHistory = !row.showHistory">
-                                {{ row.showHistory ? 'history ▲' : 'history ▼' }}
-                            </button>
-                          </div>
-                        </td>
-
-                        <td *ngIf="columnVisibility.download" class="cell">
-                          <div style="display: flex; gap: 10px; justify-content: center; align-items: center; width: 1%; min-width: fit-content; white-space: nowrap;">
-                            <a class="row-action-link" data-tooltip="Hide" (click)="downloadTempDirArchive(row.result.Id)">
-                              <app-icon name="folder" style="width:22px;height:22px;"></app-icon>
+                        <td class="cell actions">
+                          <div class="cell-inline">
+                            <a *ngIf="columnVisibility.download" class="row-action-link" data-tooltip="Download temp dir" aria-label="Download temp dir" (click)="downloadTempDirArchive(row.result.Id)">
+                              <app-icon name="folder"></app-icon>
                             </a>
-                          </div>
-                        </td>
-
-                        <td class="cell">
-                          <div style="display: flex; gap: 10px; justify-content: center; align-items: center; width: 1%; min-width: fit-content; white-space: nowrap;">
-                            <a class="row-action-link" data-tooltip="View Statistics" (click)="openStatisticsDialog(row.result.TestId, row.result.TestName, $event)" style="cursor: pointer;">
-                              <app-icon name="share" style="width:22px;height:22px;"></app-icon>
+                            <a class="row-action-link" data-tooltip="Test statistics" aria-label="Test statistics" (click)="openStatisticsDialog(row.result.TestId, row.result.TestName, $event)">
+                              <app-icon name="share"></app-icon>
                             </a>
                           </div>
                         </td>
 
                     </tr>
-                    <tr *ngIf="row.showDetails" class="expanded-details">
-                        <td colspan="9" class="execution-output" style="padding: 5px; text-align: left; font-family: monospace; background-color: #f0f0f0;">
+                    <tr *ngIf="row.showDetails" class="row-detail">
+                        <td colspan="8" class="execution-output">
                             <div [innerHTML]="row.result.ExecutionOutput | consoleOutputToHtml"></div>
                         </td>
                     </tr>
-                    <tr *ngIf="row.showDiffs" class="expanded-details">
-                      <td colspan="9" style="padding: 0.5rem;">
+                    <tr *ngIf="row.showDiffs" class="row-detail">
+                      <td colspan="8">
                         <div class="subtable-wrap">
                           <table class="subtable">
                             <thead>
                                 <tr>
-                                    <th style="text-align: left;">Diff Name</th>
+                                    <th>Diff Name</th>
                                     <th>Status</th>
-                                    <th></th>
+                                    <th class="actions"><span class="sr-only">Comparison</span></th>
                                 </tr>
                             </thead>
                             <tbody>
                                 <ng-container *ngFor="let diff of row.result.Diffs">
                                     <tr>
-                                        <td style="text-align: left;">{{ diff.Name }}</td>
+                                        <td class="mono">{{ diff.Name }}</td>
                                         <td>
                                           <span class="test-status status-{{ diff.Status }}">{{ diff.Status }}</span>
                                         </td>
-                                        <td>
-                                          <a class="row-action-link" data-tooltip="Hide" (click)="showReport(diff.Id)" style="cursor: pointer;">
-                                            <app-icon name="swap" style="width:22px;height:22px;"></app-icon>
+                                        <td class="actions">
+                                          <a class="row-action-link" data-tooltip="Show comparison" aria-label="Show comparison" (click)="showReport(diff.Id)">
+                                            <app-icon name="swap"></app-icon>
                                           </a>
                                         </td>
                                     </tr>
@@ -385,8 +338,8 @@
                         </div>
                       </td>
                 </tr>
-                <tr *ngIf="row.showHistory" class="expanded-history">
-                        <td colspan="9" style="padding: 0.5rem;">
+                <tr *ngIf="row.showHistory" class="row-detail">
+                        <td colspan="8">
                             <app-test-history [testId]="row.result.TestId"></app-test-history>
                         </td>
                     </tr>
@@ -394,8 +347,8 @@
                   </tbody>
               </table>
           </div>
-          <!-- <div id="noResults" *ngIf="filteredTestsRunsRows.length === 0" style="text-align: center; padding: 2rem; color: #6c757d;">
-              <app-icon name="comment" style="width: 48px; height: 48px; margin-bottom: 1rem; opacity: 0.5;"></app-icon>
+          <!-- <div class="empty-state" id="noResults" *ngIf="filteredTestsRunsRows.length === 0">
+              <app-icon name="comment"></app-icon>
               <div>{{ searchTerm ? 'No tests runs match your search criteria' : 'No tests runs found' }}</div>
           </div> -->
       </div>
@@ -508,20 +461,20 @@
     <div class="confirmation-header">
       <h3>Confirm Action</h3>
       <button class="close-button" (click)="dismissConfirmation()" aria-label="Close">
-        <app-icon name="close-sm" style="width:20px;height:20px;"></app-icon>
+        <app-icon class="icon-action" name="close-sm"></app-icon>
       </button>
     </div>
     <div class="confirmation-body">
       <div class="confirmation-icon">
-        <app-icon name="warning-sm" style="width:48px;height:48px;"></app-icon>
+        <app-icon name="warning-sm"></app-icon>
       </div>
       <p class="confirmation-message">{{ confirmationMessage }}</p>
     </div>
-    <div class="confirmation-actions" style="display: flex; justify-content: space-around;">
+    <div class="confirmation-actions">
       <button class="btn btn-secondary btn-modal" (click)="dismissConfirmation()">
         Cancel
       </button>
-      <button class="btn btn-primary btn-modal" (click)="confirmCancel()">
+      <button class="btn btn-danger btn-modal" (click)="confirmCancel()">
         Confirm
       </button>
     </div>
@@ -546,59 +499,52 @@
 
 <!-- Rebaseline Progress Dialog -->
 <div class="confirmation-overlay" *ngIf="showRebaselineDialog">
-  <div class="confirmation-dialog" (click)="$event.stopPropagation()" style="max-width: 640px; width: 90%;">
+  <div class="confirmation-dialog wide" (click)="$event.stopPropagation()">
     <div class="confirmation-header">
       <h3>Rebaseline</h3>
-      <button class="close-button" (click)="closeRebaselineDialog()" [disabled]="rebaselineInProgress" aria-label="Close"
-              [style.opacity]="rebaselineInProgress ? '0.4' : '1'"
-              [style.cursor]="rebaselineInProgress ? 'not-allowed' : 'pointer'">
-        <app-icon name="close-sm" style="width:20px;height:20px;"></app-icon>
+      <button class="close-button" (click)="closeRebaselineDialog()" [disabled]="rebaselineInProgress" aria-label="Close">
+        <app-icon class="icon-action" name="close-sm"></app-icon>
       </button>
     </div>
 
-    <div class="confirmation-body" style="display: block; text-align: left;">
+    <div class="dialog-content">
       <!-- Per-test progress list -->
-      <div style="max-height: 320px; overflow-y: auto; border: 1px solid #e9ecef; border-radius: 8px;">
-        <div *ngFor="let item of rebaselineItems"
-             style="display: flex; align-items: flex-start; gap: 0.75rem; padding: 0.6rem 0.9rem; border-bottom: 1px solid #f5f5f5;">
+      <div class="rebaseline-list">
+        <div *ngFor="let item of rebaselineItems" class="rebaseline-item">
           <!-- Status icon -->
-          <span style="flex-shrink: 0; margin-top: 2px;">
+          <span class="rebaseline-state">
             <!-- running spinner -->
-            <span *ngIf="item.status === 'running' || item.status === 'pending'" class="rebaseline-spinner"></span>
+            <span *ngIf="item.status === 'running' || item.status === 'pending'" class="spinner"></span>
             <!-- rebaselined: green check -->
-            <app-icon name="check-sm" *ngIf="item.status === 'rebaselined'" style="width:18px;height:18px;"></app-icon>
+            <app-icon class="icon-md" name="check-sm" *ngIf="item.status === 'rebaselined'"></app-icon>
             <!-- passed: grey check -->
-            <app-icon name="check-sm-grey" *ngIf="item.status === 'passed'" style="width:18px;height:18px;"></app-icon>
+            <app-icon class="icon-md" name="check-sm-grey" *ngIf="item.status === 'passed'"></app-icon>
             <!-- nothing to rebaseline: amber info -->
-            <app-icon name="info-sm" *ngIf="item.status === 'nothing'" style="width:18px;height:18px;"></app-icon>
+            <app-icon class="icon-md" name="info-sm" *ngIf="item.status === 'nothing'"></app-icon>
             <!-- error: red cross -->
-            <app-icon name="close-sm-red" *ngIf="item.status === 'error'" style="width:18px;height:18px;"></app-icon>
+            <app-icon class="icon-md" name="close-sm-red" *ngIf="item.status === 'error'"></app-icon>
           </span>
           <!-- Test name + detail -->
-          <div style="flex: 1; min-width: 0;">
-            <div style="font-size: 0.875rem; font-weight: 600; color: #343a40; word-break: break-word;">{{ item.testName }}</div>
-            <div *ngIf="item.detail" style="font-size: 0.8rem; color: #6c757d; word-break: break-word;">{{ item.detail }}</div>
+          <div class="rebaseline-text">
+            <div class="rebaseline-name">{{ item.testName }}</div>
+            <div *ngIf="item.detail" class="rebaseline-detail">{{ item.detail }}</div>
           </div>
         </div>
       </div>
 
       <!-- Overall status messages (clone / commit / push / complete) -->
-      <div *ngIf="rebaselineStatusMessages.length > 0"
-           style="margin-top: 1rem; font-family: monospace; font-size: 0.8rem; color: #495057; background: #f8f9fa; border-radius: 8px; padding: 0.6rem 0.9rem;">
+      <div *ngIf="rebaselineStatusMessages.length > 0" class="notice notice-log">
         <div *ngFor="let msg of rebaselineStatusMessages">{{ msg }}</div>
       </div>
 
       <!-- Error -->
-      <div *ngIf="rebaselineErrorMessage"
-           style="margin-top: 1rem; font-size: 0.85rem; color: #c0392b; background: #fdecea; border: 1px solid #f5c6cb; border-radius: 8px; padding: 0.6rem 0.9rem;">
+      <div *ngIf="rebaselineErrorMessage" class="notice notice-error">
         {{ rebaselineErrorMessage }}
       </div>
     </div>
 
-    <div class="confirmation-actions" style="display: flex; justify-content: flex-end;">
-      <button class="btn btn-primary btn-modal" (click)="closeRebaselineDialog()" [disabled]="rebaselineInProgress"
-              [style.opacity]="rebaselineInProgress ? '0.5' : '1'"
-              [style.cursor]="rebaselineInProgress ? 'not-allowed' : 'pointer'">
+    <div class="confirmation-actions">
+      <button class="btn btn-primary btn-modal" (click)="closeRebaselineDialog()" [disabled]="rebaselineInProgress">
         {{ rebaselineInProgress ? 'Working…' : 'Close' }}
       </button>
     </div>

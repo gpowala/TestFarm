@@ -1,11 +1,12 @@
 /* ==========================================================================
-   Icons — sizing / color classes for SVG icons (rendered via <app-icon>)
+   Icons — sizing for SVG icons rendered via <app-icon>.
+   The host element carries size and colour; the inner <svg> fills it and
+   inherits currentColor. Prefer a class from here over an inline size.
    ========================================================================== */
 
-/* <app-icon> host: the sizing lives on the host (class or inline width/height);
-   the inner <svg> fills it. */
 app-icon {
   display: inline-flex;
+  flex-shrink: 0;
   line-height: 0;
 }
 
@@ -17,55 +18,61 @@ app-icon > svg {
 
 /* Sidebar nav icons */
 .nav-icon {
-  width: 22px;
-  height: 22px;
-  margin-right: 0.75rem;
-  stroke-width: 1;
+  width: 19px;
+  height: 19px;
   flex-shrink: 0;
-  transition: all 0.2s ease;
-}
-
-.nav-link.active .nav-icon {
-  color: #0a4174;
-}
-
-.sidebar.collapsed .nav-icon {
-  margin-right: 0;
 }
 
 /* Island header icon */
 .island-icon {
-  width: 24px;
-  height: 24px;
-  stroke-width: 2;
-  color: #0a4174;
+  width: 18px;
+  height: 18px;
+  color: var(--tf-accent);
 }
 
 /* Breadcrumb separator chevron */
 .breadcrumb-separator {
-  width: 16px;
-  height: 16px;
-  color: #adb5bd;
-  stroke-width: 2;
+  width: 13px;
+  height: 13px;
+  color: var(--tf-text-disabled);
+  stroke-width: 2.5;
 }
 
-/* Table sort-direction arrow (in sortable column headers) */
+/* Sort-direction arrow in sortable column headers. The components set the
+   inner <svg> inline opacity (0.5 idle, 1 for the sorted column); the rule
+   below is only the pre-interaction default. */
 .icon-sort {
-  width: 12px;
-  height: 12px;
-  display: inline-block;
-  margin-left: 0.5rem;
+  width: 11px;
+  height: 11px;
+  margin-left: 0.3rem;
+  vertical-align: -1px;
+}
+
+.icon-sort > svg {
   opacity: 0.5;
 }
 
-/* Row action icon (edit / delete / copy links inside a table row) */
 .icon-action {
   width: 18px;
   height: 18px;
 }
 
-/* Generic icon sitting inside a .btn */
 .icon-btn {
   width: 16px;
   height: 16px;
+}
+
+.icon-sm {
+  width: 14px;
+  height: 14px;
+}
+
+.icon-md {
+  width: 18px;
+  height: 18px;
+}
+
+.icon-lg {
+  width: 22px;
+  height: 22px;
 }

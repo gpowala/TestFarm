@@ -1,0 +1,341 @@
+/* ==========================================================================
+   Charts — the HTML that surrounds a Chart.js canvas: sizing boxes, legends,
+   the shared tooltip and the status donut. Canvas colours are resolved from
+   the same tokens by src/app/charts/chart-theme.ts.
+   ========================================================================== */
+
+/* A canvas must live in a positioned box with an explicit height. */
+.chart-box {
+  position: relative;
+  width: 100%;
+  height: 260px;
+}
+
+.chart-box-sm {
+  height: 190px;
+}
+
+/* ---- Chart card (small multiples) ---------------------------------------- */
+.chart-card {
+  min-width: 0;
+  padding: 0.9rem 1rem 0.75rem;
+  background: var(--tf-surface-1);
+  border: 1px solid var(--tf-border);
+  border-radius: var(--tf-radius-lg);
+}
+
+.chart-card-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: 0.6rem;
+}
+
+.chart-card-title {
+  color: var(--tf-text);
+  font-size: var(--tf-fs-sm);
+  font-weight: 600;
+}
+
+.chart-card-unit {
+  color: var(--tf-text-3);
+  font-size: var(--tf-fs-xs);
+}
+
+.chart-card + .chart-card {
+  margin-top: 0.75rem;
+}
+
+.chart-card > .toolbar {
+  margin-bottom: 0.5rem;
+}
+
+.chart-card > .chart-legend {
+  margin-bottom: 0.5rem;
+}
+
+.chart-grid .chart-card + .chart-card {
+  margin-top: 0;
+}
+
+.chart-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: 0.75rem;
+}
+
+/* ---- Legend ---------------------------------------------------------------
+   Series keys are buttons: click to show / hide that series.               */
+.chart-legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.4rem;
+}
+
+.chart-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  height: 26px;
+  padding: 0 0.55rem;
+  border: none;
+  border-radius: var(--tf-radius-sm);
+  background: transparent;
+  color: var(--tf-text-2);
+  font-size: var(--tf-fs-xs);
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease, opacity 0.15s ease;
+}
+
+.chart-legend-item:hover {
+  background: var(--tf-surface-3);
+  color: var(--tf-text);
+}
+
+.chart-legend-item.off {
+  opacity: 0.45;
+  text-decoration: line-through;
+}
+
+.chart-legend-note {
+  margin-left: auto;
+  color: var(--tf-text-3);
+  font-size: var(--tf-fs-xs);
+}
+
+/* Keys mirror the mark: a stroke for lines, a block for bars / areas */
+.chart-key {
+  flex-shrink: 0;
+  width: 14px;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--key, var(--tf-text-3));
+}
+
+.chart-key.block {
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+}
+
+.chart-key.dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+
+/* ---- Tooltip (one element, positioned by the chart layer) ---------------- */
+.tf-chart-tooltip {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 20;
+  min-width: 150px;
+  max-width: 320px;
+  padding: 0.6rem 0.75rem;
+  background: var(--tf-surface-raised);
+  border: 1px solid var(--tf-border-strong);
+  border-radius: var(--tf-radius-md);
+  box-shadow: var(--tf-shadow-2);
+  color: var(--tf-text);
+  font-size: var(--tf-fs-xs);
+  line-height: 1.4;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.1s ease, transform 0.1s ease-out;
+}
+
+.tf-chart-tooltip-title {
+  margin-bottom: 0.4rem;
+  color: var(--tf-text-3);
+  font-weight: 500;
+}
+
+.tf-chart-tooltip-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.1rem 0;
+}
+
+.tf-chart-tooltip-row .name {
+  flex: 1;
+  color: var(--tf-text-2);
+  white-space: nowrap;
+}
+
+/* Values lead: the number is the strong element, the series name follows */
+.tf-chart-tooltip-row .value {
+  margin-left: 1rem;
+  color: var(--tf-text);
+  font-family: var(--tf-font-mono);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.tf-chart-tooltip-foot {
+  margin-top: 0.45rem;
+  padding-top: 0.45rem;
+  border-top: 1px solid var(--tf-border);
+  color: var(--tf-text-3);
+}
+
+.tf-chart-tooltip-foot div {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Key colours come from the same tokens the canvas is painted with, so HTML
+   legends follow the theme without any script. */
+.key-pass { --key: var(--tf-pass-mark); }
+.key-fail { --key: var(--tf-fail-mark); }
+.key-run { --key: var(--tf-run-mark); }
+.key-queue { --key: var(--tf-queue-mark); }
+.key-s1 { --key: var(--tf-chart-1); }
+.key-s2 { --key: var(--tf-chart-2); }
+.key-s3 { --key: var(--tf-chart-3); }
+.key-s4 { --key: var(--tf-chart-4); }
+.key-s5 { --key: var(--tf-chart-5); }
+.key-s6 { --key: var(--tf-chart-6); }
+.key-s7 { --key: var(--tf-chart-7); }
+.key-s8 { --key: var(--tf-chart-8); }
+
+/* ---- Status donut ---------------------------------------------------------
+   Ring on the left with the headline number in its centre; the breakdown is
+   a real list on the right (label · count · share), so every value is
+   readable without hovering.                                                */
+.donut {
+  display: flex;
+  align-items: center;
+  gap: 1.5rem;
+}
+
+.donut-ring {
+  position: relative;
+  flex-shrink: 0;
+  width: 168px;
+  height: 168px;
+}
+
+/* The ring is SVG (StatusDonutComponent): one stroked circle per state, cut to
+   length with stroke-dasharray. Vector curves and round ends stay smooth at
+   any zoom or display scaling, and the colours are plain tokens. */
+.donut-svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.donut-track {
+  stroke: var(--tf-chart-track);
+}
+
+.donut-arc {
+  stroke: var(--key);
+  stroke-linecap: round;
+  cursor: default;
+  transition: stroke-dasharray 0.5s var(--tf-ease), stroke-dashoffset 0.5s var(--tf-ease),
+              stroke-width 0.15s ease, opacity 0.15s ease;
+}
+
+.donut-arc.is-active {
+  stroke-width: 17px;
+}
+
+.donut-arc.is-dimmed {
+  opacity: 0.3;
+}
+
+.arc-pass { --key: var(--tf-pass-mark); }
+.arc-fail { --key: var(--tf-fail-mark); }
+.arc-run { --key: var(--tf-run-mark); }
+.arc-queue { --key: var(--tf-queue-mark); }
+
+@media (prefers-reduced-motion: reduce) {
+  .donut-arc {
+    transition: none;
+  }
+}
+
+.donut-center {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.donut-value {
+  color: var(--tf-text);
+  font-size: 2rem;
+  font-weight: 650;
+  line-height: 1;
+  letter-spacing: -0.03em;
+}
+
+.donut-caption {
+  margin-top: 0.3rem;
+  color: var(--tf-text-3);
+  font-size: var(--tf-fs-xs);
+}
+
+.donut-list {
+  flex: 1;
+  min-width: 0;
+  list-style: none;
+}
+
+.donut-list li {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  min-height: 34px;
+  border-bottom: 1px solid var(--tf-border);
+  font-size: var(--tf-fs-sm);
+}
+
+.donut-list li:last-child {
+  border-bottom: none;
+}
+
+.donut-list .name {
+  flex: 1;
+  color: var(--tf-text-2);
+  transition: color 0.15s ease;
+}
+
+/* The row whose arc is under the pointer (and the other way round) */
+.donut-list li.is-active .name {
+  color: var(--tf-text);
+}
+
+.donut-list .count {
+  color: var(--tf-text);
+  font-family: var(--tf-font-mono);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.donut-list .share {
+  width: 3.4em;
+  color: var(--tf-text-3);
+  font-family: var(--tf-font-mono);
+  font-size: var(--tf-fs-xs);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.donut-list .total .name,
+.donut-list .total .count {
+  color: var(--tf-text);
+  font-weight: 600;
+}

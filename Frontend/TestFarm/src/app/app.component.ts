@@ -3,6 +3,7 @@ import { AuthService } from './services/auth.service';
 import { User } from './models/user';
 import { Router, NavigationEnd } from '@angular/router';
 import { filter } from 'rxjs/operators';
+import { ThemeService } from './services/theme.service';
 
 @Component({
   selector: 'app-root',
@@ -23,13 +24,13 @@ export class AppComponent implements OnInit {
 
   constructor(
     private authService: AuthService,
-    private router: Router
+    private router: Router,
+    private themeService: ThemeService
   ) {}
 
   ngOnInit(): void {
-    // Apply the saved theme (light is the default)
-    this.isDarkMode = localStorage.getItem('tf-theme') === 'dark';
-    this.applyTheme();
+    // ThemeService owns the theme; mirror it here for the toggle's icon and label
+    this.themeService.theme$.subscribe(theme => this.isDarkMode = theme === 'dark');
 
     // Subscribe to current user
     this.authService.currentUser$.subscribe(user => {
@@ -88,18 +89,7 @@ export class AppComponent implements OnInit {
   }
 
   toggleTheme(): void {
-    this.isDarkMode = !this.isDarkMode;
-    localStorage.setItem('tf-theme', this.isDarkMode ? 'dark' : 'light');
-    this.applyTheme();
-  }
-
-  private applyTheme(): void {
-    const root = document.documentElement;
-    if (this.isDarkMode) {
-      root.setAttribute('data-theme', 'dark');
-    } else {
-      root.removeAttribute('data-theme');
-    }
+    this.themeService.toggle();
   }
 
   openUserProfile(): void {

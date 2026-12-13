@@ -1,180 +1,232 @@
 # TestFarm — Design System
 
-This document is the single source of truth for TestFarm's look & feel. It exists
-so that visual changes stay consistent and are made in one place. Read it before
-touching styling.
+This document describes how TestFarm's look is built, so visual changes stay
+consistent and are made in one place. Read it before touching styling.
 
-**Golden rule:** shared, app-wide styling lives in `src/styles/_*.css` (imported by
-`src/styles.css`). Page-unique styling stays in that page's `*.component.css`.
-Never copy a shared rule into a component — extend or add to the partial instead.
+**Three rules**
 
----
+1. **Colours, type, radii and shadows are defined once**, as `--tf-*` custom
+   properties in `src/styles/_tokens.css` — light values on `:root`, dark values on
+   `:root[data-theme="dark"]`. No other stylesheet or template contains a colour.
+2. **Shared components live in `src/styles/_*.css`.** A component's own
+   `.component.css` holds only what is unique to that page, and uses the same tokens.
+3. **No inline `style="…"` in templates.** Use a class from the partials.
 
-## 1. Where styles live
-
-`src/styles.css` is a thin manifest that `@import`s the partials below:
-
-| Partial | Owns |
-|---------|------|
-| `src/styles/_layout.css`  | Reset, page background, `.container`, sidebar & nav (`.sidebar`, `.nav-*`, `.toggle-btn`), `.header*`, `.main-content`, top-level responsive rules |
-| `src/styles/_buttons.css` | `.btn`, `.btn-primary`, `.btn-secondary`, `.btn-modal`, disabled states |
-| `src/styles/_islands.css` | `.island*`, `.islands-grid`, `.stat-card`/`.stat-*`, `.progress-*`, `.breadcrumb*` |
-| `src/styles/_tables.css`  | `.data-table` / `.data-table-wrap`, `.column`, `.column-sortable`, `.cell`, `.row-*`, `.row-link`, `.row-action-link`, `.action-item`, `.fit-content`, `.subtable` / `.subtable-wrap` (inner/child tables) |
-| `src/styles/_status.css`  | `.test-item*`, `.test-status`, `.status-*` badges |
-| `src/styles/_forms.css`   | `.dialog-*` (modal overlay/container/header/content/actions), `.form-*`, `.tags-*`/`.tag-*`, `.add-tag-btn` |
-| `src/styles/_icons.css`   | `app-icon` host rules + icon sizing/color classes (`.nav-icon`, `.island-icon`, `.breadcrumb-separator`, `.icon-sort`, `.icon-action`, `.icon-btn`) |
-
-Page-unique CSS still living in components (by design): grids' host-count badge
-& expand button, builds' action menu, benchmarks' step sub-rows, runs' header,
-repositories' `.repo-name`, auth/user-profile layouts.
-
-Nested tables inside an expanded main-table row (grids hosts, tests-run-results
-diffs & history) use the shared `.subtable` / `.subtable-wrap` — same look as
-`.data-table`, just smaller. Standard: table rows are never tinted by status —
-the status column (`.test-status` pill) is the only status indicator.
+Because both themes are the same components reading different token values, there
+is no dark-mode override layer: a new element is themed the moment it uses tokens.
 
 ---
 
-## 2. Color palette
+## 1. Where things live
 
-| Role | Value |
-|------|-------|
-| Primary (accent) | `#d55e00` — with ramp `#b04d00` (dark) → `#e86f1a` (light); hover `#c15400` |
-| Text (headings/body) | `#2c3e50` |
-| Muted text | `#6c757d` / `#495057` |
-| Borders | `#e9ecef` (primary), `#f5f5f5` (row divider), `#dee2e6` (inputs) |
-| Surface gradient | `linear-gradient(315deg, #f0f1f2 0%, #ffffff 100%)` |
-| Page background | `linear-gradient(315deg, #e9ecef 0%, #f8f9fa 100%)` |
-| Status — success | text `#2e7d32`, border `#4caf50`, bg gradient `#d1e7dd → #e8f5e8` |
-| Status — error | text `#c62828`, border `#f44336`, bg gradient `#f5c2c7 → #ffebee` |
-| Status — running/warn | text `#ef6c00`, border `#ff9800`, bg gradient `#ffeaa7 → #fff3e0` |
-| Status — queued/info | text `#1565c0`, border `#1976d2`, bg gradient `#e3eafc → #f0f4ff` |
-| Status — neutral/empty | text `#6c757d`, border `#adb5bd`, bg gradient `#e9ecef → #f8f9fa` |
-| Selection tint (rows) | `rgba(108, 123, 138, …)` |
-
----
-
-## 3. Surfaces ("islands")
-
-The signature look is a light 315° gradient panel with a layered inset box-shadow
-(the "island" recipe):
-
-```css
-background: linear-gradient(315deg, #f0f1f2 0%, #ffffff 100%);
-box-shadow: 0 2px 15px rgba(0,0,0,0.06),
-            inset 0 1px 0 rgba(255,255,255,0.9),
-            inset 1px 0 0 rgba(255,255,255,0.7),
-            inset 0 -1px 0 rgba(0,0,0,0.05),
-            inset -1px 0 0 rgba(0,0,0,0.05);
-border: 1px solid #e9ecef;
-```
-
-**Radii:** 16px islands / header / dialogs · 12px stat-cards & nav-links · 8px
-inputs, buttons, table wrapper · 20px status pills.
-
-**Hover:** islands/cards lift (`translateY(-2/-4px)`) with a stronger shadow and a
-slightly brighter gradient (`#edeeef → #fafbfc`).
+| File | Owns |
+|------|------|
+| `src/styles/_tokens.css`  | Every colour / font / size / radius / shadow, for both themes |
+| `src/styles/_layout.css`  | Reset, page canvas, sidebar + brand + nav, breadcrumb / page title, `.toolbar`, `.sr-only` |
+| `src/styles/_buttons.css` | `.btn` + variants, `.icon-button`, `.btn-toggle`, `.toggle-group` |
+| `src/styles/_islands.css` | `.island*`, `.kv-value`, `.facts`, stat tiles, meter, `.empty-state`, `.spinner`, `.notice-*` |
+| `src/styles/_tables.css`  | `.data-table`, `.subtable`, cell modifiers, `.row-detail`, `.row-sub`, row actions |
+| `src/styles/_status.css`  | `.test-status` pills and `.status-*`, `.text-success/-warning/-danger` |
+| `src/styles/_forms.css`   | Inputs, selects, `.tf-dropdown` / `.tf-menu`, dialogs, tags |
+| `src/styles/_icons.css`   | `app-icon` host rules and size classes |
+| `src/styles/_charts.css`  | Chart cards, legends, the donut, the chart tooltip |
+| `src/styles/_auth.css`    | Sign-in / register / confirm-email pages, user profile dialog |
+| `src/app/charts/`         | The chart kit (TypeScript) — see §7 |
+| `src/app/services/theme.service.ts` | Theme state: sets `data-theme` on `<html>`, persists the choice |
 
 ---
 
-## 4. Components
+## 2. Colour
 
-- **Buttons** — `.btn` + `.btn-primary` (filled orange) or `.btn-secondary`
-  (outlined orange, fills on hover). `.btn-modal` removes default margins inside dialogs.
-- **Islands / cards** — `.island` (+ `.island-large` to span the grid), `.stat-card`,
-  `.islands-grid`, `.stats-row`.
-- **Tables** — see §5.
-- **Forms & dialogs** — `.dialog-overlay > .dialog-container` with
-  `.dialog-header` / `.dialog-content` / `.dialog-actions`; fields use `.form-field`,
-  `.form-label`, `.form-input`, `.form-textarea`, `.form-error`, `.tag-chip`.
-- **Status badges (pills)** — `.test-status` + a `.status-*` colour: `passed|completed|online|confirmed` (green), `failed|offline` (red), `running|partial|pending` (amber), `queued` (blue), `empty` (neutral). One shared pill for all statuses (test/benchmark results, grid & host status, profile email status).
-- **Tag pills** — `.tag-chip` (shared): dialog tag editors and artifact/definition tag lists in tables.
-- **Breadcrumb** — `.breadcrumb-island > .breadcrumb > .breadcrumb-item`, separators
-  via `<app-icon name="chevron-right" class="breadcrumb-separator">`.
+Values are in `_tokens.css`; use the token, never the hex.
+
+| Role | Tokens |
+|------|--------|
+| Page and surfaces | `--tf-canvas`, `--tf-surface-1` (islands, sidebar, dialogs), `-2`, `-3`, `--tf-surface-inset` (wells: console output, detail rows), `--tf-surface-raised` (menus, tooltips) |
+| Text | `--tf-text`, `--tf-text-2`, `--tf-text-3` (labels, meta), `--tf-text-disabled` |
+| Lines | `--tf-border`, `--tf-border-strong` |
+| Accent (indigo) | `--tf-accent` (links, active nav, focus), `--tf-accent-solid` (+`-hover`, primary button fill), `--tf-accent-on` (text on the fill), `--tf-accent-soft` (tinted backgrounds), `--tf-accent-ring` |
+| Status | `--tf-pass`, `--tf-fail`, `--tf-run`, `--tf-queue` — each with `-soft` (pill background) and `-mark` (chart fill). In dark, a `-mark` is deliberately calmer than its text colour: large fills glare on a dark surface long before text does |
+| Charts | `--tf-chart-1` … `--tf-chart-8` (categorical series, fixed order) |
+| Brand | `--tf-brand-spark` — the lit node in the logo, nowhere else |
+
+**Status colours mean status and nothing else.** Green/red/amber/slate are never
+used for decoration or as "series 3". Queued is slate so the accent can be indigo
+without being mistaken for a state. Table rows are never tinted by status — the
+pill in the status column is the only indicator.
+
+The chart palette was checked with the dataviz validator against both surfaces
+(colour-blind separation of neighbouring series). When changing a `--tf-chart-*`
+value, re-run it for light and dark.
 
 ---
 
-## 5. Tables (standard = the Repositories page)
+## 3. Type
 
-All list tables share one structure and one look. Header gradient, 2px underline,
-`small` header font, centered columns, `1rem` header padding / `0.5rem` cell padding.
+- **UI:** Instrument Sans Variable (`--tf-font-sans`).
+- **Data:** JetBrains Mono Variable (`--tf-font-mono`) — ids, timestamps, paths,
+  durations, measurements, console output. Add the `.mono` class to a cell or value.
+  Not for labels or prose.
+- Both are self-hosted through `@fontsource-variable/*` (registered in
+  `angular.json`), so nothing is fetched from a CDN at runtime.
+- **Sizes** are tokens: `--tf-fs-2xs` … `--tf-fs-xl`. Page title is the largest
+  text on a page; island titles and dialog titles are one step below.
+- Sentence-style labels, no all-caps. Numbers use tabular figures.
+
+---
+
+## 4. Layout and components
+
+- **Sidebar**: brand (`<app-brand>`), nav, footer actions. Collapses to icons.
+- **Page title**: the last breadcrumb item is promoted to the page title by CSS —
+  a page needs no separate `<h1>` block.
+- **Island** (`.island`, `.island-header`, `.island-title`): the standard panel.
+  Key/value rows inside are `.test-item` with a `.test-name` label and a
+  `.kv-value` value.
+- **Toolbar** (`.toolbar`): the row above a table — search grows
+  (`.toolbar-grow`), filters and the primary action sit at the right. Buttons
+  carry **no margin of their own**; the toolbar's gap spaces them.
+- **Buttons**: one `.btn-primary` per view (the main action). `.btn-secondary`
+  for the rest, `.btn-danger` for destructive actions, `.icon-button` for
+  icon-only (always with `aria-label`), `.btn-toggle` for show/hide of a row
+  section; put related toggles in a `.toggle-group`.
+- **Dropdowns**: `.tf-dropdown` > `.tf-dropdown-trigger` + `.tf-menu`. Add
+  `.as-select` to a trigger that shows a current value (fixed width, chevron at
+  the end); leave it off for action menus.
+- **Dialogs**: `.dialog-overlay` > `.dialog-container` (`.dialog-large` for
+  charts) > `.dialog-header` / `.dialog-content` / `.dialog-actions`.
+  Confirmations use `.confirmation-dialog`.
+- **States**: `.empty-state` (add `.compact` inside a table or card), `.spinner`,
+  `.notice notice-error | notice-success | notice-log`.
+
+---
+
+## 5. Tables
+
+One alignment rule, everywhere:
+
+| Content | Alignment | Class |
+|---------|-----------|-------|
+| Text | left | (default) |
+| Numbers, durations, sizes | right | `.num` |
+| Row controls | right | `.actions` |
+
+Nothing is centred. Other cell modifiers: `.cell-strong` (the row's name),
+`.cell-muted` (secondary), `.mono` (data), `.fit-content` (shrink the column to
+its content), `.cell-inline` (items on one line with a gap).
+
+A share inside a cell ("2 of 4 diffs passed") is a `.progress-bar-container`:
+the count (`.progress-bar-count`, denominator in `.of`) and the percentage
+(`.progress-bar-share`) sit on the two ends of a 4px `.progress-bar-track`, so
+the numbers and the bar read as one unit. No bar when there is nothing to
+measure — `.progress-bar-none`.
 
 ```html
 <div class="data-table-wrap">
   <table class="data-table">
-    <thead>
-      <tr>
-        <th class="column fit-content"></th>
-        <th class="column-sortable" (click)="sortTable('name')">
-          Name <app-icon name="sort" class="icon-sort"></app-icon>
-        </th>
-      </tr>
-    </thead>
+    <thead><tr>
+      <th class="column-sortable" (click)="sort('name')">Name <app-icon name="sort" class="icon-sort"></app-icon></th>
+      <th class="column fit-content num">Duration</th>
+      <th class="column actions"><span class="sr-only">Actions</span></th>
+    </tr></thead>
     <tbody>
-      <tr *ngFor="let row of rows" [ngClass]="row.cssClass">
-        <td class="cell"><a class="row-link">…</a></td>
+      <tr>
+        <td class="cell cell-strong">…</td>
+        <td class="cell num">…</td>
+        <td class="cell actions">…</td>
       </tr>
     </tbody>
   </table>
 </div>
 ```
 
-- `.data-table-wrap` — scroll container + rounded border surface.
-- `.data-table` — `width:100%`, header gradient + 2px underline + `small` font,
-  row dividers, hover transition, `cursor:pointer`.
-- `.column` / `.column-sortable` — header cells (centered, `1rem` padding);
-  `.column-sortable:hover` shows the orange underline. Add `.fit-content` to shrink
-  a column to its content.
-- `.cell` — body cell (centered, `0.5rem` padding).
-- Row state: `.row-checked`, `.row-active`, `.row-checked-and-active`,
-  `.row-inactive`, and their `-hovering` variants (grey selection tint).
-- In-cell: `.row-link` (orange link), `.row-action-link` (30×30 icon button),
-  `.action-item` (spacing wrapper).
-
-Do NOT put table styling inline in templates. If a page needs a table that is not
-centered or has special spacing, add a documented modifier to `_tables.css` rather
-than an inline `style=`.
+- **Expanded content** goes in `<tr class="row-detail">` (a well under the row).
+  Inner tables use `.subtable` in `.subtable-wrap`. Console output uses
+  `.execution-output`.
+- **Sub-rows** that break a row down and keep its columns (benchmark steps) use
+  `<tr class="row-sub">` with `.row-sub-name` on the name cell.
+- **Wide tables** scroll sideways inside `.data-table-wrap`. Content of a detail
+  row that must stay in view while scrolling (the benchmark charts) is wrapped in
+  `.row-detail-sticky`.
+- Row actions are `.row-action-link` icons with `data-tooltip` and `aria-label`.
 
 ---
 
 ## 6. Icons — `<app-icon>`
 
-All SVG icons are rendered by the shared `IconComponent`
-(`src/app/components/shared/icon/`). Every icon is defined once in
-`icon.component.html` as an `*ngSwitchCase`.
+All SVG icons are rendered by `IconComponent`
+(`src/app/components/shared/icon/`); each is one `*ngSwitchCase` in
+`icon.component.html`.
 
-**Use:**
 ```html
 <app-icon name="add" class="icon-btn"></app-icon>
-<app-icon name="sort" class="icon-sort"></app-icon>
-<app-icon name="edit" style="width:22px;height:22px;"></app-icon>
 ```
 
-**Sizing/color:** the host element carries the size (a class from `_icons.css` or
-inline `width/height`) and color; the inner `<svg>` fills the host and inherits
-`currentColor`. Sizing helpers: `.icon-sort` (12px), `.icon-btn` (16px),
-`.icon-action` (18px), `.nav-icon` (22px), `.island-icon` (24px),
-`.breadcrumb-separator` (16px, grey).
+The host element carries size and colour; the inner `<svg>` fills the host and
+inherits `currentColor`. Size classes: `.icon-sort` (12), `.icon-sm`,
+`.icon-btn` (16), `.icon-md`, `.icon-action` (18), `.icon-lg`, `.nav-icon`,
+`.island-icon`. Icons that carry a fixed meaning (warning, check) take their
+fill from a status token inside `icon.component.html`.
 
-**⚠ Encapsulation:** a component's own CSS cannot style the `<svg>` *inside*
-`<app-icon>` (it belongs to `IconComponent`). Target the host instead, e.g.
-`.action-menu-item app-icon { … }`, not `.action-menu-item svg { … }`.
-
-**Add an icon:** add a `<svg *ngSwitchCase="'my-name'" viewBox=… …>` entry to
-`icon.component.html`, then reference it by `name`.
-
-**Note:** the current icon `name`s are provisional (auto-assigned during the initial
-extraction). Rename freely — just keep `icon.component.html` and the call sites in sync.
-The sidebar nav icons in `app.component.html` are still inline and can be migrated to
-`<app-icon>` later.
+A component's CSS cannot style the `<svg>` inside `<app-icon>` (view
+encapsulation) — target the host: `.thing app-icon { … }`.
 
 ---
 
-## 7. Spacing & typography
+## 7. Charts — `src/app/charts`
 
-- **Font:** `'Segoe UI', Tahoma, Geneva, Verdana, sans-serif`.
-- **Sizes:** page title `1.75rem/600`; dialog title `1.5rem/600`; island title
-  `1.25rem/600`; stat number `2rem/700`; body `0.875rem`; labels/badges `0.75rem`;
-  table header `small`.
-- **Spacing scale:** `0.5rem` (cell), `0.75rem`, `1rem`, `1.5rem`, `2rem` (island
-  padding / section gaps). Grid gaps: islands `2rem`, stats `1.5rem`.
+A thin kit over Chart.js. Components describe **what** to plot; the kit decides
+how it looks, so every chart in the app shares one appearance.
+
+| Function | For |
+|----------|-----|
+| `<app-status-donut [segments] caption label>` | Share of results by status (run pages). An SVG component, not a canvas: one stroked circle per state, so the curves stay smooth at any zoom and the colours are plain tokens. The first segment is the headline in the middle; pointing at an arc or a list row shows that state instead |
+| `createTrendChart(canvas, options)` | A value per run: bars or lines (statistics dialogs). Series with the same `stack` stack |
+| `createTimeSeriesChart(canvas, options)` | Samples over elapsed time, with event markers (benchmark metrics) |
+| `createCrosshairGroup()` | Pass the same group to several time-series charts and their crosshairs move together |
+| `readChartTheme()` | The current token values, for choosing series colours |
+
+What the kit provides:
+
+- **Theme**: colours and fonts are read from the CSS tokens when a chart is
+  created. A canvas cannot follow CSS variables, so components re-create their
+  charts when `ThemeService.theme$` emits.
+- **Tooltip**: HTML (`.tf-chart-tooltip`), same fonts as the app, values in a
+  right-aligned mono column, optional title and footer lines.
+- **Legend**: HTML (`.chart-legend`), not drawn on the canvas. Keys are
+  `.chart-key` with `.key-pass | -fail | -run | -queue` or `.key-s1 … -s8`. A
+  legend item can be a button that shows/hides its series (`.off` when hidden).
+- **Marks**: 2px lines, bars capped in width with rounded data ends, hairline
+  grid, quiet axes.
+
+Rules:
+
+- Status colours only for pass/fail/running/queued. Anything else takes series
+  colours in order (`theme.series[0]`, `[1]`, …) and keeps its colour when a
+  filter hides its neighbours.
+- One y-axis per chart. Two measures with different units are two charts
+  (as in the suite statistics dialog: percentages above, duration below).
+- A chart with two or more series has a legend. The unit goes in the card
+  header (`.chart-card-unit`), not on a rotated axis title.
+
+```html
+<div class="chart-card">
+  <div class="chart-card-head">
+    <span class="chart-card-title">Run Duration</span>
+    <span class="chart-card-unit">minutes</span>
+  </div>
+  <div class="chart-box"><canvas #chart></canvas></div>
+</div>
+```
+
+---
+
+## 8. Theme
+
+`ThemeService` holds the theme (`theme$`, `toggle()`), writes
+`data-theme="light|dark"` on `<html>` and saves the choice in
+`localStorage['tf-theme']`. With nothing saved it follows the operating system's
+preference.
+
+To check a change: look at it in both themes. If something stays light in dark
+mode, it has a hard-coded colour — replace it with a token.

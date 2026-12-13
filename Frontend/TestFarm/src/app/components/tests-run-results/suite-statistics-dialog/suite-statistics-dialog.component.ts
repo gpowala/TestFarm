@@ -1,9 +1,16 @@
 import { Component, OnInit, OnDestroy, Input, Output, EventEmitter, ViewChild, ElementRef, AfterViewInit, HostListener } from '@angular/core';
-import { Chart, ChartConfiguration, registerables } from 'chart.js';
+import { Chart } from 'chart.js';
+import { Subscription, skip } from 'rxjs';
+import { TrendSeries, createTrendChart, readChartTheme } from '../../../charts';
+import { ThemeService } from '../../../services/theme.service';
 import { SuiteStatisticsResponse, SuiteStatisticsEntry, SuiteRunArtifact } from '../../../models/suite-statistics';
 import { TestsApiHttpClientService } from '../../../services/tests-api-http-cient-service';
 
-Chart.register(...registerables);
+/** 07/12/26 — compact enough for an axis tick. */
+const shortDate = (value: string | number | Date) =>
+  new Date(value).toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: '2-digit' });
+
+const percent = (value: number) => `${Math.round(value * 10) / 10}%`;
 
 interface ArtifactFilterOption {
   repository: string;
@@ -44,9 +51,16 @@ export class SuiteStatisticsDialogComponent implements OnInit, AfterViewInit, On
   artifactFilterOptions: ArtifactFilterOption[] = [];
   showArtifactFilter: boolean = false;
 
-  private viewInitialized = false;
+  /** False when the selected date range holds no runs: the plot gives way to a message. */
+  hasChartData = false;
 
-  constructor(private testsApiHttpClientService: TestsApiHttpClientService) {}
+  private viewInitialized = false;
+  private themeSubscription: Subscription | null = null;
+
+  constructor(
+    private testsApiHttpClientService: TestsApiHttpClientService,
+    private themeService: ThemeService
+  ) {}
 
   ngOnInit(): void {
     this.fetchStatistics();
@@ -57,15 +71,14 @@ export class SuiteStatisticsDialogComponent implements OnInit, AfterViewInit, On
     if (this.statisticsData) {
       setTimeout(() => this.createCharts(), 0);
     }
+    // A canvas cannot follow CSS variables: redraw when the theme flips.
+    this.themeSubscription = this.themeService.theme$.pipe(skip(1)).subscribe(() => this.createCharts());
   }
 
   ngOnDestroy(): void {
-    if (this.progressChart) {
-      this.progressChart.destroy();
-    }
-    if (this.durationChart) {
-      this.durationChart.destroy();
-    }
+    this.progressChart?.destroy();
+    this.durationChart?.destroy();
+    this.themeSubscription?.unsubscribe();
   }
 
   fetchStatistics(): void {
@@ -190,295 +203,111 @@ export class SuiteStatisticsDialogComponent implements OnInit, AfterViewInit, On
     this.createDurationChart();
   }
 
+  /** Facts about one run, shown under the values in both charts' tooltips. */
+  private describeRun(stat: SuiteStatisticsEntry): string[] {
+    const lines = [`Status: ${stat.testRun.overallStatus}`];
+    if (stat.artifacts.length > 0) {
+      lines.push(`Build: ${stat.artifacts[0].buildName}`);
+    }
+    return lines;
+  }
+
   private createProgressChart(): void {
-    if (!this.progressChartRef || !this.progressChartRef.nativeElement) {
-      console.log('Canvas element not found');
+    const canvas = this.progressChartRef?.nativeElement;
+    const stats = this.getFilteredStatistics();
+
+    this.progressChart?.destroy();
+    this.progressChart = null;
+    this.hasChartData = stats.length > 0;
+
+    if (!canvas || !this.hasChartData) {
       return;
     }
 
-    const filteredStats = this.getFilteredStatistics();
-
-    if (filteredStats.length === 0) {
-      if (this.progressChart) {
-        this.progressChart.destroy();
-        this.progressChart = null;
-      }
-      return;
-    }
-
-    // Destroy existing chart if any
-    if (this.progressChart) {
-      this.progressChart.destroy();
-    }
-
-    const ctx = this.progressChartRef.nativeElement;
-
-    // Prepare data
-    const labels = filteredStats.map(s => {
-      const date = new Date(s.testRun.timestamp);
-      return date.toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: '2-digit' });
-    });
-
-    const testPassingData = filteredStats.map(s => s.testStatistics.passedPercentage);
-    const testFailingData = filteredStats.map(s => {
-      const failRate = s.testStatistics.total > 0
-        ? (s.testStatistics.failed / s.testStatistics.total) * 100
-        : 0;
-      return Math.round(failRate * 100) / 100;
-    });
-    const diffPassingData = filteredStats.map(s => s.diffStatistics.passingPercentage ?? 0);
-    const diffFailingData = filteredStats.map(s => {
-      if (s.diffStatistics.passingPercentage === null) return 0;
-      return 100 - s.diffStatistics.passingPercentage;
-    });
-
-    const datasets: any[] = [];
-
+    // Tests and diffs are two different measures: each gets its own stack
+    // (pass + fail = 100%) and its own pair of colours.
+    const theme = readChartTheme();
+    const series: TrendSeries[] = [];
     if (this.showTestPassingLine) {
-      datasets.push({
-        label: 'Tests Passing %',
-        data: testPassingData,
-        borderColor: '#4caf50',
-        backgroundColor: this.chartType === 'bar' ? 'rgba(76, 175, 80, 0.7)' : 'rgba(76, 175, 80, 0.1)',
-        fill: this.chartType === 'line',
-        tension: 0.3,
-        pointRadius: 4,
-        pointHoverRadius: 6
+      series.push({
+        label: 'Tests pass',
+        data: stats.map(s => s.testStatistics.passedPercentage),
+        color: theme.status.pass,
+        stack: 'tests'
       });
     }
-
     if (this.showTestFailingLine) {
-      datasets.push({
-        label: 'Tests Failing %',
-        data: testFailingData,
-        borderColor: '#f44336',
-        backgroundColor: this.chartType === 'bar' ? 'rgba(244, 67, 54, 0.7)' : 'rgba(244, 67, 54, 0.1)',
-        fill: this.chartType === 'line',
-        tension: 0.3,
-        pointRadius: 4,
-        pointHoverRadius: 6
+      series.push({
+        label: 'Tests fail',
+        data: stats.map(s => s.testStatistics.total > 0
+          ? Math.round((s.testStatistics.failed / s.testStatistics.total) * 10000) / 100
+          : 0),
+        color: theme.status.fail,
+        stack: 'tests'
       });
     }
-
     if (this.showDiffPassingLine) {
-      datasets.push({
-        label: 'Diffs Passing %',
-        data: diffPassingData,
-        borderColor: '#2196f3',
-        backgroundColor: this.chartType === 'bar' ? 'rgba(33, 150, 243, 0.7)' : 'rgba(33, 150, 243, 0.1)',
-        fill: this.chartType === 'line',
-        tension: 0.3,
-        pointRadius: 4,
-        pointHoverRadius: 6
+      series.push({
+        label: 'Diffs pass',
+        data: stats.map(s => s.diffStatistics.passingPercentage ?? 0),
+        color: theme.series[0],
+        stack: 'diffs'
       });
     }
-
     if (this.showDiffFailingLine) {
-      datasets.push({
-        label: 'Diffs Failing %',
-        data: diffFailingData,
-        borderColor: '#ff9800',
-        backgroundColor: this.chartType === 'bar' ? 'rgba(255, 152, 0, 0.7)' : 'rgba(255, 152, 0, 0.1)',
-        fill: this.chartType === 'line',
-        tension: 0.3,
-        pointRadius: 4,
-        pointHoverRadius: 6
+      series.push({
+        label: 'Diffs fail',
+        data: stats.map(s => s.diffStatistics.passingPercentage === null ? 0 : 100 - s.diffStatistics.passingPercentage),
+        color: theme.series[1],
+        stack: 'diffs'
       });
     }
 
-    const config: ChartConfiguration = {
+    this.progressChart = createTrendChart(canvas, {
       type: this.chartType,
-      data: {
-        labels: labels,
-        datasets: datasets
-      },
-      options: {
-        responsive: true,
-        maintainAspectRatio: false,
-        interaction: {
-          intersect: false,
-          mode: 'index'
-        },
-        plugins: {
-          legend: {
-            display: true,
-            position: 'top',
-            labels: {
-              padding: 15,
-              usePointStyle: true,
-              font: {
-                size: 12,
-                weight: 500
-              }
-            }
-          },
-          tooltip: {
-            backgroundColor: 'rgba(0, 0, 0, 0.8)',
-            titleColor: '#ffffff',
-            bodyColor: '#ffffff',
-            borderColor: '#ffffff',
-            borderWidth: 1,
-            cornerRadius: 8,
-            callbacks: {
-              afterBody: (context) => {
-                const index = context[0].dataIndex;
-                const stat = filteredStats[index];
-                const lines = [
-                  '',
-                  `Tests: ${stat.testStatistics.passed}/${stat.testStatistics.total} passed`,
-                  `Diffs: ${stat.diffStatistics.passing}/${stat.diffStatistics.total} passing`,
-                  '',
-                  `Run: ${stat.testRun.name}`,
-                  `Status: ${stat.testRun.overallStatus}`
-                ];
-                if (stat.artifacts.length > 0) {
-                  lines.push(`Build: ${stat.artifacts[0].buildName}`);
-                }
-                return lines;
-              }
-            }
-          }
-        },
-        scales: {
-          y: {
-            beginAtZero: true,
-            max: 100,
-            ticks: {
-              callback: (value) => value + '%'
-            },
-            grid: {
-              color: 'rgba(0, 0, 0, 0.05)'
-            }
-          },
-          x: {
-            grid: {
-              display: false
-            }
-          }
-        }
-      }
-    };
-
-    this.progressChart = new Chart(ctx, config);
+      labels: stats.map(s => shortDate(s.testRun.timestamp)),
+      series,
+      max: 100,
+      format: percent,
+      title: index => stats[index].testRun.name,
+      foot: index => [
+        `Tests: ${stats[index].testStatistics.passed}/${stats[index].testStatistics.total} passed`,
+        `Diffs: ${stats[index].diffStatistics.passing}/${stats[index].diffStatistics.total} passing`,
+        ...this.describeRun(stats[index])
+      ]
+    });
   }
 
   private createDurationChart(): void {
-    if (!this.durationChartRef || !this.durationChartRef.nativeElement) {
+    const canvas = this.durationChartRef?.nativeElement;
+    const stats = this.getFilteredStatistics();
+
+    this.durationChart?.destroy();
+    this.durationChart = null;
+
+    if (!canvas || stats.length === 0) {
       return;
     }
 
-    const filteredStats = this.getFilteredStatistics();
+    const theme = readChartTheme();
 
-    if (this.durationChart) {
-      this.durationChart.destroy();
-      this.durationChart = null;
-    }
-
-    if (filteredStats.length === 0) {
-      return;
-    }
-
-    const ctx = this.durationChartRef.nativeElement;
-
-    const labels = filteredStats.map(s => {
-      const date = new Date(s.testRun.timestamp);
-      return date.toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: '2-digit' });
-    });
-
-    // Plot minutes; null (unfinished runs) leaves a gap.
-    const durationMinutes = filteredStats.map(s => {
-      const ms = s.durationStatistics?.durationMs ?? null;
-      return ms != null ? Math.round((ms / 60000) * 100) / 100 : null;
-    });
-
-    const config: ChartConfiguration = {
+    this.durationChart = createTrendChart(canvas, {
       type: this.chartType,
-      data: {
-        labels: labels,
-        datasets: [{
-          label: 'Run Duration',
-          data: durationMinutes as any,
-          borderColor: '#673ab7',
-          backgroundColor: this.chartType === 'bar' ? 'rgba(103, 58, 183, 0.7)' : 'rgba(103, 58, 183, 0.1)',
-          fill: this.chartType === 'line',
-          tension: 0.3,
-          pointRadius: 4,
-          pointHoverRadius: 6,
-          spanGaps: true
-        }]
-      },
-      options: {
-        responsive: true,
-        maintainAspectRatio: false,
-        interaction: {
-          intersect: false,
-          mode: 'index'
-        },
-        plugins: {
-          legend: {
-            display: true,
-            position: 'top',
-            labels: {
-              padding: 15,
-              usePointStyle: true,
-              font: {
-                size: 12,
-                weight: 500
-              }
-            }
-          },
-          tooltip: {
-            backgroundColor: 'rgba(0, 0, 0, 0.8)',
-            titleColor: '#ffffff',
-            bodyColor: '#ffffff',
-            borderColor: '#ffffff',
-            borderWidth: 1,
-            cornerRadius: 8,
-            callbacks: {
-              label: (context) => {
-                const stat = filteredStats[context.dataIndex];
-                const ms = stat.durationStatistics?.durationMs ?? null;
-                return ms != null ? `Duration: ${this.formatDuration(ms)}` : 'Duration: N/A (not finished)';
-              },
-              afterBody: (context) => {
-                const stat = filteredStats[context[0].dataIndex];
-                const lines = [
-                  '',
-                  `Run: ${stat.testRun.name}`,
-                  `Status: ${stat.testRun.overallStatus}`
-                ];
-                if (stat.artifacts.length > 0) {
-                  lines.push(`Build: ${stat.artifacts[0].buildName}`);
-                }
-                return lines;
-              }
-            }
-          }
-        },
-        scales: {
-          y: {
-            beginAtZero: true,
-            title: {
-              display: true,
-              text: 'Minutes'
-            },
-            ticks: {
-              callback: (value) => value + 'm'
-            },
-            grid: {
-              color: 'rgba(0, 0, 0, 0.05)'
-            }
-          },
-          x: {
-            grid: {
-              display: false
-            }
-          }
-        }
-      }
-    };
-
-    this.durationChart = new Chart(ctx, config);
+      labels: stats.map(s => shortDate(s.testRun.timestamp)),
+      series: [{
+        label: 'Run duration',
+        // Plotted in minutes; null (unfinished run) leaves a gap.
+        data: stats.map(s => {
+          const ms = s.durationStatistics?.durationMs ?? null;
+          return ms != null ? Math.round((ms / 60000) * 100) / 100 : null;
+        }),
+        color: theme.series[6]
+      }],
+      format: value => `${Math.round(value * 10) / 10}m`,
+      tooltipValue: (_series, index) => this.formatDuration(stats[index].durationStatistics?.durationMs ?? null),
+      title: index => stats[index].testRun.name,
+      foot: index => this.describeRun(stats[index])
+    });
   }
 
   formatDuration(ms: number | null): string {

@@ -1,72 +1,13 @@
-/* @import url('https://fonts.googleapis.com/css2?family=Righteous&display=swap');
+/* Shell layout (sidebar, brand, nav) lives in src/styles/_layout.css. */
 
-.nav-bar {
-    padding: 10px 0 10px 0;
-    margin: 0;
-    background-color: rgb(70,78,178);
-
-    display: flex;
-    justify-content: start;
-
-    box-shadow: 0px 1px 5px #888888;
-}
-
-ul {
-    margin: 0;
-    padding: 0;
-}
-
-.nav-links li{
-    display: inline-block;
-    margin: 0 20px 0 0;
-}
-
-.nav-links a {
-    color: white;
-    text-decoration: none;
-}
-
-.nav-links a:hover {
-    color: white;
-    text-decoration: underline;
-    text-decoration-color: rgb(255,75,130);
-    text-decoration-thickness: 3px;
-}
-
-.logo-test {
-    margin: 0;
-    color: white;
-    font-weight: 400;
-    font-size: large;
-    font-family: 'Righteous', cursive;
-    padding: 0 0 0 10px;
-}
-
-.logo-farm {
-    color: rgb(255,75,130);
-    font-weight: 400;
-    font-size: large;
-    font-family: 'Righteous', cursive;
-    padding: 0 40px 0 0;
-} */
-
-.user-link {
-  position: relative;
-}
-
+/* Small 'signed in' dot on the profile button */
 .login-indicator {
   position: absolute;
-  left: 50%;
-  top: 50%;
-  transform: translate(10px, -15px);
+  top: 7px;
+  right: 7px;
   width: 8px;
   height: 8px;
-  background: green;
   border-radius: 50%;
-  border: 1px solid #ffffff;
-}
-
-.main-content.full-width {
-  margin-left: 0;
-  padding-left: 2rem;
+  background: var(--tf-pass);
+  box-shadow: 0 0 0 2px var(--tf-surface-1);
 }
