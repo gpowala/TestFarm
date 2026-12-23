@@ -258,7 +258,9 @@
                         <td *ngIf="columnVisibility.status" class="cell">
                           <div class="cell-inline">
 
-                            <span class="test-status status-{{ row.result.Status }}">{{ row.result.Status }}</span>
+                            <span class="test-status status-{{ row.result.Status }}"
+                                  [class.has-reason]="row.result.StatusReason"
+                                  [attr.title]="row.result.StatusReason || null">{{ row.result.Status }}</span>
 
                           </div>
                         </td>

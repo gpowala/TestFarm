@@ -1,6 +1,6 @@
 from datetime import datetime
-from dataclasses import dataclass
-from typing import Optional, Dict
+from dataclasses import dataclass, field
+from typing import Optional, Dict, List
 import requests
 from urllib.parse import urljoin
 import socket
@@ -12,6 +12,14 @@ import logging
 from test_farm_service_config import Config
 
 logger = logging.getLogger(__name__)
+
+
+class HostNotFoundError(RuntimeError):
+    """The backend no longer knows this host (its row was removed); the agent has to register again."""
+
+
+class TestResultNotFoundError(RuntimeError):
+    """The backend no longer has the test result being reported; there is nothing to retry."""
 
 
 class RetryingHttpClient:
@@ -56,6 +64,8 @@ __all__ = [
     'TestRun',
     'TestResult',
     'Host',
+    'HostNotFoundError',
+    'TestResultNotFoundError',
     'get_artifact',
     'get_next_job',
     'get_scheduled_test',
@@ -64,6 +74,7 @@ __all__ = [
     'unregister_host',
     'update_host_status',
     'complete_test',
+    'complete_test_result',
     'complete_benchmark',
     'upload_diff',
     'upload_benchmark_results',
@@ -242,16 +253,22 @@ class TestRun:
     artifacts: list
     overall_creation_timestamp: datetime
     overall_status: str
+    # Ids of artifacts the run asks for that could not be fetched from the backend. A test must not run
+    # without them: it would silently execute against whatever is installed on the host.
+    missing_artifact_ids: List[int] = field(default_factory=list)
 
     @staticmethod
     def from_dict(config: Config, data: dict) -> 'TestRun':
         artifacts_ids = data['Artifacts'] if 'Artifacts' in data and data['Artifacts'] else []
 
         artifacts = []
+        missing_artifact_ids = []
         for artifact_id in artifacts_ids:
             artifact = get_artifact(config, artifact_id)
             if artifact:
                 artifacts.append(artifact)
+            else:
+                missing_artifact_ids.append(artifact_id)
 
         return TestRun(
             id=data['Id'],
@@ -265,7 +282,8 @@ class TestRun:
             grid_name=data['GridName'],
             artifacts=artifacts,
             overall_creation_timestamp=datetime.fromisoformat(data['OverallCreationTimestamp'].replace('Z', '+00:00')),
-            overall_status=data['OverallStatus']
+            overall_status=data['OverallStatus'],
+            missing_artifact_ids=missing_artifact_ids
         )
     
 @dataclass
@@ -479,11 +497,17 @@ def get_artifact(config: Config, artifact_id: int) -> Optional[Artifact]:
     else:
         return None
 
-def get_next_job(config: Config) -> Optional[MicroJob]:
+def get_next_job(config: Config, hostname: Optional[str] = None) -> Optional[MicroJob]:
+    # The host name lets the backend give the job back to the queue, or close its test, if this agent
+    # disappears before reporting a result. A backend that predates this ignores the parameter.
+    params = {'GridName': config.grid.name}
+    if hostname:
+        params['Hostname'] = hostname
+
     response = RetryingHttpClient.request(
         requests.get,
         urljoin(config.test_farm_api.base_url, "get-next-job"),
-        params={'GridName': config.grid.name},
+        params=params,
         timeout=config.test_farm_api.timeout
     )
 
@@ -563,16 +587,31 @@ def update_host_status(status: str, host: Host, config: Config):
         timeout=config.test_farm_api.timeout
     )
     
+    if response.status_code == 404:
+        raise HostNotFoundError(f"Host {host.hostname} (id {host.id}) is not registered in TestFarm any more")
+
     if not response.ok:
         raise RuntimeError(f"Failed to update host status with status code: {response.status_code} and message: {response.reason}")
 
-def complete_test(test_result: TestResult, status: str, config: Config):
+def complete_test(test_result: TestResult, status: str, config: Config, reason: Optional[str] = None):
+    complete_test_result(test_result.id, status, config, reason)
+
+def complete_test_result(test_result_id: int, status: str, config: Config, reason: Optional[str] = None):
+    """Ends a test result. `reason` is a one-line explanation of the status, shown on the results page.
+
+    Takes the id rather than the TestResult so that a test whose description could not even be read from
+    the backend's reply can still be closed.
+    """
     url = urljoin(config.test_farm_api.base_url, "complete-test")
     
     payload = {
-        "TestResultId": test_result.id, 
+        "TestResultId": test_result_id, 
         "Status": status
     }
+
+    # A backend that predates reasons ignores the field.
+    if reason:
+        payload["Reason"] = reason
     
     response = RetryingHttpClient.request(
         requests.post,
@@ -581,6 +620,9 @@ def complete_test(test_result: TestResult, status: str, config: Config):
         timeout=config.test_farm_api.timeout
     )
     
+    if response.status_code == 404:
+        raise TestResultNotFoundError(f"Test result {test_result_id} does not exist in TestFarm any more")
+
     if not response.ok:
         raise RuntimeError(f"Failed to complete test result with status code: {response.status_code} and message: {response.reason}")
     

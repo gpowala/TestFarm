@@ -67,6 +67,12 @@ const MicroJobsQueue = sequelize.define('MicroJobsQueue', {
   ResultId: {
     type: DataTypes.INTEGER,
     allowNull: false
+  },
+  // Host that reserved the job. NULL while the job waits in the queue. Used to give the job back, or to
+  // close its test, when that host's agent restarts.
+  Hostname: {
+    type: DataTypes.STRING,
+    allowNull: true
   }
 }, {
   tableName: 'MicroJobsQueue',
@@ -399,6 +405,17 @@ const TestResult = sequelize.define('TestResult', {
   },
   ExecutionOutput: {
     type: DataTypes.TEXT('long'),
+    allowNull: true
+  },
+  // One-line explanation of Status, shown on hover ("Test path does not exist", "Pre-step 2 of 3 failed").
+  // NULL when the status needs none. The full story is in ExecutionOutput.
+  StatusReason: {
+    type: DataTypes.STRING(1000),
+    allowNull: true
+  },
+  // Host that executed the test. NULL until an executor takes it.
+  Hostname: {
+    type: DataTypes.STRING,
     allowNull: true
   }
 }, {

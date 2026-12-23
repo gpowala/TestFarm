@@ -9,6 +9,10 @@ export interface TestsRunResultDescription {
     TestPath: string,
     TestOwner: string,
     Status: string,
+    /** One-line explanation of the status (why a test ended in error, how many comparisons failed). */
+    StatusReason?: string | null,
+    /** Host that executed the test. */
+    Hostname?: string | null,
     ExecutionStartTimestamp: string,
     ExecutionEndTimestamp: string,
     ExecutionOutput: string,

@@ -74,6 +74,15 @@
   --_bg: var(--tf-queue-soft);
 }
 
+/* The pill has an explanation in its title ("Pre-step 2 of 3 failed (exit code 1)"):
+   the dotted underline is the cue that pointing at it shows more. */
+.test-status.has-reason {
+  cursor: help;
+  text-decoration: underline dotted;
+  text-decoration-color: color-mix(in srgb, currentColor 55%, transparent);
+  text-underline-offset: 3px;
+}
+
 /* Nothing there at all: hollow dot */
 .status-empty::before {
   background: transparent;

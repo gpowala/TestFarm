@@ -43,9 +43,18 @@ Edit [Executor/config.json](Executor/config.json) before running:
     },
     "Logging": {
         "LogDir": "C:/logs/testfarm"
+    },
+    "Execution": {
+        "CommandTimeoutMinutes": 15,
+        "ArtifactInstallTimeoutMinutes": 60
     }
 }
 ```
+
+`Execution` is optional; the values above are the defaults.
+
+- `CommandTimeoutMinutes` — how long a single pre-step, test command or post-step may run. When the time is up the command and every process it started are stopped and the test ends in `error` with the reason "timed out". A test can set its own limit for its command with `"timeout": <minutes>` in `test.testfarm`. Benchmarks are not limited.
+- `ArtifactInstallTimeoutMinutes` — how long the install script of one artifact may run.
 
 Make sure the account the service runs under (`LocalSystem` by default) has write access to `LogDir` and to whatever repository/temp/work directories are resolved by the `testfarmutils` package.
 

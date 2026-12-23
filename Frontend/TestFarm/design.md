@@ -123,6 +123,12 @@ its content), `.cell-inline` (items on one line with a gap), `.cell-clip` (a
 value of unpredictable length such as a branch name: one line, clipped, full
 text in `title`).
 
+A status that needs explaining carries its reason in the pill's `title`
+(`TestsResults.StatusReason`: "Test path does not exist", "Pre-step 2 of 3 failed
+(exit code 1)", "1 of 4 comparisons failed"). Such a pill gets `.has-reason` — a
+dotted underline and a help cursor — so it is visible which pills say more. The
+long version is the test's output.
+
 "Branch" on a tests run always means the branch of the **tests repository**
 (`TestsRun.Branch`, with the pinned commit in `Revision`). The tested build has
 its own branch on the artifact — label the run's one "Tests branch" wherever

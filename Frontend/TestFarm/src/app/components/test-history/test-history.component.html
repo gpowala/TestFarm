@@ -15,7 +15,9 @@
                     <td class="cell-strong">{{ entry.TestRunName }}</td>
                     <td class="cell-muted mono" [title]="entry.TestRunRevision ? 'Commit ' + entry.TestRunRevision : ''">{{ entry.TestRunBranch }}</td>
                     <td>
-                        <span class="test-status status-{{ entry.Status }}">{{ entry.Status }}</span>
+                        <span class="test-status status-{{ entry.Status }}"
+                              [class.has-reason]="entry.StatusReason"
+                              [attr.title]="entry.StatusReason || null">{{ entry.Status }}</span>
                     </td>
                     <td class="cell-muted mono">{{ entry.ExecutionTime | date:'dd/MM/yyyy HH:mm:ss' }}</td>
                     <td class="actions">

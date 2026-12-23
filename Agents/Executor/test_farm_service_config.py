@@ -1,12 +1,13 @@
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import List
 
 __all__ = [
     'Config',
     'GridConfig',
     'TestFarmApiConfig',
-    'LoggingConfig'
+    'LoggingConfig',
+    'ExecutionConfig'
 ]
 
 @dataclass
@@ -24,10 +25,19 @@ class LoggingConfig:
     log_dir: str
 
 @dataclass
+class ExecutionConfig:
+    # Minutes a single pre-step, test command or post-step may run before it is stopped together with
+    # everything it started. A test can override it for its command with "timeout" in test.testfarm.
+    command_timeout_minutes: float = 15
+    # Minutes the install script of one artifact may run.
+    artifact_install_timeout_minutes: float = 60
+
+@dataclass
 class Config:
     test_farm_api: TestFarmApiConfig
     grid: GridConfig
     logging: LoggingConfig
+    execution: ExecutionConfig = field(default_factory=ExecutionConfig)
 
     @staticmethod
     def load_config(config_path: str) -> 'Config':
@@ -48,8 +58,24 @@ class Config:
             log_dir=config_data['Logging']['LogDir']
         )
         
+        # Optional section: a config.json written before timeouts existed keeps working with the defaults.
+        execution_data = config_data.get('Execution') or {}
+        defaults = ExecutionConfig()
+        execution_config = ExecutionConfig(
+            command_timeout_minutes=Config._positive_minutes(execution_data, 'CommandTimeoutMinutes', defaults.command_timeout_minutes),
+            artifact_install_timeout_minutes=Config._positive_minutes(execution_data, 'ArtifactInstallTimeoutMinutes', defaults.artifact_install_timeout_minutes)
+        )
+
         return Config(
             test_farm_api=api_config,
             grid=grid_config,
-            logging=logging_config
+            logging=logging_config,
+            execution=execution_config
         )
+
+    @staticmethod
+    def _positive_minutes(section: dict, key: str, default: float) -> float:
+        value = section.get(key, default)
+        if isinstance(value, bool) or not isinstance(value, (int, float)) or not value > 0:
+            raise ValueError(f"config.json: Execution.{key} must be a positive number of minutes, got {value!r}")
+        return float(value)

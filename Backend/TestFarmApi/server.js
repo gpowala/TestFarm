@@ -575,6 +575,14 @@ app.get('/benchmark-result-details/:benchmarkResultId', async (req, res) => {
  *                     type: string
  *                   Status:
  *                     type: string
+ *                   StatusReason:
+ *                     type: string
+ *                     nullable: true
+ *                     description: One-line explanation of the status, e.g. why the test ended in error
+ *                   Hostname:
+ *                     type: string
+ *                     nullable: true
+ *                     description: Host that executed the test
  *                   ExecutionTime:
  *                     type: string
  *                     format: date-time
@@ -596,7 +604,7 @@ app.get('/tests-run-results/:testsRunId', async (req, res) => {
 
     const testsResults = await TestResult.findAll({
       where: { TestRunId: testsRunId },
-      attributes: ['Id', 'TestId', 'Status', 'ExecutionOutput', 'ExecutionStartTimestamp', 'ExecutionEndTimestamp'],
+      attributes: ['Id', 'TestId', 'Status', 'StatusReason', 'Hostname', 'ExecutionOutput', 'ExecutionStartTimestamp', 'ExecutionEndTimestamp'],
       include: [
         {
           model: Test,
@@ -624,6 +632,8 @@ app.get('/tests-run-results/:testsRunId', async (req, res) => {
       TestParentTestId: result.Test.ParentTestId,
       TestType: result.Test.Type,
       Status: result.Status,
+      StatusReason: result.StatusReason,
+      Hostname: result.Hostname,
       ExecutionStartTimestamp: result.ExecutionStartTimestamp,
       ExecutionEndTimestamp: result.ExecutionEndTimestamp,
       ExecutionOutput: result.ExecutionOutput,
@@ -814,7 +824,7 @@ app.get('/test-history/:testId', async (req, res) => {
 
     const testHistory = await TestResult.findAll({
       where: { TestId: testId },
-      attributes: ['Id', 'TestRunId', 'Status', 'ExecutionOutput', 'ExecutionStartTimestamp', 'ExecutionEndTimestamp'],
+      attributes: ['Id', 'TestRunId', 'Status', 'StatusReason', 'ExecutionOutput', 'ExecutionStartTimestamp', 'ExecutionEndTimestamp'],
       include: [{
         model: TestRun,
         as: 'TestRun',
@@ -830,6 +840,7 @@ app.get('/test-history/:testId', async (req, res) => {
       TestRunBranch: result.TestRun.Branch,
       TestRunRevision: result.TestRun.Revision,
       Status: result.Status,
+      StatusReason: result.StatusReason,
       ExecutionStartTimestamp: result.ExecutionStartTimestamp,
       ExecutionEndTimestamp: result.ExecutionEndTimestamp,
       ExecutionOutput: result.ExecutionOutput

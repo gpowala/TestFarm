@@ -10,6 +10,8 @@ const { appSettings } = require('./appsettings');
 const { Artifact, MicroJobsQueue, Benchmark, BenchmarksRun, BenchmarkResult, Test, TestRun, TestResult, TestResultDiff, TestResultsTempDirArchive, Repository, sequelize } = require('./database');
 const { sendTestRunCompletionMessageToTeams } = require('./notifications');
 const { BranchError, normalizeBranchName, redactRepositorySecrets, newCloneDir, removeDir, cloneBranchSparse } = require('./tests-repository');
+const { describeTestDescriptionProblems } = require('./test-description');
+const { completeTestResult } = require('./tests-completion');
 
 cloneSparseRepository = (repository, localRepositoryDir) => {
   if (!fs.existsSync(localRepositoryDir))
@@ -152,8 +154,23 @@ router.post('/schedule-tests-run', async (req, res) => {
 
         let testConfig = JSON.parse(fs.readFileSync(testConfigPath, 'utf8'));
 
+        // Without a name the test can not even be identified, so it can only be reported to the caller.
+        if (testConfig === null || typeof testConfig !== 'object' || typeof testConfig.name !== 'string' || !testConfig.name.trim()) {
+          throw Error('test.testfarm has no "name"');
+        }
+
         let test = await Test.findOne({ where: {RepositoryName: RepositoryName, SuiteName: SuiteName, Path: testPath, Name: testConfig.name} })
                 ?? await Test.create({ RepositoryName: RepositoryName, SuiteName: SuiteName, Path: testPath,  Name: testConfig.name, Owner: testConfig.owner, Type: testConfig.type || 'native', CreationTimestamp: new Date() });
+
+        // A description no executor can run becomes a visible 'error' result with the reason, not a job:
+        // silently leaving the test out would let the run pass without it.
+        const problems = describeTestDescriptionProblems(testConfig);
+        if (problems.length > 0) {
+          const reason = `test.testfarm is invalid: ${problems.join('; ')}`;
+          await TestResult.create({ TestRunId: testsRun.Id, TestId: test.Id, Status: 'error', StatusReason: reason, ExecutionStartTimestamp: null, ExecutionEndTimestamp: new Date(), ExecutionOutput: null });
+          failedRegistrations.push({ path: testPath, error: reason });
+          return;
+        }
 
         let result = await TestResult.create({ TestRunId: testsRun.Id, TestId: test.Id, Status: 'queued', ExecutionStartTimestamp: null, ExecutionEndTimestamp: null, ExecutionOutput: null });
 
@@ -167,6 +184,9 @@ router.post('/schedule-tests-run', async (req, res) => {
     }));
 
     if (queuedCount === 0) {
+      // Nothing will ever execute, so nothing would ever complete the run. Results created for invalid
+      // descriptions go first: they reference the run.
+      await TestResult.destroy({ where: { TestRunId: testsRun.Id } });
       await testsRun.destroy();
       return res.status(500).json({ error: 'Failed to queue any tests for the scheduled run', failedRegistrations });
     }
@@ -264,7 +284,9 @@ router.post('/add-child-test-to-run', async (req, res) => {
 });
 
 router.get('/get-next-job', async (req, res) => {
-  const { GridName } = req.query;
+  // Hostname is sent by executors that support lost-agent recovery; older ones leave it out and their
+  // jobs are simply not recoverable, as before.
+  const { GridName, Hostname } = req.query;
 
   try {
     // Use a transaction with the highest isolation level to prevent race conditions
@@ -287,6 +309,7 @@ router.get('/get-next-job', async (req, res) => {
       if (job) {
         // Update the status atomically within the transaction
         job.Status = 'reserved';
+        job.Hostname = Hostname || null;
         await job.save({ transaction: t });
       }
       
@@ -399,39 +422,20 @@ router.get('/get-scheduled-benchmark', async (req, res) => {
 
 router.get('/get-scheduled-test', async (req, res) => {
   const { TestResultId } = req.query;
-  
+
   try {
     // Use a transaction with the highest isolation level to prevent race conditions
-    const result = await sequelize.transaction({
+    const outcome = await sequelize.transaction({
       isolationLevel: Sequelize.Transaction.ISOLATION_LEVELS.SERIALIZABLE
     }, async (t) => {
       const queuedTest = await TestResult.findByPk(TestResultId, {
         lock: t.LOCK.UPDATE, // Add row-level locking to prevent other transactions from changing this row
         transaction: t
       });
-      
+
       if (!queuedTest) {
-        return null;
+        return { test: null };
       }
-      
-      // Update the status atomically within the transaction
-      queuedTest.Status = 'running';
-      queuedTest.ExecutionStartTimestamp = new Date();
-      await queuedTest.save({ transaction: t });
-
-      const testsRun = await TestRun.findOne({
-        where: {
-          Id: queuedTest.TestRunId
-        },
-        transaction: t
-      });
-
-      if (!testsRun) {
-        return null;
-      }
-
-      testsRun.OverallStatus = 'running';
-      await testsRun.save({ transaction: t });
 
       const job = await MicroJobsQueue.findOne({
         where: {
@@ -441,15 +445,50 @@ router.get('/get-scheduled-test', async (req, res) => {
         transaction: t
       });
 
-      if (!job) {
-        return null;
+      // Nothing is changed unless the test really is still waiting. Between "reserve the job" and this
+      // call the run may have been cancelled (result 'canceled', job deleted): marking the result
+      // 'running' here would leave it running forever in a cancelled run.
+      if (queuedTest.Status !== 'queued' || !job) {
+        if (job) {
+          await job.destroy({ transaction: t });
+        }
+        return { test: null };
       }
+
+      const testsRun = await TestRun.findOne({
+        where: {
+          Id: queuedTest.TestRunId
+        },
+        transaction: t
+      });
+
+      if (!testsRun) {
+        return { test: null };
+      }
+
+      const repository = testsRun.RepositoryName
+        ? await Repository.findOne({ where: { Name: testsRun.RepositoryName }, transaction: t })
+        : null;
+
+      // No executor can run a test without its repository. It is closed below, outside this transaction.
+      if (!repository) {
+        return { test: null, missingRepository: testsRun.RepositoryName || '(none)' };
+      }
+
+      // Update the status atomically within the transaction
+      queuedTest.Status = 'running';
+      queuedTest.ExecutionStartTimestamp = new Date();
+      queuedTest.Hostname = job.Hostname || null;
+      await queuedTest.save({ transaction: t });
+
+      testsRun.OverallStatus = 'running';
+      await testsRun.save({ transaction: t });
 
       job.Status = 'running';
       await job.save({ transaction: t });
 
       // Retrieve the complete test information with associations
-      return TestResult.findByPk(TestResultId, {
+      const testResult = await TestResult.findByPk(TestResultId, {
         include: [
           {
             model: TestRun,
@@ -461,32 +500,27 @@ router.get('/get-scheduled-test', async (req, res) => {
           }
         ],
         transaction: t
-      }).then(async (benchmarkResult) => {
-        // Fetch the repository separately based on the RepositoryName
-        if (benchmarkResult && benchmarkResult.TestRun && benchmarkResult.TestRun.RepositoryName) {
-          const repository = await Repository.findOne({
-            where: { 
-              Name: benchmarkResult.TestRun.RepositoryName 
-            },
-            transaction: t
-          });
-          
-          // Add repository info to the response
-          if (repository) {
-            const plainResult = benchmarkResult.get({ plain: true });
-            plainResult.Repository = repository.get({ plain: true });
-            return plainResult;
-          }
-        }
-        return benchmarkResult;
       });
+
+      const plainResult = testResult.get({ plain: true });
+      plainResult.Repository = repository.get({ plain: true });
+
+      return { test: plainResult };
     });
 
-    if (!result) {
+    if (outcome.missingRepository) {
+      const testResult = await TestResult.findByPk(TestResultId);
+      if (testResult) {
+        await completeTestResult(testResult, 'error', `Repository "${outcome.missingRepository}" is not registered in TestFarm`);
+      }
+      return res.status(404).json({ message: 'The repository of this test no longer exists; the test was closed as an error' });
+    }
+
+    if (!outcome.test) {
       return res.status(404).json({ message: 'No queued tests found for this grid' });
     }
-    console.log(result);
-    res.status(200).json(result);
+
+    res.status(200).json(outcome.test);
   } catch (error) {
     console.error('Error getting next test:', error);
     res.status(500).json({ error: 'Internal Server Error', details: error.message });
@@ -540,58 +574,22 @@ router.post('/complete-benchmark', async (req, res) => {
   }
 });
 
-// Test statuses that make the whole run fail. 'error' is a test that could not
-// be executed at all (checkout, pre-step or runner failure): it proved nothing,
-// so the run must not be reported as passed.
-const FAILING_TEST_STATUSES = ['failed', 'error'];
-
 router.post('/complete-test', async (req, res) => {
-  const { TestResultId, Status } = req.body;
+  // Reason is optional: a one-line explanation of the status, shown on hover in the results page.
+  const { TestResultId, Status, Reason } = req.body;
 
   try {
     const testResult = await TestResult.findByPk(TestResultId);
-    
+
     if (!testResult) {
       return res.status(404).json({ message: 'Test result not found' });
     }
-    
-    testResult.Status = Status;
-    testResult.ExecutionEndTimestamp = new Date();
-    await testResult.save();
 
-    await MicroJobsQueue.destroy({
-      where: {
-        Type: 'test',
-        ResultId: testResult.Id
-      }
-    });
+    // Shared with every other way a test can end (see tests-completion.js): stores the status and reason,
+    // drops the queue job, closes child tests the runner never reported and settles the run's status.
+    // A result of a cancelled run is left as it is.
+    await completeTestResult(testResult, Status, Reason);
 
-    // Check if all tests in this TestRun are completed
-    const testsRun = await TestRun.findByPk(testResult.TestRunId);
-    const pendingTests = await TestResult.count({
-      where: {
-        TestRunId: testResult.TestRunId,
-        Status: ['queued', 'running']
-      }
-    });
-
-    // If no more pending tests, send notification
-    if (pendingTests === 0) {
-      const failingTests = await TestResult.count({
-        where: {
-          TestRunId: testResult.TestRunId,
-          Status: FAILING_TEST_STATUSES
-        }
-      });
-
-      testsRun.OverallStatus = failingTests === 0 ? 'passed' : 'failed';
-      await testsRun.save();
-
-      if (testsRun.TeamsNotificationUrl) {
-        sendTestRunCompletionMessageToTeams(testResult.TestRunId);
-      }
-    }
-    
     res.status(200).json(testResult);
   } catch (error) {
     console.error('Error completing test:', error);

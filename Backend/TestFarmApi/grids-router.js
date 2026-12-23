@@ -1,4 +1,5 @@
 const { sequelize, Grid, Host } = require('./database');
+const { recoverJobsOfRestartedHost } = require('./tests-completion');
 const express = require('express');
 const router = express.Router();
 
@@ -68,7 +69,17 @@ router.post('/register-host', async (req, res) => {
         });
       }
       
-      // console.log(host);
+      // An agent registers when it starts, so whatever this host was doing before is lost: the process that
+      // would have reported the result is gone. Close the test it was running and give back the job it had
+      // only reserved. Registration itself must never fail because of this.
+      try {
+        const recovered = await recoverJobsOfRestartedHost(Hostname, GridName);
+        if (recovered.closedTests > 0 || recovered.requeuedJobs > 0) {
+          console.log(`Host ${Hostname} registered again: closed ${recovered.closedTests} test(s) it was running, requeued ${recovered.requeuedJobs} job(s) it had reserved.`);
+        }
+      } catch (recoveryError) {
+        console.error(`Error recovering jobs of host ${Hostname}:`, recoveryError);
+      }
 
       res.status(201).json(host);
     } catch (error) {

@@ -21,30 +21,51 @@ import filecmp
 import sys
 import py7zr
 import shutil
+import traceback
 
 from testfarm_agents_utils import *
 from testfarm_benchmarks_utils import *
 
-from test_farm_tests import TestCase, BenchmarkCase
-from test_farm_api import get_next_job, get_scheduled_test, get_scheduled_benchmark, register_host, unregister_host, update_host_status, complete_test, complete_benchmark, upload_diff, upload_benchmark_results, upload_temp_dir_archive, upload_output, Repository
+from test_farm_tests import TestCase, TestDescriptionError, BenchmarkCase
+from test_farm_api import get_next_job, get_scheduled_test, get_scheduled_benchmark, register_host, unregister_host, update_host_status, complete_test, complete_test_result, complete_benchmark, upload_diff, upload_benchmark_results, upload_temp_dir_archive, upload_output, Repository, HostNotFoundError, TestResultNotFoundError
 from test_farm_service_config import Config
 from test_farm_repository import checkout_repository
+from test_farm_commands import CommandStatus, CommandResult, execute_command as run_command, format_duration, read_log_tail
 from logging.handlers import RotatingFileHandler
 
-class CommandStatus(Enum):
-    SUCCESS = "success"
-    ERROR = "error"
+# Test types whose command is a test runner that reports child tests itself and writes its own verdict.
+RUNNER_TEST_TYPES = ["unit_tests", "playwright_dotnet"]
 
-    def to_string(self) -> str:
-        return self.value
+# How long the executor keeps trying to report a finished test before giving up. Each attempt already
+# retries for five minutes inside the API client.
+RESULT_REPORT_MAX_SECONDS = 60 * 60
+RESULT_REPORT_RETRY_DELAY = 30
 
-@dataclass
-class CommandResult:
-    status: CommandStatus
-    exit_code: int
-    stdout: str
-    stderr: str
-    leftover_processes: List[int]  # PIDs of child processes that were still running and got terminated
+# Pause after an unexpected error in the processing loop, so a persistent failure does not spin.
+LOOP_ERROR_PAUSE_SECONDS = 10
+
+
+class TestAborted(Exception):
+    """A test that could not be executed, or whose results could not be produced.
+
+    `reason` is the one-line explanation shown on the results page; `details` is the long version
+    (command output, full git message) that goes into the test's output.
+    """
+
+    def __init__(self, reason: str, details: Optional[str] = None):
+        super().__init__(reason)
+        self.reason = reason
+        self.details = details
+
+
+def first_line(text, limit: int = 300) -> str:
+    """First non-empty line of a possibly long message, short enough for a status reason."""
+    for line in str(text).splitlines():
+        line = line.strip()
+        if line:
+            return line if len(line) <= limit else line[:limit - 1] + "\u2026"
+    return ""
+
 
 class TestFarmWindowsService(win32serviceutil.ServiceFramework):
     _svc_name_ = "TestFarm"
@@ -63,6 +84,16 @@ class TestFarmWindowsService(win32serviceutil.ServiceFramework):
         self._running = False
         self._host = None
         self._config = None
+
+        # The backend dropped this host's row; register again before taking the next job.
+        self._host_registration_lost = False
+        # ("test" | "bench", run id) whose artifacts are installed on this host right now, or None when
+        # that is unknown. Tests and benchmarks number their runs separately, so the id alone is not enough.
+        self._artifacts_installed_for = None
+        self._artifact_install_failure = None
+        # Per-test bookkeeping, reset for every test (see process_test_job).
+        self._output_uploaded = False
+        self._archive_uploaded = False
 
         self.setup_config()
         self.setup_logging() 
@@ -129,32 +160,6 @@ class TestFarmWindowsService(win32serviceutil.ServiceFramework):
 
         return local_repository_dir
 
-    def fail_test_on_checkout_error(self, test, error: Exception):
-        """Closes a test whose sources could not be checked out.
-
-        Without this the test would stay "running" forever and its tests run would never complete.
-        The reason is uploaded as the test output so it is visible on the results page.
-        """
-        logging.error(f"Could not check out sources for test {test.test.name} (ID: {test.id}): {error}")
-
-        message_file = expand_magic_variables("$__TF_TEMP_DIR__/checkout_error.txt")
-        try:
-            os.makedirs(os.path.dirname(message_file), exist_ok=True)
-            with open(message_file, 'w', encoding='utf-8') as f:
-                f.write(f"The tests repository could not be checked out, the test was not executed.\n\n{error}\n")
-            upload_output(test, self._config, message_file)
-        except Exception as upload_error:
-            logging.error(f"Could not upload the checkout error as test output: {upload_error}")
-        finally:
-            try:
-                if os.path.exists(message_file):
-                    os.remove(message_file)
-            except Exception:
-                pass
-
-        complete_test(test, "error", self._config)
-        logging.info("Test completed with ERROR (sources not available).")
-
     def SvcStop(self):
         self._running = False
         win32event.SetEvent(self._hWaitStop)
@@ -174,42 +179,82 @@ class TestFarmWindowsService(win32serviceutil.ServiceFramework):
                 logging.error(f"Error during host shutdown: {e}")
 
     def install_artifacts(self, artifacts):
+        """Installs the artifacts of a run, in order.
+
+        Returns 0 when every artifact installed and the exit code of the first one that did not; nothing
+        after a failure is installed. self._artifact_install_failure then says which artifact and why.
+        """
+        self._artifact_install_failure = None
+
         if artifacts is None or len(artifacts) == 0:
             logging.info("No artifacts to install.")
             return 0
-        
-        overall_exit_code = -1
 
         for artifact in artifacts:
-            try:
-                logging.info(f"Preparing install script for artifact: {artifact.artifact_definition.name} (Build Name: {artifact.build_name} Build ID: {artifact.build_id})")
+            exit_code, problem = self.install_artifact(artifact)
 
-                script_path = expand_magic_variables("$__TF_TEMP_DIR__/artifact_install_script.py")
+            if exit_code != 0:
+                self._artifact_install_failure = f"Artifact {artifact.artifact_definition.name} (build {artifact.build_name}) could not be installed ({problem})"
+                logging.error(self._artifact_install_failure)
+                return exit_code
 
-                with open(script_path, 'w') as script_file:
-                    script_file.write(artifact.artifact_definition.install_script)
+        return 0
 
-                logging.info(f"Executing install script: {script_path}")
-                exit_code = os.system(f"python {script_path} --build {artifact.build_id} --hostname {self._host.hostname} --timeout 60")
-                
-                if exit_code != 0:
-                    logging.error(f"Install script failed with exit code {exit_code}")
-                    overall_exit_code = exit_code
-                else:
-                    logging.info("Install script executed successfully")
-                    overall_exit_code = 0
+    def install_artifact(self, artifact):
+        """Runs the install script of one artifact. Returns (exit code, problem) - (0, None) on success."""
+        script_path = expand_magic_variables("$__TF_TEMP_DIR__/artifact_install_script.py")
+        log_path = expand_magic_variables("$__TF_TEMP_DIR__/artifact_install.log")
+        timeout_seconds = self._config.execution.artifact_install_timeout_minutes * 60
 
-            except Exception as e:
-                logging.error(f"Error executing artifact install script: {e}")
-                overall_exit_code = -1
-            
+        try:
+            logging.info(f"Preparing install script for artifact: {artifact.artifact_definition.name} (Build Name: {artifact.build_name} Build ID: {artifact.build_id})")
+
+            os.makedirs(os.path.dirname(script_path), exist_ok=True)
+            with open(script_path, 'w') as script_file:
+                script_file.write(artifact.artifact_definition.install_script)
+
+            logging.info(f"Executing install script: {script_path}")
+
+            # The script's output used to go nowhere; it is kept in a file so a failure can be explained.
+            env = os.environ.copy()
+            env.setdefault("PYTHONIOENCODING", "utf-8")
+
+            with open(log_path, 'wb') as log_file:
+                # No job object here on purpose: an installer may legitimately leave services or helper
+                # processes running, and they must survive the script.
+                process = subprocess.Popen(
+                    f"python {script_path} --build {artifact.build_id} --hostname {self._host.hostname} --timeout 60",
+                    shell=True, env=env, stdin=subprocess.DEVNULL, stdout=log_file, stderr=subprocess.STDOUT
+                )
+
+                try:
+                    exit_code = process.wait(timeout=timeout_seconds)
+                except subprocess.TimeoutExpired:
+                    logging.error(f"Install script did not finish within {format_duration(timeout_seconds)}, stopping it.")
+                    subprocess.run(["taskkill", "/PID", str(process.pid), "/T", "/F"],
+                                   stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                    if process.poll() is None:
+                        process.kill()
+                    process.wait(timeout=30)
+                    return -1, f"timed out after {format_duration(timeout_seconds)}"
+
+            if exit_code != 0:
+                logging.error(f"Install script failed with exit code {exit_code}. Last output:\n{read_log_tail(log_path, max_lines=50)}")
+                return exit_code, f"exit code {exit_code}"
+
+            logging.info("Install script executed successfully")
+            return 0, None
+
+        except Exception as e:
+            logging.error(f"Error executing artifact install script: {e}")
+            return -1, f"{type(e).__name__}: {e}"
+
+        finally:
             try:
                 if os.path.exists(script_path):
                     os.remove(script_path)
-            except:
-                break
-
-        return overall_exit_code
+            except Exception:
+                pass
 
     def SvcDoRun(self):
         assert self._config is not None, "Configuration must be initialized before service startup."
@@ -219,168 +264,27 @@ class TestFarmWindowsService(win32serviceutil.ServiceFramework):
 
         logging.info(f"Magic variables:\n{stringify_magic_variables()}")
 
-        self._host = register_host(self._config)
-        assert self._host is not None, "Host must be initialized upon service startup."
+        self._running = True
+
+        # The backend may be down when the machine boots; keep trying rather than leave the service dead.
+        self._host = self.register_host_until_success()
+        if self._host is None:
+            logging.info("TestFarm service was stopped before it could register its host.")
+            return
+
         logging.info(f"Host registered successfully with hostname: {self._host.hostname} and id: {self._host.id}")
 
-        update_host_status("Waiting for tests...", self._host, self._config)
-        logging.info(f"Host {self._host.hostname} status set to \"Waiting for tests...\"")
-        
-        self._running = True
-        logging.info(f"Processing loop started.")
+        self.set_host_status("Waiting for tests...")
 
-        current_test_run_id = -1
+        logging.info(f"Processing loop started.")
 
         while self._running:
             try:
-                job = get_next_job(self._config)
+                self.ensure_host_registered()
+
+                job = get_next_job(self._config, self._host.hostname)
                 if job and job.type == "test":
-                    test = get_scheduled_test(self._config, job)
-
-                    if not test:
-                        logging.warning(f"No scheduled test found for job: {job.id}")
-                        continue
-
-                    self.cleanup_temp_dir()
-
-                    logging.info(f"Received test: {test.test.name} (ID: {test.id})")
-                    try:
-                        local_repository_dir = self.clone_repository(test.repository, test.test_run.branch, test.test_run.revision)
-                    except Exception as e:
-                        self.fail_test_on_checkout_error(test, e)
-                        continue
-                    
-                    test_description_file = f"{local_repository_dir}/{test.test.path}/test.testfarm"
-                    logging.info(f"Looking for test description under {test_description_file}...")
-                    
-                    if not os.path.exists(test_description_file):
-                        raise FileNotFoundError(f"Test description file does not exist: {test_description_file}")
-
-                    logging.info(f"Found test description file: {test_description_file}")
-
-                    test_case = TestCase.from_file(test_description_file)
-
-                    if current_test_run_id != test.test_run.id:
-                        update_host_status("Installing artifacts...", self._host, self._config)
-                        logging.info(f"Installing artifacts for test run: {test.test_run.name} (ID: {test.test_run.id})")
-
-                        if self.install_artifacts(test.test_run.artifacts) != 0:
-                            update_host_status("Failed to install artifacts", self._host, self._config)
-                            logging.error(f"Artifact installation failed for test run: {test.test_run.name} (ID: {test.test_run.id})")
-
-                            complete_test(test, "failed", self._config)
-                            logging.info("Test FAILED!")
-
-                            self.cleanup_temp_dir()
-                            continue
-                        else:
-                            logging.info("Artifacts installation succeeded.")
-                            current_test_run_id = test.test_run.id
-
-                            self.cleanup_temp_dir()
-
-                    update_host_status("Running test...", self._host, self._config)
-
-                    env = os.environ.copy()
-                    env["PYTHONPATH"] = f"{local_repository_dir};{env.get('PYTHONPATH', '')}"
-                    logging.debug(f"env: {env}")
-
-                    new_working_dir = os.path.dirname(test_description_file)
-                    logging.debug(f"cwd: {new_working_dir}")
-                    
-                    for pre_step in test_case.pre_steps:
-                        expanded_pre_step = expand_magic_variables(pre_step)
-                        logging.info(f"Executing pre-step: {expanded_pre_step}")
-
-                        result = self.execute_command(expanded_pre_step, env, new_working_dir)
-                        if result.status != CommandStatus.SUCCESS:
-                            self.archive_and_upload_temp_dir(test)
-                            complete_test(test, "error", self._config)
-                            raise RuntimeError(f"Pre-step failed! Exit code: {result.exit_code}\nstdout: {result.stdout}\nstderr: {result.stderr}")
-
-                    expanded_test_command = expand_magic_variables(test_case.command)    
-                    logging.info(f"Executing test command: {expanded_test_command}")
-
-                    if test_case.type in ["unit_tests", "playwright_dotnet"]:
-                        # For unit tests and Playwright tests, create config file for child test reporting
-                        config_path = expand_magic_variables("$__TF_WORK_DIR__/tests_run_config.json")
-                        config_data = {
-                            "TestFarmApiBaseUrl": self._config.test_farm_api.base_url,
-                            "ParentTestResultId": test.id
-                        }
-                        with open(config_path, 'w', encoding='utf-8') as f:
-                            json.dump(config_data, f, indent=2)
-                        logging.info(f"Created TestsRunConfig.json at {config_path}")
-                    
-                    result = self.execute_command(expanded_test_command, env, new_working_dir)
-                    if result.status != CommandStatus.SUCCESS:
-                        self.archive_and_upload_temp_dir(test)
-                        complete_test(test, "error", self._config)
-                        raise RuntimeError(f"Test command failed! Exit code: {result.exit_code}\nstdout: {result.stdout}\nstderr: {result.stderr}")
-                        
-                    for post_step in test_case.post_steps:
-                        expanded_post_step = expand_magic_variables(post_step)
-                        logging.info(f"Executing post-step: {expanded_post_step}")
-
-                        result = self.execute_command(expanded_post_step, env, new_working_dir)
-                        if result.status != CommandStatus.SUCCESS:
-                            self.archive_and_upload_temp_dir(test)
-                            complete_test(test, "error", self._config)
-                            raise RuntimeError(f"Post-step failed! Exit code: {result.exit_code}\nstdout: {result.stdout}\nstderr: {result.stderr}")
-
-                    upload_output(test, self._config, expand_magic_variables(test_case.output))
-
-                    test_passed = True
-
-                    for diff in test_case.diffs:
-                        diff_name = os.path.splitext(os.path.basename(diff.gold))[0]
-
-                        gold_file = f"{new_working_dir}/{diff.gold}"
-                        if not os.path.exists(gold_file):
-                            test_passed = False
-                            upload_diff(test, diff_name, "no gold file", self._config)
-
-                            logging.info(f"Gold file {gold_file} not found!")
-                            continue
-                        
-                        new_file = expand_magic_variables(diff.new)
-                        if not os.path.exists(new_file):
-                            test_passed = False
-                            upload_diff(test, diff_name, "no new file", self._config)
-
-                            logging.info(f"New file {new_file} not found!")
-                            continue
-                        
-                        if abs(os.path.getsize(gold_file) - os.path.getsize(new_file)) > 10 * 1024 * 1024:
-                            test_passed = False
-                            upload_diff(test, diff_name, "files differ in size more than 10MB", self._config)
-
-                            logging.info(f"Files {gold_file} and {new_file} differ in size more than 10MB!")
-                            continue
-
-                        report_file = expand_magic_variables(f"$__TF_WORK_DIR__/{diff_name}.html")
-                        self.generate_html_diff(gold_file, new_file, report_file, diff.encoding)
-
-                        # Check if the diff report is not empty
-                        if os.path.getsize(report_file) > 0:
-                            logging.info(f"Differences found in {diff.gold} vs {diff.new}")
-                            logging.info(f"HTML difference report generated: {report_file}")
-                            test_passed = False
-                            upload_diff(test, diff_name, "failed", self._config, report_file)
-                        else:
-                            logging.info(f"No differences found in {diff.gold} vs {diff.new}")
-                            upload_diff(test, diff_name, "passed", self._config)
-
-                    self.archive_and_upload_temp_dir(test)
-
-                    if test_passed:
-                        logging.info("Test PASSED! Publishing results...")
-                        complete_test(test, "passed", self._config)
-                    else:
-                        logging.info("Test FAILED! Publishing results...")
-                        complete_test(test, "failed", self._config)
-
-                    logging.info("Test completed.")
+                    self.process_test_job(job)
 
                 elif job and job.type == "bench":
                     benchmark = get_scheduled_benchmark(self._config, job)
@@ -404,27 +308,29 @@ class TestFarmWindowsService(win32serviceutil.ServiceFramework):
 
                     benchmark_case = BenchmarkCase.from_file(benchmark_description_file)
 
-                    #TODO: Implement common current run ID or switch completelly to installed artifacts recognition.
-                    if current_test_run_id != benchmark.benchmark_run.id:
-                        update_host_status("Installing artifacts...", self._host, self._config)
+                    if self._artifacts_installed_for != ("bench", benchmark.benchmark_run.id):
+                        self.set_host_status("Installing artifacts...")
                         logging.info(f"Installing artifacts for benchmark run: {benchmark.benchmark_run.name} (ID: {benchmark.benchmark_run.id})")
 
                         if self.install_artifacts(benchmark.benchmark_run.artifacts) != 0:
-                            update_host_status("Failed to install artifacts", self._host, self._config)
+                            self.set_host_status("Failed to install artifacts")
+                            self._artifacts_installed_for = None
                             logging.error(f"Artifact installation failed for benchmark run: {benchmark.benchmark_run.name} (ID: {benchmark.benchmark_run.id})")
 
-                            complete_test(benchmark, "failed", self._config)
+                            # This used to call complete_test() with the benchmark result, which marked
+                            # the TEST result that happens to have the same id as failed. Benchmarks have
+                            # no failed state to report, so the failure is only logged.
                             logging.info("Benchmark FAILED!")
 
                             self.cleanup_temp_dir()
                             continue
                         else:
                             logging.info("Artifacts installation succeeded.")
-                            current_test_run_id = benchmark.benchmark_run.id
+                            self._artifacts_installed_for = ("bench", benchmark.benchmark_run.id)
 
                             self.cleanup_temp_dir()
 
-                    update_host_status("Running benchmark...", self._host, self._config)
+                    self.set_host_status("Running benchmark...")
 
                     env = os.environ.copy()
                     env["PYTHONPATH"] = f"{local_repository_dir};{env.get('PYTHONPATH', '')}"
@@ -553,11 +459,12 @@ class TestFarmWindowsService(win32serviceutil.ServiceFramework):
                 logging.info("KeyboardInterrupt received, shutting down...")
                 self._running = False
             except Exception as e:
-                logging.error(f"Error processing test: {e}")
+                logging.exception(f"Error processing job: {e}")
+                self.pause(LOOP_ERROR_PAUSE_SECONDS)
             finally:
+                # Never raises: an error here used to escape the loop and stop the agent for good.
                 if self._running:
-                    update_host_status("Waiting for tests...", self._host, self._config)
-                    logging.info(f"Host {self._host.hostname} status set to \"Waiting for tests...\"")
+                    self.set_host_status("Waiting for tests...")
         
         if self._host:
             try:
@@ -605,101 +512,426 @@ class TestFarmWindowsService(win32serviceutil.ServiceFramework):
         except Exception as e:
             logging.error(f"Failed to create temp directory: {e}")
     
-    def execute_command(self, command: str, env: dict, cwd: str) -> CommandResult:
-        job = None
-        process_handle = None
-        try:
-            # Create a Windows Job Object to group the process and all its children
-            job = win32job.CreateJobObject(None, "")
+    def execute_command(self, command: str, env: dict, cwd: str,
+                        timeout_seconds: Optional[float] = None, log_file: Optional[str] = None) -> CommandResult:
+        # Benchmarks call this without a timeout and wait as long as the command takes, as before.
+        return run_command(command, env, cwd, timeout_seconds, log_file)
 
-            # Start the process
-            process = subprocess.Popen(
-                command, shell=True, env=env, cwd=cwd,
-                stdout=subprocess.PIPE, stderr=subprocess.PIPE
-            )
+    # ---- host -----------------------------------------------------------------------------------------------
 
-            # Assign process to the job object so all children are tracked
+    def pause(self, seconds: float):
+        """Sleeps, but wakes up when the service is asked to stop."""
+        deadline = time.monotonic() + seconds
+        while self._running and time.monotonic() < deadline:
+            time.sleep(min(1.0, max(0.0, deadline - time.monotonic())))
+
+    def register_host_until_success(self):
+        delay = 10
+        while self._running:
             try:
-                process_handle = win32api.OpenProcess(
-                    0x0100 | 0x0001,  # PROCESS_SET_QUOTA | PROCESS_TERMINATE
-                    False, process.pid
-                )
-                win32job.AssignProcessToJobObject(job, process_handle)
+                return register_host(self._config)
             except Exception as e:
-                logging.warning(f"Failed to assign process to job object: {e}")
+                logging.error(f"Could not register the host in TestFarm ({e}); trying again in {delay}s...")
+                self.pause(delay)
+                delay = min(delay * 2, 300)
+        return None
 
-            # Wait for process to complete and collect output
-            stdout, stderr = process.communicate()
-            exit_code = process.returncode
+    def set_host_status(self, status: str):
+        """Best effort. The status line on the grids page is information for people; failing to update it
+        must never break a test or the processing loop."""
+        if not self._host:
+            return
 
-            stdout_str = stdout.decode('utf-8', errors='replace') if stdout else ""
-            stderr_str = stderr.decode('utf-8', errors='replace') if stderr else ""
+        try:
+            update_host_status(status, self._host, self._config)
+            logging.info(f"Host {self._host.hostname} status set to \"{status}\"")
+        except HostNotFoundError as e:
+            logging.warning(f"{e}; registering again before the next job.")
+            self._host_registration_lost = True
+        except Exception as e:
+            logging.warning(f"Could not set host status to \"{status}\": {e}")
 
-            # Give child processes a grace period to exit naturally
+    def ensure_host_registered(self):
+        """Registers the host again after the backend lost it. Only called between jobs: registering tells
+        the backend that nothing this host was doing is still running."""
+        if not self._host_registration_lost:
+            return
+
+        self._host = register_host(self._config)
+        self._host_registration_lost = False
+        logging.info(f"Host registered again with hostname: {self._host.hostname} and id: {self._host.id}")
+
+    # ---- one test, from job to reported result -----------------------------------------------------------------
+
+    def process_test_job(self, job):
+        """Runs the test of a job and reports its result. Whatever happens in between, a test the backend
+        handed out ends with a status and, when it did not simply pass, a reason."""
+        try:
+            test = get_scheduled_test(self._config, job)
+        except Exception as e:
+            # The backend marked the test as running before answering, so it must be closed even though its
+            # description could not be read here.
+            logging.exception(f"Could not read the scheduled test of job {job.id}: {e}")
+            self.report_test_result(job.result_id, "error", f"Executor could not read the scheduled test: {type(e).__name__}: {first_line(e)}")
+            return
+
+        if not test:
+            logging.warning(f"No scheduled test found for job: {job.id}")
+            return
+
+        logging.info(f"Received test: {test.test.name} (ID: {test.id})")
+
+        self._output_uploaded = False
+        self._archive_uploaded = False
+
+        details = None
+        try:
+            status, reason = self.run_test(test)
+        except TestAborted as e:
+            status, reason, details = "error", e.reason, e.details
+            logging.error(f"Test {test.test.name} (ID: {test.id}) was aborted: {e.reason}")
+        except Exception as e:
+            status, reason, details = "error", f"Unexpected executor error: {type(e).__name__}: {first_line(e)}", traceback.format_exc()
+            logging.exception(f"Unexpected error while running test {test.test.name} (ID: {test.id}): {e}")
+
+        if status == "error" and not self._output_uploaded:
+            # Nothing the test wrote made it to the backend, so the results page would show an error with
+            # no output at all. Give it the explanation instead.
+            self.upload_error_report(test, reason, details)
+
+        self.report_test_result(test.id, status, reason)
+        logging.info(f"Test completed: {status.upper()}{f' ({reason})' if reason else ''}")
+
+    def run_test(self, test):
+        """Executes one test and returns (status, reason). Raises TestAborted when it can not be executed."""
+        self.prepare_work_dir()
+
+        try:
+            local_repository_dir = self.clone_repository(test.repository, test.test_run.branch, test.test_run.revision)
+        except Exception as e:
+            raise TestAborted(f"Tests repository could not be checked out: {first_line(e)}", details=str(e))
+
+        test_dir = f"{local_repository_dir}/{test.test.path}"
+        test_description_file = f"{test_dir}/test.testfarm"
+        logging.info(f"Looking for test description under {test_description_file}...")
+
+        if not os.path.isdir(test_dir):
+            raise TestAborted(f"Test path does not exist: {test.test.path}")
+
+        if not os.path.isfile(test_description_file):
+            raise TestAborted(f"test.testfarm not found in {test.test.path}")
+
+        try:
+            test_case = TestCase.from_file(test_description_file)
+        except TestDescriptionError as e:
+            raise TestAborted(f"test.testfarm is invalid: {e}")
+
+        self.ensure_artifacts_installed(test.test_run)
+
+        self.set_host_status("Running test...")
+
+        env = os.environ.copy()
+        env["PYTHONPATH"] = f"{local_repository_dir};{env.get('PYTHONPATH', '')}"
+        logging.debug(f"env: {env}")
+
+        working_dir = os.path.dirname(test_description_file)
+        logging.debug(f"cwd: {working_dir}")
+
+        step_timeout = self._config.execution.command_timeout_minutes * 60
+        command_timeout = test_case.timeout * 60 if test_case.timeout else step_timeout
+
+        # The first thing that goes wrong decides the result: (status, reason, log of the failing command).
+        failure = None
+        sequence = 0
+
+        for index, pre_step in enumerate(test_case.pre_steps, start=1):
+            sequence += 1
+            result = self.run_test_command(pre_step, env, working_dir, f"{sequence:02d}_pre_step_{index}", step_timeout, "pre-step")
+            if not result.succeeded:
+                failure = ("error", f"Pre-step {index} of {len(test_case.pre_steps)} failed ({result.describe_failure()})", result.log_file)
+                break
+
+        if failure is None:
+            is_runner = test_case.type in RUNNER_TEST_TYPES
+
+            if is_runner:
+                # For unit tests and Playwright tests, create config file for child test reporting
+                config_path = expand_magic_variables("$__TF_WORK_DIR__/tests_run_config.json")
+                config_data = {
+                    "TestFarmApiBaseUrl": self._config.test_farm_api.base_url,
+                    "ParentTestResultId": test.id
+                }
+                with open(config_path, 'w', encoding='utf-8') as f:
+                    json.dump(config_data, f, indent=2)
+                logging.info(f"Created TestsRunConfig.json at {config_path}")
+
+            sequence += 1
+            result = self.run_test_command(test_case.command, env, working_dir, f"{sequence:02d}_command", command_timeout, "test command")
+
+            verdict = self.runner_verdict(result) if is_runner else self.native_verdict(result)
+            if verdict is not None:
+                failure = (verdict[0], verdict[1], result.log_file)
+
+        # Post-steps are teardown: they run whatever happened before, so a failed test does not leave
+        # services, files or processes behind for the next one. A post-step that fails makes the test an
+        # error only when nothing else already did.
+        for index, post_step in enumerate(test_case.post_steps, start=1):
+            sequence += 1
+            result = self.run_test_command(post_step, env, working_dir, f"{sequence:02d}_post_step_{index}", step_timeout, "post-step")
+            if not result.succeeded:
+                problem = f"Post-step {index} of {len(test_case.post_steps)} failed ({result.describe_failure()})"
+                if failure is None:
+                    failure = ("error", problem, result.log_file)
+                else:
+                    logging.error(f"{problem}; the test already ended with: {failure[1]}")
+
+        self.upload_test_output(test, expand_magic_variables(test_case.output), failure)
+
+        if failure is not None:
+            self.archive_test_work_dir(test)
+            return failure[0], failure[1]
+
+        try:
+            failed_diffs, total_diffs = self.compare_diffs(test, test_case, working_dir)
+        except Exception as e:
+            logging.exception(f"Could not compare the results of test {test.test.name}: {e}")
+            self.archive_test_work_dir(test)
+            raise TestAborted(f"Results could not be compared: {type(e).__name__}: {first_line(e)}", details=traceback.format_exc())
+
+        self.archive_test_work_dir(test)
+
+        if failed_diffs == 0:
+            logging.info("Test PASSED! Publishing results...")
+            return "passed", None
+
+        logging.info("Test FAILED! Publishing results...")
+        return "failed", f"{failed_diffs} of {total_diffs} comparisons failed"
+
+    def run_test_command(self, command: str, env: dict, working_dir: str, log_name: str, timeout_seconds: float, what: str) -> CommandResult:
+        expanded_command = expand_magic_variables(command)
+        logging.info(f"Executing {what}: {expanded_command}")
+
+        # Kept in the work directory, so the output of every command ends up in the downloadable archive.
+        log_file = expand_magic_variables(f"$__TF_WORK_DIR__/testfarm_logs/{log_name}.log")
+
+        result = self.execute_command(expanded_command, env, working_dir, timeout_seconds, log_file)
+        if not result.succeeded:
+            logging.error(f"The {what} failed ({result.describe_failure()}). Last output:\n{read_log_tail(result.log_file, max_lines=50)}")
+
+        return result
+
+    def native_verdict(self, result: CommandResult):
+        """A native test's command must exit with 0; whether the test passed is decided by its diffs."""
+        if result.succeeded:
+            return None
+        if result.timed_out:
+            return "error", f"Test command {result.describe_failure()}"
+        return "error", f"Test command failed ({result.describe_failure()})"
+
+    def runner_verdict(self, result: CommandResult):
+        """Verdict of a test whose command is a test runner (unit tests, Playwright).
+
+        A runner exits with a non-zero code whenever one of its tests fails, so the exit code can not tell
+        "tests failed" from "the runner broke". The runner's own verdict, written to result.testfarm in
+        the work directory by the TestFarm adapters, can:
+          - it says passed       -> nothing went wrong;
+          - it reports failures  -> the test FAILED - it ran, and its child tests show what failed;
+          - it says aborted      -> ERROR;
+          - there is none        -> the runner never finished: ERROR, unless it exited with 0, which keeps
+                                    working as before for runners that do not write the file.
+        """
+        if result.timed_out:
+            return "error", f"Test command {result.describe_failure()}"
+
+        runner_result = self.read_runner_result()
+
+        if runner_result is None:
+            if result.succeeded:
+                return None
+            return "error", f"Test runner produced no result ({result.describe_failure()})"
+
+        if runner_result.get("isaborted") or runner_result.get("iscanceled"):
+            return "error", "Test run was aborted by the test runner"
+
+        if runner_result.get("hasfailures") or str(runner_result.get("overallstatus", "")).lower() == "failed":
+            return "failed", "Child tests failed"
+
+        if not result.succeeded:
+            return "error", f"Test command failed ({result.describe_failure()}) although the test runner reported no failures"
+
+        return None
+
+    def read_runner_result(self) -> Optional[dict]:
+        """result.testfarm written by the test adapter, with lower-cased keys; None when there is none."""
+        result_file = expand_magic_variables("$__TF_WORK_DIR__/result.testfarm")
+        if not os.path.isfile(result_file):
+            return None
+
+        try:
+            with open(result_file, 'r', encoding='utf-8-sig') as f:
+                data = json.load(f)
+            if not isinstance(data, dict):
+                raise ValueError("not a JSON object")
+            return {str(key).lower(): value for key, value in data.items()}
+        except Exception as e:
+            logging.error(f"Could not read the test runner's result file {result_file}: {e}")
+            return None
+
+    def ensure_artifacts_installed(self, test_run):
+        if test_run.missing_artifact_ids:
+            ids = ", ".join(str(artifact_id) for artifact_id in test_run.missing_artifact_ids)
+            raise TestAborted(f"Artifact(s) {ids} of the run could not be fetched from TestFarm")
+
+        if self._artifacts_installed_for == ("test", test_run.id):
+            return
+
+        self.set_host_status("Installing artifacts...")
+        logging.info(f"Installing artifacts for test run: {test_run.name} (ID: {test_run.id})")
+
+        if self.install_artifacts(test_run.artifacts) != 0:
+            self.set_host_status("Failed to install artifacts")
+            # Part of the artifacts may be installed now, so nothing is known about the host any more:
+            # the next test - of any run - installs again.
+            self._artifacts_installed_for = None
+            raise TestAborted(self._artifact_install_failure or "Artifacts of the run could not be installed")
+
+        logging.info("Artifacts installation succeeded.")
+        self._artifacts_installed_for = ("test", test_run.id)
+
+        self.prepare_work_dir()
+
+    def prepare_work_dir(self):
+        """Gives the test an empty work directory, or aborts it.
+
+        Running in a directory that still holds files of the previous test would let those files be
+        compared, archived and reported as this test's results.
+        """
+        work_dir = expand_magic_variables("$__TF_WORK_DIR__")
+        logging.info(f"Cleaning up work directory: {work_dir}")
+
+        problem = None
+        for attempt in range(3):
+            try:
+                if os.path.exists(work_dir):
+                    shutil.rmtree(work_dir)
+                os.makedirs(work_dir, exist_ok=True)
+                if not os.listdir(work_dir):
+                    return
+                problem = "files are left in it"
+            except Exception as e:
+                # Usually a file still held by a process of the previous test that is just being stopped.
+                problem = first_line(e)
             time.sleep(2)
 
-            # Terminate any leftover child processes still in the job
-            leftover_pids = self._terminate_job_processes(job, exclude_pids={process.pid})
+        raise TestAborted(f"Work directory could not be cleaned ({problem})")
 
-            if exit_code != 0:
-                return CommandResult(CommandStatus.ERROR, exit_code, "", f"Non-zero exit code! Code: {exit_code}", leftover_pids)
-            else:
-                return CommandResult(CommandStatus.SUCCESS, 0, "", "", leftover_pids)
-            
-        except FileNotFoundError:
-            leftover_pids = self._terminate_job_processes(job)
-            return CommandResult(CommandStatus.ERROR, -1, "", "Command not found or could not be executed!", leftover_pids)
-        
-        except Exception as e:
-            leftover_pids = self._terminate_job_processes(job)
-            return CommandResult(CommandStatus.ERROR, -1, "", f"Command execution failed! Details: {e}", leftover_pids)
-        
-        finally:
-            if job:
-                try:
-                    win32api.CloseHandle(job)
-                except:
-                    pass
-
-            if process_handle:
-                try:
-                    win32api.CloseHandle(process_handle)
-                except:
-                    pass
-
-    def _terminate_job_processes(self, job, exclude_pids: Set[int] = None) -> List[int]:
-        """Query remaining processes in the job, terminate them individually, and return their PIDs."""
-        leftover_pids = []
-        if not job:
-            return leftover_pids
-
-        service_pid = os.getpid()
-        safe_exclude = {service_pid}
-        if exclude_pids:
-            safe_exclude.update(exclude_pids)
-
+    def upload_test_output(self, test, output_file: str, failure):
+        """Uploads what the test wrote as its output. When the test went wrong before writing any, the
+        explanation and the end of the failing command's output are uploaded in its place."""
         try:
-            all_pids = win32job.QueryInformationJobObject(job, win32job.JobObjectBasicProcessIdList)
-            logging.info(f"Job process list: {all_pids}, service PID: {service_pid}, excluded: {safe_exclude}")
+            if failure is not None and not os.path.exists(output_file):
+                self.upload_error_report(test, failure[1], read_log_tail(failure[2]))
+                return
 
-            leftover_pids = [pid for pid in all_pids if pid not in safe_exclude and pid != 0]
-            if leftover_pids:
-                logging.warning(f"Terminating {len(leftover_pids)} leftover process(es): {leftover_pids}")
-                for pid in leftover_pids:
-                    if pid == service_pid:
-                        logging.error(f"BUG: Attempted to terminate service PID {service_pid}, skipping!")
-                        continue
-                    try:
-                        handle = win32api.OpenProcess(1, False, pid)  # PROCESS_TERMINATE = 1
-                        win32api.TerminateProcess(handle, 1)
-                        win32api.CloseHandle(handle)
-                        logging.info(f"Successfully terminated leftover process {pid}")
-                    except Exception as e:
-                        logging.debug(f"Failed to terminate process {pid}: {e}")
+            upload_output(test, self._config, output_file)
+            self._output_uploaded = True
         except Exception as e:
-            logging.debug(f"Failed to query job processes: {e}")
-        return leftover_pids
-        
+            raise TestAborted(f"Test output could not be uploaded: {first_line(e)}")
+
+    def upload_error_report(self, test, reason: Optional[str], details: Optional[str] = None):
+        """Best effort: puts the explanation of an error where the test's output would have been."""
+        report_file = expand_magic_variables("$__TF_TEMP_DIR__/testfarm_error_report.txt")
+        try:
+            os.makedirs(os.path.dirname(report_file), exist_ok=True)
+            with open(report_file, 'w', encoding='utf-8') as f:
+                f.write(f"The test did not complete.\n\n{reason or 'No reason was recorded.'}\n")
+                if details and details.strip():
+                    f.write(f"\n--------------------------------------------------------------------------------\n{details.rstrip()}\n")
+            upload_output(test, self._config, report_file)
+            self._output_uploaded = True
+        except Exception as e:
+            logging.error(f"Could not upload the error report as test output: {e}")
+        finally:
+            try:
+                if os.path.exists(report_file):
+                    os.remove(report_file)
+            except Exception:
+                pass
+
+    def archive_test_work_dir(self, test):
+        """Archives and uploads the work directory once per test (the backend keeps one row per upload)."""
+        if self._archive_uploaded:
+            return
+        self._archive_uploaded = True
+        self.archive_and_upload_temp_dir(test)
+
+    def compare_diffs(self, test, test_case: TestCase, working_dir: str):
+        """Compares every gold file of the test with what the test produced and uploads the reports.
+        Returns (number of comparisons that failed, number of comparisons)."""
+        failed = 0
+
+        for diff in test_case.diffs:
+            diff_name = os.path.splitext(os.path.basename(diff.gold))[0]
+
+            gold_file = f"{working_dir}/{diff.gold}"
+            if not os.path.exists(gold_file):
+                failed += 1
+                upload_diff(test, diff_name, "no gold file", self._config)
+
+                logging.info(f"Gold file {gold_file} not found!")
+                continue
+
+            new_file = expand_magic_variables(diff.new)
+            if not os.path.exists(new_file):
+                failed += 1
+                upload_diff(test, diff_name, "no new file", self._config)
+
+                logging.info(f"New file {new_file} not found!")
+                continue
+
+            if abs(os.path.getsize(gold_file) - os.path.getsize(new_file)) > 10 * 1024 * 1024:
+                failed += 1
+                upload_diff(test, diff_name, "files differ in size more than 10MB", self._config)
+
+                logging.info(f"Files {gold_file} and {new_file} differ in size more than 10MB!")
+                continue
+
+            report_file = expand_magic_variables(f"$__TF_WORK_DIR__/{diff_name}.html")
+            self.generate_html_diff(gold_file, new_file, report_file, diff.encoding)
+
+            # Check if the diff report is not empty
+            if os.path.getsize(report_file) > 0:
+                logging.info(f"Differences found in {diff.gold} vs {diff.new}")
+                logging.info(f"HTML difference report generated: {report_file}")
+                failed += 1
+                upload_diff(test, diff_name, "failed", self._config, report_file)
+            else:
+                logging.info(f"No differences found in {diff.gold} vs {diff.new}")
+                upload_diff(test, diff_name, "passed", self._config)
+
+        return failed, len(test_case.diffs)
+
+    def report_test_result(self, test_result_id: int, status: str, reason: Optional[str]) -> bool:
+        """Reports the result of a test. This is the one call that must not be lost: until it arrives the
+        test stays 'running' and its run never finishes, so it is retried for a long time."""
+        deadline = time.monotonic() + RESULT_REPORT_MAX_SECONDS
+
+        while True:
+            try:
+                complete_test_result(test_result_id, status, self._config, reason)
+                return True
+            except TestResultNotFoundError as e:
+                logging.error(f"{e}; its result ({status}) is dropped.")
+                return False
+            except Exception as e:
+                if not self._running or time.monotonic() >= deadline:
+                    logging.error(f"Giving up reporting test result {test_result_id} ({status}): {e}. "
+                                  f"The backend closes it when this agent registers again.")
+                    return False
+
+                logging.error(f"Could not report test result {test_result_id} ({status}): {e}. Trying again in {RESULT_REPORT_RETRY_DELAY}s...")
+                self.pause(RESULT_REPORT_RETRY_DELAY)
+
     def read_execution_output(self, test_case: TestCase) -> str:
         output_file_path = expand_magic_variables(test_case.output)
 
