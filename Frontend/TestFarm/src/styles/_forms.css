@@ -271,6 +271,64 @@ input[type="radio"] {
   cursor: not-allowed;
 }
 
+/* ---- Choice list -----------------------------------------------------------
+   Radio options that each need a line of explanation:
+
+     <label class="choice">
+       <input type="radio" …>
+       <span><span class="choice-title">…</span><span class="choice-hint">…</span></span>
+     </label>                                                                  */
+.choice {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.65rem;
+  padding: 0.65rem 0.8rem;
+  border: 1px solid var(--tf-border);
+  border-radius: var(--tf-radius-md);
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.choice + .choice {
+  margin-top: 0.5rem;
+}
+
+.choice:hover {
+  border-color: var(--tf-border-strong);
+}
+
+.choice:has(input:checked) {
+  border-color: var(--tf-accent-solid);
+  background: var(--tf-accent-soft);
+}
+
+.choice:has(input:focus-visible) {
+  box-shadow: 0 0 0 3px var(--tf-accent-ring);
+}
+
+.choice input {
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+.choice-title,
+.choice-hint {
+  display: block;
+}
+
+.choice-title {
+  color: var(--tf-text);
+  font-size: var(--tf-fs-sm);
+  font-weight: 500;
+}
+
+.choice-hint {
+  margin-top: 0.15rem;
+  color: var(--tf-text-3);
+  font-size: var(--tf-fs-xs);
+  line-height: 1.5;
+}
+
 /* ---- Dialogs ------------------------------------------------------------- */
 .dialog-overlay,
 .confirmation-overlay {

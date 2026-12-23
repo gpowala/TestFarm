@@ -79,6 +79,13 @@
   text-underline-offset: 3px;
 }
 
+/* A value that is a list of links (the reruns of a run) */
+.kv-links {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.15rem 0.6rem;
+}
+
 /* Secondary detail after a value (the commit after a branch name) */
 .kv-note {
   color: var(--tf-text-3);

@@ -58,6 +58,20 @@
           </a>
         </span>
       </div>
+      <!-- A rerun names the run its tests were picked from; a run lists the reruns made from it -->
+      <div class="test-item" *ngIf="testsRunDetails?.SourceTestsRunId as sourceRunId">
+        <span class="test-name">Rerun of</span>
+        <span class="kv-value">
+          <a *ngIf="testsRunDetails?.SourceTestsRun as sourceRun; else sourceRunGone" class="row-link" [routerLink]="['/tests-run-results', sourceRun.Id]">{{ sourceRun.Name }}</a>
+          <ng-template #sourceRunGone>Run #{{ sourceRunId }} (no longer exists)</ng-template>
+        </span>
+      </div>
+      <div class="test-item" *ngIf="testsRunDetails?.Reruns?.length">
+        <span class="test-name">Reruns</span>
+        <span class="kv-value kv-links">
+          <a *ngFor="let rerun of testsRunDetails?.Reruns" class="row-link" [routerLink]="['/tests-run-results', rerun.Id]" [attr.title]="rerun.Name + ' - ' + rerun.OverallStatus">#{{ rerun.Id }}</a>
+        </span>
+      </div>
       <div class="test-item">
         <span class="test-name">Grid</span>
         <span class="kv-value">{{ testsRunDetails?.GridName }}</span>
@@ -158,6 +172,10 @@
                       <button class="tf-menu-item" (click)="startRebaseline()" [disabled]="selectedCount === 0">
                           <app-icon class="icon-btn" name="refresh"></app-icon>
                           Rebaseline selected
+                      </button>
+                      <button class="tf-menu-item" (click)="openRerunDialog()" [disabled]="selectedCount === 0">
+                          <app-icon class="icon-btn" name="history"></app-icon>
+                          Rerun selected
                       </button>
                   </div>
               </div>
@@ -507,6 +525,83 @@
   [suiteName]="testsRunDetails.SuiteName || ''"
   (dialogClosed)="closeSuiteStatisticsDialog()">
 </app-suite-statistics-dialog>
+
+<!-- Rerun Dialog -->
+<div class="confirmation-overlay" *ngIf="showRerunDialog">
+  <div class="confirmation-dialog wide" (click)="$event.stopPropagation()">
+    <div class="confirmation-header">
+      <h3>Rerun tests</h3>
+      <button class="close-button" (click)="closeRerunDialog()" [disabled]="rerunInProgress" aria-label="Close">
+        <app-icon class="icon-action" name="close-sm"></app-icon>
+      </button>
+    </div>
+
+    <div class="dialog-content">
+      <p class="dialog-lead" *ngIf="rerunRows.length > 0">
+        {{ rerunRows.length === 1 ? 'This test runs' : 'These ' + rerunRows.length + ' tests run' }} again as a new run, on the same build, grid and tests branch.
+        The results of this run stay as they are.
+      </p>
+
+      <div class="rerun-list" *ngIf="rerunRows.length > 0">
+        <div *ngFor="let row of rerunRows" class="rerun-item">
+          <span class="rerun-name">{{ row.result.TestName }}</span>
+          <span class="rerun-path">{{ row.result.TestPath }}</span>
+        </div>
+      </div>
+
+      <div class="notice notice-log" *ngIf="rerunReplacedChildren && rerunRows.length > 0">
+        A child test can not run on its own, so its parent test runs instead.
+      </div>
+      <div class="notice notice-log" *ngIf="rerunSkippedPending > 0">
+        {{ rerunSkippedPending === 1 ? '1 selected test has' : rerunSkippedPending + ' selected tests have' }} not finished in this run yet and {{ rerunSkippedPending === 1 ? 'is' : 'are' }} left out.
+      </div>
+      <div class="notice notice-log" *ngIf="rerunRows.length === 0">
+        None of the selected tests has finished in this run yet, so there is nothing to run again.
+      </div>
+
+      <ng-container *ngIf="rerunRows.length > 0">
+        <div class="form-field" role="radiogroup" aria-labelledby="rerunSourcesLabel">
+          <span class="form-label" id="rerunSourcesLabel">Tests sources</span>
+
+          <label class="choice" *ngIf="testsRunDetails?.Revision">
+            <input type="radio" name="rerunRevision" value="same" [(ngModel)]="rerunRevision" [disabled]="rerunInProgress">
+            <span>
+              <span class="choice-title">Same commit as this run <span class="mono">{{ testsRunDetails?.Branch }} &#64; {{ rerunCommit }}</span></span>
+              <span class="choice-hint">Nothing changes but the attempt: a test that passes now was unstable, not fixed.</span>
+            </span>
+          </label>
+
+          <label class="choice">
+            <input type="radio" name="rerunRevision" value="latest" [(ngModel)]="rerunRevision" [disabled]="rerunInProgress">
+            <span>
+              <span class="choice-title">Latest commit of <span class="mono">{{ testsRunDetails?.Branch }}</span></span>
+              <span class="choice-hint">Picks up what was pushed to the tests since this run. The tests are checked there first.</span>
+            </span>
+          </label>
+        </div>
+
+        <div class="form-field">
+          <label class="form-label" for="rerunName">Run name</label>
+          <input id="rerunName" type="text" class="form-input" [(ngModel)]="rerunName" [disabled]="rerunInProgress" maxlength="200">
+        </div>
+      </ng-container>
+
+      <div *ngIf="rerunErrorMessage" class="notice notice-error">
+        {{ rerunErrorMessage }}
+        <ul class="notice-list" *ngIf="rerunProblems.length > 0">
+          <li *ngFor="let problem of rerunProblems"><span class="mono">{{ problem.path }}</span><ng-container *ngIf="problem.error"> - {{ problem.error }}</ng-container></li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="confirmation-actions">
+      <button class="btn btn-secondary btn-modal" (click)="closeRerunDialog()" [disabled]="rerunInProgress">Cancel</button>
+      <button class="btn btn-primary btn-modal" (click)="confirmRerun()" [disabled]="rerunInProgress || rerunRows.length === 0">
+        {{ rerunInProgress ? 'Scheduling…' : (rerunRows.length === 1 ? 'Rerun 1 test' : 'Rerun ' + rerunRows.length + ' tests') }}
+      </button>
+    </div>
+  </div>
+</div>
 
 <!-- Rebaseline Progress Dialog -->
 <div class="confirmation-overlay" *ngIf="showRebaselineDialog">

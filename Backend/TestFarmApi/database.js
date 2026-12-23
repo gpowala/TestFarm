@@ -290,6 +290,12 @@ const TestRun = sequelize.define('TestsRuns', {
     allowNull: false,
     defaultValue: 'suite'
   },
+  // The run whose tests this run runs again (see /rerun-tests); NULL for a run that is not a rerun.
+  // Deliberately not a foreign key: an old run can be deleted without touching its reruns.
+  SourceTestsRunId: {
+    type: DataTypes.INTEGER,
+    allowNull: true
+  },
   Name: {
     type: DataTypes.STRING,
     allowNull: false

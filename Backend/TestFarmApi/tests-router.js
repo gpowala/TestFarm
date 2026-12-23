@@ -11,9 +11,9 @@ const { Artifact, MicroJobsQueue, Benchmark, BenchmarksRun, BenchmarkResult, Tes
 const { sendTestRunCompletionMessageToTeams } = require('./notifications');
 const { DEFAULT_BRANCH, BranchError, normalizeBranchName, redactRepositorySecrets, newCloneDir, removeDir, cloneBranchSparse } = require('./tests-repository');
 const { findOrCreateTest, findOrCreateChildTest } = require('./tests-identity');
-const { RUN_KIND_SUITE, RUN_KIND_TEMP, TestsListError, normalizeTestsList } = require('./tests-list');
+const { RUN_KIND_SUITE, RUN_KIND_TEMP, MAX_TESTS_IN_LIST, TestsListError, normalizeTestsList } = require('./tests-list');
 const { describeTestDescriptionProblems } = require('./test-description');
-const { completeTestResult } = require('./tests-completion');
+const { completeTestResult, PENDING_TEST_STATUSES } = require('./tests-completion');
 
 cloneSparseRepository = (repository, localRepositoryDir) => {
   if (!fs.existsSync(localRepositoryDir))
@@ -274,6 +274,173 @@ router.post('/schedule-tests-run', async (req, res) => {
     if (error instanceof BranchError) {
       return res.status(400).json({ error: error.message });
     }
+    // A failed git command carries the clone URL (with the repository token) in its message.
+    res.status(500).json({ error: `Internal Server Error: ${redactRepositorySecrets(error, repository)}` });
+  } finally {
+    removeDir(localRepositoryDir);
+  }
+});
+
+// The test a result stands for when it is run again: a child test (a unit test or Playwright case) can not
+// be executed on its own - its runner is the parent, so picking a child means running the parent.
+const findRunnableTest = async (test) => {
+  let current = test;
+  for (let depth = 0; current && current.ParentTestId && depth < 10; depth++) {
+    current = await Test.findByPk(current.ParentTestId);
+  }
+  return current;
+};
+
+// Runs tests of an existing run again, as a new TEMP run linked to it (SourceTestsRunId). The results of
+// the source run are not touched.
+//
+//   TestResultIds  results picked on the results page of ONE run;
+//   Revision       'same' (default) - the commit the source run was pinned to, so a test that passes now was
+//                  flaky rather than fixed; 'latest' - the current head of the source run's branch;
+//   TestRunName, GridName, TeamsNotificationUrl - optional; the name defaults to "<source> (rerun)" and
+//                  the grid to the source run's. Notifications are not inherited: "Test Run PASSED" for
+//                  two rerun tests is not what the channel of the full run expects.
+//
+// The repository, the branch and the artifacts are always the source run's: a rerun answers "what happens
+// if these tests run again", which stops being the question once the build under test changes.
+router.post('/rerun-tests', async (req, res) => {
+  console.log('Rerunning tests:', req.body);
+
+  const { TestResultIds, TestRunName, GridName, TeamsNotificationUrl } = req.body;
+  const requestedRevision = req.body.Revision === undefined || req.body.Revision === null ? 'same' : req.body.Revision;
+
+  if (requestedRevision !== 'same' && requestedRevision !== 'latest') {
+    return res.status(400).json({ error: 'Revision must be "same" (the commit of the source run) or "latest" (the head of its branch).' });
+  }
+
+  if (!Array.isArray(TestResultIds) || TestResultIds.length === 0) {
+    return res.status(400).json({ error: 'TestResultIds must list at least one test result.' });
+  }
+
+  const resultIds = [...new Set(TestResultIds.map(Number))];
+  if (resultIds.some(id => !Number.isInteger(id) || id <= 0)) {
+    return res.status(400).json({ error: 'TestResultIds must be ids of test results.' });
+  }
+
+  let repository = null;
+  let localRepositoryDir = null;
+
+  try {
+    const selectedResults = await TestResult.findAll({ where: { Id: resultIds }, include: [{ model: Test, as: 'Test' }] });
+
+    if (selectedResults.length !== resultIds.length) {
+      return res.status(404).json({ error: 'Some of the selected test results do not exist any more.' });
+    }
+
+    const sourceRunIds = [...new Set(selectedResults.map(result => result.TestRunId))];
+    if (sourceRunIds.length !== 1) {
+      return res.status(400).json({ error: 'The selected test results belong to different runs; a rerun is of one run.' });
+    }
+
+    const sourceRun = await TestRun.findByPk(sourceRunIds[0]);
+    if (!sourceRun) {
+      return res.status(404).json({ error: 'The run of the selected test results does not exist any more.' });
+    }
+
+    repository = sourceRun.RepositoryName ? await Repository.findOne({ where: { Name: sourceRun.RepositoryName } }) : null;
+    if (!repository) {
+      return res.status(400).json({ error: `Repository "${sourceRun.RepositoryName || '(none)'}" of the source run is not registered in TestFarm, so its tests can not be run again.` });
+    }
+
+    // Each picked result becomes the test to run - its parent, for a child - once.
+    const tests = [];
+    const seenTestIds = new Set();
+    for (const result of selectedResults) {
+      const test = await findRunnableTest(result.Test);
+      if (!test || !test.Path) {
+        return res.status(400).json({ error: `Test "${result.Test ? result.Test.Name : result.TestId}" has no path in the repository and can not be run again.` });
+      }
+      if (!seenTestIds.has(test.Id)) {
+        seenTestIds.add(test.Id);
+        tests.push(test);
+      }
+    }
+
+    if (tests.length > MAX_TESTS_IN_LIST) {
+      return res.status(400).json({ error: `A run can list at most ${MAX_TESTS_IN_LIST} tests; ${tests.length} were selected.` });
+    }
+
+    // A test that has not finished in the source run has nothing to be rerun yet.
+    const pendingTests = [];
+    for (const test of tests) {
+      const pending = await TestResult.count({ where: { TestRunId: sourceRun.Id, TestId: test.Id, Status: PENDING_TEST_STATUSES } });
+      if (pending > 0) {
+        pendingTests.push({ path: test.Path, name: test.Name });
+      }
+    }
+    if (pendingTests.length > 0) {
+      return res.status(400).json({
+        error: `${pendingTests.length} of ${tests.length} selected tests have not finished in the source run yet; no run was created.`,
+        pendingTests
+      });
+    }
+
+    const branch = normalizeBranchName(sourceRun.Branch);
+    let revision = sourceRun.Revision || null;
+
+    // On the commit of the source run the tests are known to be there - they were scheduled from it - so
+    // nothing has to be fetched. Anything else (the branch head was asked for, or the source run predates
+    // pinned commits) is new ground and is verified like an ad-hoc list: all or nothing.
+    if (requestedRevision === 'latest' || !revision) {
+      localRepositoryDir = newCloneDir('rerun', repository);
+      revision = cloneBranchSparse(repository, branch, localRepositoryDir);
+
+      const invalidTests = [];
+      for (const test of tests) {
+        try {
+          const problems = describeTestDescriptionProblems(readTestDescription(localRepositoryDir, test.Path));
+          if (problems.length > 0) {
+            invalidTests.push({ path: test.Path, error: `test.testfarm is invalid: ${problems.join('; ')}` });
+          }
+        } catch (error) {
+          invalidTests.push({ path: test.Path, error: error.message });
+        }
+      }
+
+      if (invalidTests.length > 0) {
+        return res.status(400).json({
+          error: `${invalidTests.length} of ${tests.length} tests can not be run on the head of branch ${branch}; no run was created.`,
+          invalidTests
+        });
+      }
+    }
+
+    const gridName = typeof GridName === 'string' && GridName.trim() !== '' ? GridName : sourceRun.GridName;
+    const name = typeof TestRunName === 'string' && TestRunName.trim() !== ''
+      ? TestRunName.trim()
+      : (/\(rerun\)$/.test(sourceRun.Name) ? sourceRun.Name : `${sourceRun.Name} (rerun)`);
+
+    const testsRun = await TestRun.create({
+      RepositoryName: sourceRun.RepositoryName,
+      SuiteName: null,
+      Kind: RUN_KIND_TEMP,
+      SourceTestsRunId: sourceRun.Id,
+      Branch: branch,
+      Revision: revision,
+      GridName: gridName,
+      Name: name,
+      TeamsNotificationUrl: typeof TeamsNotificationUrl === 'string' && TeamsNotificationUrl.trim() !== '' ? TeamsNotificationUrl : null,
+      Artifacts: sourceRun.Artifacts,
+      OverallCreationTimestamp: new Date(),
+      OverallStatus: 'queued'
+    });
+
+    for (const test of tests) {
+      const result = await TestResult.create({ TestRunId: testsRun.Id, TestId: test.Id, Status: 'queued', ExecutionStartTimestamp: null, ExecutionEndTimestamp: null, ExecutionOutput: null });
+      await MicroJobsQueue.create({ Type: 'test', Status: 'queued', GridName: gridName, RunId: testsRun.Id, ResultId: result.Id });
+    }
+
+    res.status(201).json({ ...testsRun.toJSON(), TestsCount: tests.length });
+  } catch (error) {
+    if (error instanceof BranchError) {
+      return res.status(400).json({ error: error.message });
+    }
+    console.error('Error rerunning tests:', error);
     // A failed git command carries the clone URL (with the repository token) in its message.
     res.status(500).json({ error: `Internal Server Error: ${redactRepositorySecrets(error, repository)}` });
   } finally {

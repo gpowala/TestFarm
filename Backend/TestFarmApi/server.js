@@ -333,6 +333,7 @@ app.get('/tests-runs', async (req, res) => {
         'RepositoryName',
         'SuiteName',
         'Kind',
+        'SourceTestsRunId',
         'Branch',
         'Revision',
         'GridName',
@@ -739,12 +740,26 @@ app.get('/tests-run-details/:testsRunId', async (req, res) => {
       where: { Id: { [Sequelize.Op.in]: testsRun.Artifacts || [] } }
     });
 
+    // A rerun names the run its tests were picked from; a run lists the reruns made from it.
+    const sourceTestsRun = testsRun.SourceTestsRunId
+      ? await TestRun.findByPk(testsRun.SourceTestsRunId, { attributes: ['Id', 'Name', 'OverallStatus'] })
+      : null;
+    const reruns = await TestRun.findAll({
+      where: { SourceTestsRunId: testsRun.Id },
+      attributes: ['Id', 'Name', 'OverallStatus', 'OverallCreationTimestamp'],
+      order: [['Id', 'ASC']]
+    });
+
     const formattedDetails = {
       Id: testsRun.Id,
       RepositoryName: testsRun.RepositoryName,
       SuiteName: testsRun.SuiteName,
       // 'suite', or 'temp' for an ad-hoc list of tests (SuiteName is then null and the run shows as TEMP).
       Kind: testsRun.Kind,
+      // Set for a rerun even when the source run itself is gone (SourceTestsRun is then null).
+      SourceTestsRunId: testsRun.SourceTestsRunId,
+      SourceTestsRun: sourceTestsRun ? { Id: sourceTestsRun.Id, Name: sourceTestsRun.Name, OverallStatus: sourceTestsRun.OverallStatus } : null,
+      Reruns: reruns.map(rerun => ({ Id: rerun.Id, Name: rerun.Name, OverallStatus: rerun.OverallStatus, OverallCreationTimestamp: rerun.OverallCreationTimestamp })),
       Branch: testsRun.Branch,
       Revision: testsRun.Revision,
       Name: testsRun.Name,

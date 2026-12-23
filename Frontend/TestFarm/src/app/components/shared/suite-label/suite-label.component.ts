@@ -11,7 +11,7 @@ import { TEMP_RUN_HINT, TEMP_RUN_LABEL, isTempRun } from '../../../models/tests-
   selector: 'app-suite-label',
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <span *ngIf="temp; else named" class="tag-chip" [title]="hint">{{ label }}</span>
+    <span *ngIf="temp; else named" class="tag-chip" [title]="tempHint">{{ label }}</span>
     <ng-template #named>{{ suiteName }}</ng-template>
   `,
   styles: [':host { display: inline; }']
@@ -19,9 +19,14 @@ import { TEMP_RUN_HINT, TEMP_RUN_LABEL, isTempRun } from '../../../models/tests-
 export class SuiteLabelComponent {
   @Input() suiteName: string | null | undefined;
   @Input() kind: string | null | undefined;
+  /** For a rerun: the run its tests were picked from. */
+  @Input() sourceRunId: number | null | undefined;
 
   readonly label = TEMP_RUN_LABEL;
-  readonly hint = TEMP_RUN_HINT;
+
+  get tempHint(): string {
+    return this.sourceRunId ? `Rerun of tests from run #${this.sourceRunId}` : TEMP_RUN_HINT;
+  }
 
   get temp(): boolean {
     return isTempRun(this.kind);

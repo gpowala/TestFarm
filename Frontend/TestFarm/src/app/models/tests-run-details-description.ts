@@ -1,5 +1,12 @@
 import { Artifact } from "./artifact";
 
+/** Enough of a run to link to it. */
+export interface TestsRunLink {
+  Id: number;
+  Name: string;
+  OverallStatus: string;
+}
+
 export interface TestsRunDetailsDescription {
   Id: number;
   Name: string;
@@ -10,6 +17,12 @@ export interface TestsRunDetailsDescription {
   SuiteName: string | null;
   /** 'suite', or 'temp' for a run of an ad-hoc list of tests - see tests-run-kind.ts. */
   Kind?: string;
+  /** Set when this run is a rerun of tests picked from another run. */
+  SourceTestsRunId?: number | null;
+  /** The run this one is a rerun of; null when this is not a rerun or the source run no longer exists. */
+  SourceTestsRun?: TestsRunLink | null;
+  /** Reruns made from this run, oldest first. */
+  Reruns?: TestsRunLink[];
   /** Branch of the tests repository the run was scheduled for. */
   Branch?: string;
   /** Commit of that branch the run is pinned to; null for runs scheduled before commits were recorded. */

@@ -1,10 +1,10 @@
 import * as pako from 'pako';
 
 import { Component, OnInit, OnDestroy, HostListener } from '@angular/core';
-import { ActivatedRoute } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
 import { TestsRunResultDescription } from '../../models/tests-run-result-description';
 import { TestsApiHttpClientService } from '../../services/tests-api-http-cient-service';
-import { catchError, retry, tap, throwError, of } from 'rxjs';
+import { catchError, retry, tap, throwError, of, Subscription } from 'rxjs';
 import { TestsRunResultDiffDescription } from 'src/app/models/tests-run-result-diff-description';
 import { TestsRunDetailsDescription } from 'src/app/models/tests-run-details-description';
 import { StatusSegment } from 'src/app/charts';
@@ -94,22 +94,66 @@ export class TestsRunResultsComponent implements OnInit, OnDestroy {
   rebaselineSummary: string = '';
   private rebaselineSubscription: any = null;
 
+  // Rerun dialog
+  showRerunDialog: boolean = false;
+  /** Rows that will run again: the selection, with child tests replaced by their parent, each test once. */
+  rerunRows: TestsRunResultDescriptionRow[] = [];
+  /** Selected tests left out because they have not finished in this run. */
+  rerunSkippedPending: number = 0;
+  /** True when a selected child test was replaced by its parent. */
+  rerunReplacedChildren: boolean = false;
+  rerunRevision: 'same' | 'latest' = 'same';
+  rerunName: string = '';
+  rerunInProgress: boolean = false;
+  rerunErrorMessage: string | null = null;
+  /** Tests the backend refused, with the reason for each. */
+  rerunProblems: { path: string; error?: string; name?: string }[] = [];
+
+  private routeSubscription: Subscription | null = null;
+
   constructor(
     private route: ActivatedRoute,
+    private router: Router,
     private testsApiHttpClientService: TestsApiHttpClientService,
     private authService: AuthService
   ) {}
 
   ngOnInit() {
-    this.testsRunId = this.route.snapshot.paramMap.get('testsRunId');
-    console.log('Fetched testsRunId:', this.testsRunId);
-
     this.loadColumnVisibilityPreferences();
-    this.fetchTestsRunDetailsData();
-    this.fetchTestsRunResultsData();
+
+    // One instance of this component serves every run: following a link from a run to its rerun (or
+    // back) only changes the route parameter, so the page is loaded from the parameter stream and not
+    // from a snapshot taken once.
+    this.routeSubscription = this.route.paramMap.subscribe(params => {
+      this.testsRunId = params.get('testsRunId');
+
+      this.resetRunState();
+      this.fetchTestsRunDetailsData();
+      this.fetchTestsRunResultsData();
+    });
+  }
+
+  /** Clears everything that belongs to the run that was shown before. */
+  private resetRunState(): void {
+    this.testsRunDetails = null;
+    this.testsRunResults = [];
+    this.testsRunResultsRows = [];
+    this.filteredTestsRunResultsRows = [];
+    this.statusSegments = [];
+    this.searchTerm = '';
+
+    this.showActionsMenu = false;
+    this.showColumnSelector = false;
+    this.showStatisticsDialog = false;
+    this.showSuiteStatisticsDialog = false;
+    this.showRerunDialog = false;
   }
 
   ngOnDestroy() {
+    if (this.routeSubscription) {
+      this.routeSubscription.unsubscribe();
+      this.routeSubscription = null;
+    }
     if (this.rebaselineSubscription) {
       this.rebaselineSubscription.unsubscribe();
       this.rebaselineSubscription = null;
@@ -536,6 +580,104 @@ export class TestsRunResultsComponent implements OnInit, OnDestroy {
       this.showActionsMenu = false;
       this.showColumnSelector = false;
     }
+  }
+
+  // --- Rerun ------------------------------------------------------------------
+
+  /** Opens the rerun dialog for the selected rows. */
+  openRerunDialog(): void {
+    this.showActionsMenu = false;
+
+    const selected = this.selectedRows;
+    if (selected.length === 0) {
+      return;
+    }
+
+    // A child test (a unit test or Playwright case) can not run on its own: its runner is the parent test,
+    // so a selected child stands for its parent. Each test is rerun once however it was selected.
+    const byTestId = new Map<number, TestsRunResultDescriptionRow>();
+    this.rerunReplacedChildren = false;
+
+    for (const row of selected) {
+      const runnable = this.findRunnableRow(row);
+      if (runnable !== row) {
+        this.rerunReplacedChildren = true;
+      }
+      byTestId.set(runnable.result.TestId, runnable);
+    }
+
+    const tests = Array.from(byTestId.values());
+    const finished = tests.filter(row => !this.isPending(row));
+
+    this.rerunRows = finished;
+    this.rerunSkippedPending = tests.length - finished.length;
+    this.rerunRevision = this.testsRunDetails?.Revision ? 'same' : 'latest';
+    this.rerunName = this.defaultRerunName();
+    this.rerunInProgress = false;
+    this.rerunErrorMessage = null;
+    this.rerunProblems = [];
+    this.showRerunDialog = true;
+  }
+
+  /** The row of the test that actually runs: the row itself, or the top-most parent of a child test. */
+  private findRunnableRow(row: TestsRunResultDescriptionRow): TestsRunResultDescriptionRow {
+    let current = row;
+    for (let depth = 0; current.result.TestParentTestId && depth < 10; depth++) {
+      const parent = this.testsRunResultsRows.find(candidate => candidate.result.TestId === current.result.TestParentTestId);
+      if (!parent) {
+        break; // parent is not in this run's results; the backend resolves it
+      }
+      current = parent;
+    }
+    return current;
+  }
+
+  private isPending(row: TestsRunResultDescriptionRow): boolean {
+    const status = (row.result.Status || '').toLowerCase();
+    return status === 'queued' || status === 'running';
+  }
+
+  private defaultRerunName(): string {
+    const name = this.testsRunDetails?.Name || `Run ${this.testsRunId}`;
+    return /\(rerun\)$/.test(name) ? name : `${name} (rerun)`;
+  }
+
+  get rerunCommit(): string {
+    return (this.testsRunDetails?.Revision || '').slice(0, 8);
+  }
+
+  confirmRerun(): void {
+    if (this.rerunRows.length === 0 || this.rerunInProgress) {
+      return;
+    }
+
+    this.rerunInProgress = true;
+    this.rerunErrorMessage = null;
+    this.rerunProblems = [];
+
+    const testResultIds = this.rerunRows.map(row => row.result.Id);
+
+    this.testsApiHttpClientService.rerunTests(testResultIds, this.rerunRevision, this.rerunName.trim()).subscribe({
+      next: (testsRun) => {
+        this.rerunInProgress = false;
+        this.showRerunDialog = false;
+        // Straight to the new run: that is where the tests can be watched.
+        this.router.navigate(['/tests-run-results', testsRun.Id]);
+      },
+      error: (error: any) => {
+        console.error('Error rerunning tests:', error);
+        this.rerunInProgress = false;
+        this.rerunErrorMessage = error?.error?.error || 'The tests could not be scheduled.';
+        this.rerunProblems = error?.error?.invalidTests || error?.error?.pendingTests || [];
+      }
+    });
+  }
+
+  closeRerunDialog(): void {
+    if (this.rerunInProgress) {
+      return; // the request is on its way; the dialog closes when it answers
+    }
+    this.showRerunDialog = false;
   }
 
   // --- Rebaseline -------------------------------------------------------------

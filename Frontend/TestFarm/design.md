@@ -137,6 +137,15 @@ sorting, searching and plain text use `describeRunSuite()` from
 `models/tests-run-kind.ts`. Suite statistics are offered only for runs that
 have a suite.
 
+A rerun (tests picked on a run's page and run again) is a TEMP run with
+`SourceTestsRunId` set. The run page shows "Rerun of" with a link to the source
+run, and the source run lists its "Reruns"; pass `[sourceRunId]` to
+`<app-suite-label>` so the TEMP tag says what it is a rerun of.
+
+Radio options that each need a line of explanation are a `.choice` list
+(`_forms.css`): a `<label class="choice">` with the radio, a `.choice-title`
+and a `.choice-hint`. The checked option is outlined in the accent colour.
+
 "Branch" on a tests run always means the branch of the **tests repository**
 (`TestsRun.Branch`, with the pinned commit in `Revision`). The tested build has
 its own branch on the artifact — label the run's one "Tests branch" wherever

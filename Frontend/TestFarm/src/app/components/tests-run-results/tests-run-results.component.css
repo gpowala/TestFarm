@@ -1,5 +1,66 @@
 /* Tables, dialogs, the donut and the progress meter are shared styles
-   (src/styles/). Page-unique: the rebaseline progress list. */
+   (src/styles/). Page-unique: the rebaseline progress list and the list of
+   tests in the rerun dialog. */
+
+.dialog-lead {
+  margin: 0 0 0.9rem;
+  color: var(--tf-text-2);
+  font-size: var(--tf-fs-sm);
+  line-height: 1.55;
+}
+
+.rerun-list {
+  max-height: 200px;
+  margin-bottom: 1.15rem;
+  overflow-y: auto;
+  border: 1px solid var(--tf-border);
+  border-radius: var(--tf-radius-md);
+  background: var(--tf-surface-inset);
+}
+
+.rerun-item {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.5rem 0.9rem;
+  border-bottom: 1px solid var(--tf-border);
+}
+
+.rerun-item:last-child {
+  border-bottom: none;
+}
+
+.rerun-name {
+  color: var(--tf-text);
+  font-size: var(--tf-fs-sm);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.rerun-path {
+  color: var(--tf-text-3);
+  font-family: var(--tf-font-mono);
+  font-size: var(--tf-fs-xs);
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+
+.rerun-list + .notice,
+.notice + .form-field,
+.form-field + .notice {
+  margin-top: 0.9rem;
+}
+
+.notice + .form-field {
+  margin-top: 1.15rem;
+}
+
+.notice-list {
+  margin: 0.5rem 0 0;
+  padding-left: 1.1rem;
+  font-weight: 400;
+}
 
 .rebaseline-list {
   max-height: 320px;

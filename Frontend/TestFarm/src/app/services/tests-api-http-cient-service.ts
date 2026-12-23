@@ -66,6 +66,16 @@ export class TestsApiHttpClientService {
         });
     }
 
+    // Runs the tests behind the given results of one run again, as a new TEMP run linked to that run.
+    // revision 'same' uses the commit the source run was pinned to, 'latest' the head of its branch.
+    rerunTests(testResultIds: number[], revision: 'same' | 'latest', testRunName: string): Observable<TestsRunDescription> {
+        return this.http.post<TestsRunDescription>(`${environment.baseApiUrl}/rerun-tests`, {
+            TestResultIds: testResultIds,
+            Revision: revision,
+            TestRunName: testRunName
+        });
+    }
+
     // Rebaseline the given failed test results and stream live progress. The backend responds with
     // newline-delimited JSON; we read the stream and emit each parsed event. HttpClient does not
     // cleanly surface incremental text, so we use fetch + ReadableStream here.
