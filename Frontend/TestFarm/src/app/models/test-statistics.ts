@@ -6,7 +6,8 @@ export interface TestInfo {
     name: string;
     path: string;
     repositoryName: string;
-    suiteName: string;
+    /** Suites the test ran in during the period. A test is one test across suites. */
+    suiteNames?: string[];
     owner: string;
     type: string;
 }
@@ -16,7 +17,8 @@ export interface TestRunInfo {
     name: string;
     gridName: string;
     repositoryName: string;
-    suiteName: string;
+    /** Suite the run was scheduled with; null for a run that was not scheduled from a suite. */
+    suiteName: string | null;
     /** Tests branch and pinned commit of the run. */
     branch?: string;
     revision?: string | null;

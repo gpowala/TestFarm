@@ -176,6 +176,7 @@ export class TestStatisticsDialogComponent implements OnInit, AfterViewInit, OnD
       foot: index => [
         `${stats[index].diffStatistics.passing} of ${stats[index].diffStatistics.total} diffs passing`,
         `Result: ${stats[index].testResultStatus}`,
+        ...(stats[index].testRun.suiteName ? [`Suite: ${stats[index].testRun.suiteName}`] : []),
         `Tests branch: ${describeTestsBranch(stats[index].testRun.branch, stats[index].testRun.revision)}`
       ]
     });

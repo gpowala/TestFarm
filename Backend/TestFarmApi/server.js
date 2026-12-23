@@ -609,7 +609,7 @@ app.get('/tests-run-results/:testsRunId', async (req, res) => {
         {
           model: Test,
           as: 'Test',
-          attributes: ['Name', 'RepositoryName', 'SuiteName', 'Path', 'Owner', 'ParentTestId', 'Type']
+          attributes: ['Name', 'RepositoryName', 'Path', 'Owner', 'ParentTestId', 'Type']
         },
         {
           model: TestResultDiff,
@@ -626,7 +626,9 @@ app.get('/tests-run-results/:testsRunId', async (req, res) => {
       TestId: result.TestId,
       TestName: result.Test.Name,
       TestRepositoryName: result.Test.RepositoryName,
-      TestSuiteName: result.Test.SuiteName,
+      // A test no longer belongs to a suite (it is identified by repository and path); the suite of a
+      // result is the one its run was scheduled with - null for a run that was not scheduled from a suite.
+      TestSuiteName: testsRun.SuiteName,
       TestPath: result.Test.Path,
       TestOwner: result.Test.Owner,
       TestParentTestId: result.Test.ParentTestId,
@@ -797,6 +799,10 @@ app.get('/tests-run-details/:testsRunId', async (req, res) => {
  *                     type: integer
  *                   TestRunName:
  *                     type: string
+ *                   TestRunSuiteName:
+ *                     type: string
+ *                     nullable: true
+ *                     description: Suite the run was scheduled with
  *                   TestRunBranch:
  *                     type: string
  *                   TestRunRevision:
@@ -828,7 +834,7 @@ app.get('/test-history/:testId', async (req, res) => {
       include: [{
         model: TestRun,
         as: 'TestRun',
-        attributes: ['Name', 'Branch', 'Revision']
+        attributes: ['Name', 'SuiteName', 'Branch', 'Revision']
       }],
       order: [['ExecutionStartTimestamp', 'DESC']]
     });
@@ -837,6 +843,8 @@ app.get('/test-history/:testId', async (req, res) => {
       Id: result.Id,
       TestRunId: result.TestRunId,
       TestRunName: result.TestRun.Name,
+      // The history of a test spans every suite it ran in, so each entry says which one.
+      TestRunSuiteName: result.TestRun.SuiteName,
       TestRunBranch: result.TestRun.Branch,
       TestRunRevision: result.TestRun.Revision,
       Status: result.Status,

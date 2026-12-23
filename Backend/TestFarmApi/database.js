@@ -327,10 +327,14 @@ const Test = sequelize.define('Test', {
     autoIncrement: true,
     allowNull: false
   },
+  // A test is identified by RepositoryName + Path; a child test (ParentTestId set) by ParentTestId + Name.
+  // Both are enforced by unique indexes created in a migration - see tests-identity.js.
   RepositoryName: {
     type: DataTypes.STRING,
     allowNull: true
   },
+  // Not used any more. A test used to belong to the suite it was first scheduled with; rows created
+  // since tests are identified across suites have NULL here. The suite of a result is its run's.
   SuiteName: {
     type: DataTypes.STRING,
     allowNull: true

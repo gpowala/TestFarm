@@ -2,6 +2,8 @@ export interface TestHistoryResult {
     Id: number;
     TestRunId: number;
     TestRunName: string;
+    /** Suite the run was scheduled with; null for a run that was not scheduled from a suite. */
+    TestRunSuiteName?: string | null;
     TestRunBranch?: string;
     TestRunRevision?: string | null;
     Status: string;

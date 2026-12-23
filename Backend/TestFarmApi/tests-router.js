@@ -9,7 +9,8 @@ const router = express.Router();
 const { appSettings } = require('./appsettings');
 const { Artifact, MicroJobsQueue, Benchmark, BenchmarksRun, BenchmarkResult, Test, TestRun, TestResult, TestResultDiff, TestResultsTempDirArchive, Repository, sequelize } = require('./database');
 const { sendTestRunCompletionMessageToTeams } = require('./notifications');
-const { BranchError, normalizeBranchName, redactRepositorySecrets, newCloneDir, removeDir, cloneBranchSparse } = require('./tests-repository');
+const { DEFAULT_BRANCH, BranchError, normalizeBranchName, redactRepositorySecrets, newCloneDir, removeDir, cloneBranchSparse } = require('./tests-repository');
+const { findOrCreateTest, findOrCreateChildTest } = require('./tests-identity');
 const { describeTestDescriptionProblems } = require('./test-description');
 const { completeTestResult } = require('./tests-completion');
 
@@ -159,8 +160,9 @@ router.post('/schedule-tests-run', async (req, res) => {
           throw Error('test.testfarm has no "name"');
         }
 
-        let test = await Test.findOne({ where: {RepositoryName: RepositoryName, SuiteName: SuiteName, Path: testPath, Name: testConfig.name} })
-                ?? await Test.create({ RepositoryName: RepositoryName, SuiteName: SuiteName, Path: testPath,  Name: testConfig.name, Owner: testConfig.owner, Type: testConfig.type || 'native', CreationTimestamp: new Date() });
+        // One test per path of the repository, whatever suite it is scheduled with (see tests-identity.js).
+        // Its name, owner and type follow test.testfarm of the default branch only.
+        let test = await findOrCreateTest(RepositoryName, testPath, testConfig, { refreshDescription: branch === DEFAULT_BRANCH });
 
         // A description no executor can run becomes a visible 'error' result with the reason, not a job:
         // silently leaving the test out would let the run pass without it.
@@ -224,31 +226,9 @@ router.post('/add-child-test-to-run', async (req, res) => {
     const testsRun = parentTestResult.TestRun;
     const parentTest = parentTestResult.Test;
 
-    // Derive all values from parent Test
-    const RepositoryName = parentTest.RepositoryName;
-    const SuiteName = parentTest.SuiteName;
-    const Path = parentTest.Path;
-    const Owner = parentTest.Owner;
-    const Type = parentTest.Type;
-    const ParentTestId = parentTest.Id;
-
-    // Find or create the Test
-    let test = await Test.findOne({
-      where: { RepositoryName, SuiteName, Path, Name }
-    });
-
-    if (!test) {
-      test = await Test.create({
-        RepositoryName,
-        SuiteName,
-        Path,
-        Name,
-        Owner,
-        ParentTestId,
-        Type,
-        CreationTimestamp: new Date()
-      });
-    }
+    // A child test is identified by its parent and its name (see tests-identity.js); everything else is
+    // taken from the parent.
+    const test = await findOrCreateChildTest(parentTest, Name);
 
     // Check if TestResult already exists for this TestRun and Test combination
     const existingTestResult = await TestResult.findOne({
@@ -911,7 +891,9 @@ router.get('/test/:testId/statistics', async (req, res) => {
         name: test.Name,
         path: test.Path,
         repositoryName: test.RepositoryName,
-        suiteName: test.SuiteName,
+        // The test is one test across suites; these are the suites it ran in during the period, oldest
+        // first. Each entry of `statistics` carries the suite of its own run.
+        suiteNames: [...new Set(statistics.map(entry => entry.testRun.suiteName).filter(Boolean))],
         owner: test.Owner,
         type: test.Type
       },

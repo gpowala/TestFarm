@@ -3,6 +3,7 @@
         <thead>
             <tr>
                 <th>Run Name</th>
+                <th>Suite</th>
                 <th>Branch</th>
                 <th>Status</th>
                 <th>Execution Time</th>
@@ -13,6 +14,7 @@
             <ng-container *ngFor="let entry of testHistory">
                 <tr>
                     <td class="cell-strong">{{ entry.TestRunName }}</td>
+                    <td class="cell-muted">{{ entry.TestRunSuiteName }}</td>
                     <td class="cell-muted mono" [title]="entry.TestRunRevision ? 'Commit ' + entry.TestRunRevision : ''">{{ entry.TestRunBranch }}</td>
                     <td>
                         <span class="test-status status-{{ entry.Status }}"
@@ -27,7 +29,7 @@
                     </td>
                 </tr>
                 <tr *ngIf="entry.ShowDetails" class="row-detail">
-                    <td colspan="5" class="execution-output">
+                    <td colspan="6" class="execution-output">
                         <div [innerHTML]="entry.ExecutionOutput | consoleOutputToHtml"></div>
                     </td>
                 </tr>

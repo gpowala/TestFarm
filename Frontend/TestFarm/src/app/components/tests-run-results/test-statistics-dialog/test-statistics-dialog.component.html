@@ -26,9 +26,9 @@
             <dt>Repository</dt>
             <dd>{{ statisticsData?.test?.repositoryName }}</dd>
           </div>
-          <div class="fact">
-            <dt>Suite</dt>
-            <dd>{{ statisticsData?.test?.suiteName }}</dd>
+          <div class="fact" *ngIf="statisticsData?.test?.suiteNames?.length">
+            <dt>{{ statisticsData?.test?.suiteNames?.length === 1 ? 'Suite' : 'Suites' }}</dt>
+            <dd>{{ statisticsData?.test?.suiteNames?.join(', ') }}</dd>
           </div>
           <div class="fact">
             <dt>Owner</dt>

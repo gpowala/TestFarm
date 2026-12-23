@@ -5,7 +5,8 @@ export interface TestsRunResultDescription {
     TestId: number,
     TestName: string,
     TestRepositoryName: string,
-    TestSuiteName: string,
+    /** Suite of the run this result belongs to (a test itself is not tied to a suite). */
+    TestSuiteName: string | null,
     TestPath: string,
     TestOwner: string,
     Status: string,
