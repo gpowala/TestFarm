@@ -129,6 +129,14 @@ A status that needs explaining carries its reason in the pill's `title`
 dotted underline and a help cursor — so it is visible which pills say more. The
 long version is the test's output.
 
+A run that is an ad-hoc list of tests has no suite (`TestsRun.Kind` is `temp`,
+`SuiteName` is null). Wherever a run's suite is shown, use
+`<app-suite-label [suiteName] [kind]>`: it prints the suite name, or the TEMP
+tag (a `.tag-chip` with the explanation in its `title`) for such a run. For
+sorting, searching and plain text use `describeRunSuite()` from
+`models/tests-run-kind.ts`. Suite statistics are offered only for runs that
+have a suite.
+
 "Branch" on a tests run always means the branch of the **tests repository**
 (`TestsRun.Branch`, with the pinned commit in `Revision`). The tested build has
 its own branch on the artifact — label the run's one "Tests branch" wherever

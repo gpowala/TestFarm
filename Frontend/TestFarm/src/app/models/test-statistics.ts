@@ -19,6 +19,8 @@ export interface TestRunInfo {
     repositoryName: string;
     /** Suite the run was scheduled with; null for a run that was not scheduled from a suite. */
     suiteName: string | null;
+    /** 'suite', or 'temp' for a run of an ad-hoc list of tests. */
+    kind?: string;
     /** Tests branch and pinned commit of the run. */
     branch?: string;
     revision?: string | null;

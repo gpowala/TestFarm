@@ -129,7 +129,7 @@
                         <td class="cell cell-muted">
                           <div class="cell-inline">
 
-                            {{row.testsRun.SuiteName}}
+                            <app-suite-label [suiteName]="row.testsRun.SuiteName" [kind]="row.testsRun.Kind"></app-suite-label>
 
                           </div>
                         </td>

@@ -1,6 +1,7 @@
 import { Component, OnInit, HostListener } from '@angular/core';
 import { TestsApiHttpClientService } from '../../services/tests-api-http-cient-service';
 import { TestsRunDescription } from '../../models/tests-run-description';
+import { describeRunSuite } from '../../models/tests-run-kind';
 import { catchError, of, tap } from 'rxjs';
 
 class TestsRunDescriptionRow {
@@ -187,8 +188,9 @@ export class RunsComponent implements OnInit {
           bValue = b.testsRun.Branch ?? '';
           break;
         case 'suite':
-          aValue = a.testsRun.SuiteName;
-          bValue = b.testsRun.SuiteName;
+          // TEMP runs have no suite; they sort and search as "TEMP", which is what the column shows.
+          aValue = describeRunSuite(a.testsRun.SuiteName, a.testsRun.Kind);
+          bValue = describeRunSuite(b.testsRun.SuiteName, b.testsRun.Kind);
           break;
         case 'grid':
           aValue = a.testsRun.GridName;
@@ -265,7 +267,7 @@ export class RunsComponent implements OnInit {
           testsRun.Id?.toString() || '',
           testsRun.Name || '',
           testsRun.RepositoryName || '',
-          testsRun.SuiteName || '',
+          describeRunSuite(testsRun.SuiteName, testsRun.Kind),
           testsRun.Branch || '',
           testsRun.GridName || ''
         ].join(' ').toLowerCase();

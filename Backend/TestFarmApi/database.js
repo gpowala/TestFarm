@@ -283,6 +283,13 @@ const TestRun = sequelize.define('TestsRuns', {
     type: DataTypes.STRING(40),
     allowNull: true
   },
+  // 'suite' - scheduled from a suite of tests.testfarm (SuiteName says which one);
+  // 'temp'  - an ad-hoc list of tests picked for this run only: SuiteName is NULL and the run shows as TEMP.
+  Kind: {
+    type: DataTypes.STRING(16),
+    allowNull: false,
+    defaultValue: 'suite'
+  },
   Name: {
     type: DataTypes.STRING,
     allowNull: false

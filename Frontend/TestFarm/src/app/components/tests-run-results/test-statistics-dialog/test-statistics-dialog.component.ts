@@ -7,6 +7,7 @@ import { TestStatisticsResponse, TestStatisticsEntry } from '../../../models/tes
 import { TestsApiHttpClientService } from '../../../services/tests-api-http-cient-service';
 import { MultiSelectOption } from '../../shared/multi-select/multi-select.component';
 import { DEFAULT_TESTS_BRANCH, branchFilterOptions, describeTestsBranch } from '../tests-branch';
+import { TEMP_RUN_LABEL, isTempRun } from '../../../models/tests-run-kind';
 
 /** 07/12/26 — compact enough for an axis tick. */
 const shortDate = (value: string | number | Date) =>
@@ -134,6 +135,14 @@ export class TestStatisticsDialogComponent implements OnInit, AfterViewInit, OnD
     return stats;
   }
 
+  /** Tooltip line naming what the run was scheduled from: its suite, or that it was a TEMP run. */
+  private describeSuite(entry: TestStatisticsEntry): string[] {
+    if (isTempRun(entry.testRun.kind)) {
+      return [`${TEMP_RUN_LABEL} run (ad-hoc list of tests)`];
+    }
+    return entry.testRun.suiteName ? [`Suite: ${entry.testRun.suiteName}`] : [];
+  }
+
   private createChart(): void {
     const canvas = this.progressChartRef?.nativeElement;
     const stats = this.getFilteredStatistics();
@@ -176,7 +185,7 @@ export class TestStatisticsDialogComponent implements OnInit, AfterViewInit, OnD
       foot: index => [
         `${stats[index].diffStatistics.passing} of ${stats[index].diffStatistics.total} diffs passing`,
         `Result: ${stats[index].testResultStatus}`,
-        ...(stats[index].testRun.suiteName ? [`Suite: ${stats[index].testRun.suiteName}`] : []),
+        ...this.describeSuite(stats[index]),
         `Tests branch: ${describeTestsBranch(stats[index].testRun.branch, stats[index].testRun.revision)}`
       ]
     });

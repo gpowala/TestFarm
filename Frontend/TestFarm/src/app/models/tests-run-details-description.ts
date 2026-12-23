@@ -6,7 +6,10 @@ export interface TestsRunDetailsDescription {
   Artifacts: Artifact[];
   GridName: string;
   RepositoryName: string;
-  SuiteName: string;
+  /** Suite the run was scheduled from; null for a TEMP run. */
+  SuiteName: string | null;
+  /** 'suite', or 'temp' for a run of an ad-hoc list of tests - see tests-run-kind.ts. */
+  Kind?: string;
   /** Branch of the tests repository the run was scheduled for. */
   Branch?: string;
   /** Commit of that branch the run is pinned to; null for runs scheduled before commits were recorded. */

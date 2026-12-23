@@ -51,8 +51,9 @@
       <div class="test-item">
         <span class="test-name">Suite</span>
         <span class="kv-value">
-          {{ testsRunDetails?.SuiteName }}
-          <a class="row-action-link" data-tooltip="Suite statistics" aria-label="Suite statistics" (click)="openSuiteStatisticsDialog($event)">
+          <app-suite-label [suiteName]="testsRunDetails?.SuiteName" [kind]="testsRunDetails?.Kind"></app-suite-label>
+          <!-- Suite statistics compare runs of one suite; a TEMP run is not one of a series -->
+          <a *ngIf="testsRunDetails?.SuiteName" class="row-action-link" data-tooltip="Suite statistics" aria-label="Suite statistics" (click)="openSuiteStatisticsDialog($event)">
             <app-icon name="share"></app-icon>
           </a>
         </span>
@@ -503,7 +504,7 @@
 <app-suite-statistics-dialog
   *ngIf="showSuiteStatisticsDialog && testsRunDetails"
   [repositoryName]="testsRunDetails.RepositoryName"
-  [suiteName]="testsRunDetails.SuiteName"
+  [suiteName]="testsRunDetails.SuiteName || ''"
   (dialogClosed)="closeSuiteStatisticsDialog()">
 </app-suite-statistics-dialog>
 

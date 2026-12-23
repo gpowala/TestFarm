@@ -3,6 +3,7 @@ const axios = require('axios');
 const { sequelize, Grid, Host, TestRun, Test, TestResult, TestResultDiff, Repository } = require('./database');
 
 const { appSettings } = require('./appsettings');
+const { RUN_KIND_TEMP, TEMP_RUN_LABEL } = require('./tests-list');
 
 async function sendTestRunCompletionMessageToTeams(testRunId) {
   const testRun = await TestRun.findByPk(testRunId);
@@ -52,7 +53,11 @@ async function sendTestRunCompletionMessageToTeams(testRunId) {
 
   messageBody += `<b>Grid Name:</b> ${testRun.GridName}<br>`;
   messageBody += `<b>Repository Name:</b> ${testRun.RepositoryName}<br>`;
-  messageBody += `<b>Suite Name:</b> ${testRun.SuiteName}<br>`;
+  // An ad-hoc list of tests has no suite; say so, and how many tests it was.
+  const suiteLine = testRun.Kind === RUN_KIND_TEMP
+    ? `${TEMP_RUN_LABEL} (${statusCounts['passed'] + statusCounts['failed'] + statusCounts['error']} tests)`
+    : testRun.SuiteName;
+  messageBody += `<b>Suite Name:</b> ${suiteLine}<br>`;
   messageBody += `<b>Tests Branch:</b> ${testRun.Branch}${testRun.Revision ? ` @ ${testRun.Revision.slice(0, 8)}` : ''}<br><br>`;
 
   const errorsSummary = statusCounts.error > 0 ? ` | <b>Errors</b>: ${statusCounts.error}` : '';

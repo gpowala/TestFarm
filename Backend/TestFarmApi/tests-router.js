@@ -11,6 +11,7 @@ const { Artifact, MicroJobsQueue, Benchmark, BenchmarksRun, BenchmarkResult, Tes
 const { sendTestRunCompletionMessageToTeams } = require('./notifications');
 const { DEFAULT_BRANCH, BranchError, normalizeBranchName, redactRepositorySecrets, newCloneDir, removeDir, cloneBranchSparse } = require('./tests-repository');
 const { findOrCreateTest, findOrCreateChildTest } = require('./tests-identity');
+const { RUN_KIND_SUITE, RUN_KIND_TEMP, TestsListError, normalizeTestsList } = require('./tests-list');
 const { describeTestDescriptionProblems } = require('./test-description');
 const { completeTestResult } = require('./tests-completion');
 
@@ -100,18 +101,72 @@ router.post('/schedule-benchmarks-run', async (req, res) => {
   }
 });
 
+// Reads test.testfarm of the test at `testPath` of the clone. Throws with a message meant for whoever
+// scheduled the run when the test can not be registered at all.
+const readTestDescription = (localRepositoryDir, testPath) => {
+  const testDir = `${localRepositoryDir}/${testPath}`;
+
+  // The clone only has *.testfarm files, so a directory is there only when a description is in or below it.
+  if (!fs.existsSync(testDir) || !fs.statSync(testDir).isDirectory()) {
+    throw Error(`Test path does not exist: ${testPath}`);
+  }
+
+  const testConfigPath = `${testDir}/test.testfarm`;
+  if (!fs.existsSync(testConfigPath)) {
+    throw Error(`test.testfarm not found in ${testPath}`);
+  }
+
+  let testConfig;
+  try {
+    testConfig = JSON.parse(fs.readFileSync(testConfigPath, 'utf8'));
+  } catch (error) {
+    throw Error(`test.testfarm of ${testPath} is not valid JSON (${error.message})`);
+  }
+
+  // Without a name the test can not even be identified, so it can only be reported to the caller.
+  if (testConfig === null || typeof testConfig !== 'object' || typeof testConfig.name !== 'string' || !testConfig.name.trim()) {
+    throw Error('test.testfarm has no "name"');
+  }
+
+  return testConfig;
+};
+
+// Schedules a tests run. What to run is given in one of two ways:
+//   SuiteName  a suite of tests.testfarm on the requested branch;
+//   Tests      an ad-hoc list of test paths - a "TEMP" run, which has no suite.
 router.post('/schedule-tests-run', async (req, res) => {
   console.log('Scheduling tests run:', req.body);
 
   const { RepositoryName, SuiteName, GridName, TestRunName, Artifacts, TeamsNotificationUrl } = req.body;
 
+  const hasSuite = typeof SuiteName === 'string' && SuiteName.trim() !== '';
+  const hasTests = req.body.Tests !== undefined && req.body.Tests !== null;
+
+  if (hasSuite && hasTests) {
+    return res.status(400).json({ error: 'Send either SuiteName or Tests, not both.' });
+  }
+
+  if (!hasSuite && !hasTests) {
+    return res.status(400).json({ error: 'Nothing to run: send SuiteName (a suite of tests.testfarm) or Tests (a list of test paths).' });
+  }
+
   // Branch is optional: callers that do not send it keep getting the default branch.
   let branch;
+  let adHocTestsPaths = null;
   try {
     branch = normalizeBranchName(req.body.Branch);
+
+    if (hasTests) {
+      adHocTestsPaths = normalizeTestsList(req.body.Tests);
+    }
   } catch (error) {
-    return res.status(400).json({ error: error.message });
+    if (error instanceof BranchError || error instanceof TestsListError) {
+      return res.status(400).json({ error: error.message });
+    }
+    return res.status(500).json({ error: `Internal Server Error: ${error.message}` });
   }
+
+  const isTempRun = adHocTestsPaths !== null;
 
   let repository = null;
   let localRepositoryDir = null;
@@ -125,16 +180,45 @@ router.post('/schedule-tests-run', async (req, res) => {
     localRepositoryDir = newCloneDir('schedule', repository);
     const revision = cloneBranchSparse(repository, branch, localRepositoryDir);
 
-    const testsConfigPath = `${localRepositoryDir}/tests.testfarm`;
-    requireFileExists(testsConfigPath);
+    let requestedTestsPaths;
 
-    const testsConfig = JSON.parse(fs.readFileSync(testsConfigPath, 'utf8'));
-    const requestedSuiteConfig = testsConfig.suites.find(suite => suite.name === SuiteName);
-    const requestedTestsPaths = requestedSuiteConfig ? requestedSuiteConfig.tests : [];
+    if (isTempRun) {
+      requestedTestsPaths = adHocTestsPaths;
+
+      // Somebody picked exactly these tests, so the list is all or nothing: a run that quietly leaves one
+      // out, or carries it as an error from the start, is not the run that was asked for. A suite is
+      // different - it belongs to the repository, and one broken entry must not block the rest.
+      const invalidTests = [];
+      for (const testPath of requestedTestsPaths) {
+        try {
+          const problems = describeTestDescriptionProblems(readTestDescription(localRepositoryDir, testPath));
+          if (problems.length > 0) {
+            invalidTests.push({ path: testPath, error: `test.testfarm is invalid: ${problems.join('; ')}` });
+          }
+        } catch (error) {
+          invalidTests.push({ path: testPath, error: error.message });
+        }
+      }
+
+      if (invalidTests.length > 0) {
+        return res.status(400).json({
+          error: `${invalidTests.length} of ${requestedTestsPaths.length} tests can not be run on branch ${branch}; no run was created.`,
+          invalidTests
+        });
+      }
+    } else {
+      const testsConfigPath = `${localRepositoryDir}/tests.testfarm`;
+      requireFileExists(testsConfigPath);
+
+      const testsConfig = JSON.parse(fs.readFileSync(testsConfigPath, 'utf8'));
+      const requestedSuiteConfig = testsConfig.suites.find(suite => suite.name === SuiteName);
+      requestedTestsPaths = requestedSuiteConfig ? requestedSuiteConfig.tests : [];
+    }
 
     let testsRun = await TestRun.create({
       RepositoryName: RepositoryName,
-      SuiteName: SuiteName,
+      SuiteName: isTempRun ? null : SuiteName,
+      Kind: isTempRun ? RUN_KIND_TEMP : RUN_KIND_SUITE,
       Branch: branch,
       Revision: revision,
       GridName: GridName,
@@ -150,15 +234,7 @@ router.post('/schedule-tests-run', async (req, res) => {
 
     await Promise.all(requestedTestsPaths.map(async (testPath) => {
       try {
-        const testConfigPath = `${localRepositoryDir}/${testPath}/test.testfarm`;
-        requireFileExists(testConfigPath);
-
-        let testConfig = JSON.parse(fs.readFileSync(testConfigPath, 'utf8'));
-
-        // Without a name the test can not even be identified, so it can only be reported to the caller.
-        if (testConfig === null || typeof testConfig !== 'object' || typeof testConfig.name !== 'string' || !testConfig.name.trim()) {
-          throw Error('test.testfarm has no "name"');
-        }
+        let testConfig = readTestDescription(localRepositoryDir, testPath);
 
         // One test per path of the repository, whatever suite it is scheduled with (see tests-identity.js).
         // Its name, owner and type follow test.testfarm of the default branch only.
@@ -814,7 +890,7 @@ router.get('/test/:testId/statistics', async (req, res) => {
         {
           model: TestRun,
           as: 'TestRun',
-          attributes: ['Id', 'Name', 'GridName', 'OverallCreationTimestamp', 'OverallStatus', 'Artifacts', 'RepositoryName', 'SuiteName', 'Branch', 'Revision'],
+          attributes: ['Id', 'Name', 'GridName', 'OverallCreationTimestamp', 'OverallStatus', 'Artifacts', 'RepositoryName', 'SuiteName', 'Kind', 'Branch', 'Revision'],
           where: {
             OverallCreationTimestamp: {
               [Sequelize.Op.gte]: threeMonthsAgo
@@ -865,6 +941,7 @@ router.get('/test/:testId/statistics', async (req, res) => {
           gridName: testResult.TestRun.GridName,
           repositoryName: testResult.TestRun.RepositoryName,
           suiteName: testResult.TestRun.SuiteName,
+          kind: testResult.TestRun.Kind,
           branch: testResult.TestRun.Branch,
           revision: testResult.TestRun.Revision,
           overallStatus: testResult.TestRun.OverallStatus,

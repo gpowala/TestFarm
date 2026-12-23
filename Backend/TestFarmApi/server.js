@@ -332,6 +332,7 @@ app.get('/tests-runs', async (req, res) => {
         'Id', 
         'RepositoryName',
         'SuiteName',
+        'Kind',
         'Branch',
         'Revision',
         'GridName',
@@ -742,6 +743,8 @@ app.get('/tests-run-details/:testsRunId', async (req, res) => {
       Id: testsRun.Id,
       RepositoryName: testsRun.RepositoryName,
       SuiteName: testsRun.SuiteName,
+      // 'suite', or 'temp' for an ad-hoc list of tests (SuiteName is then null and the run shows as TEMP).
+      Kind: testsRun.Kind,
       Branch: testsRun.Branch,
       Revision: testsRun.Revision,
       Name: testsRun.Name,
@@ -803,6 +806,9 @@ app.get('/tests-run-details/:testsRunId', async (req, res) => {
  *                     type: string
  *                     nullable: true
  *                     description: Suite the run was scheduled with
+ *                   TestRunKind:
+ *                     type: string
+ *                     description: suite, or temp for a run of an ad-hoc list of tests
  *                   TestRunBranch:
  *                     type: string
  *                   TestRunRevision:
@@ -834,7 +840,7 @@ app.get('/test-history/:testId', async (req, res) => {
       include: [{
         model: TestRun,
         as: 'TestRun',
-        attributes: ['Name', 'SuiteName', 'Branch', 'Revision']
+        attributes: ['Name', 'SuiteName', 'Kind', 'Branch', 'Revision']
       }],
       order: [['ExecutionStartTimestamp', 'DESC']]
     });
@@ -845,6 +851,7 @@ app.get('/test-history/:testId', async (req, res) => {
       TestRunName: result.TestRun.Name,
       // The history of a test spans every suite it ran in, so each entry says which one.
       TestRunSuiteName: result.TestRun.SuiteName,
+      TestRunKind: result.TestRun.Kind,
       TestRunBranch: result.TestRun.Branch,
       TestRunRevision: result.TestRun.Revision,
       Status: result.Status,
