@@ -3,6 +3,8 @@ const fs = require('fs');
 const path = require('path');
 const { sequelize, Grid, Host, Repository } = require('./database');
 const { appSettings } = require('./appsettings');
+const { DEFAULT_BRANCH, BranchError, normalizeBranchName, redactRepositorySecrets } = require('./tests-repository');
+const { listBranches, listTests, withLastResults } = require('./repository-catalog');
 const express = require('express');
 const router = express.Router();
 
@@ -22,41 +24,6 @@ requireFileExists = (filePath) => {
 requireRepositoryExists = (repository) => {
   if (repository == null)
     throw Error('Repository does not exist');
-}
-
-findTestConfigFiles = (rootDir, currentDir = rootDir, results = []) => {
-  const entries = fs.readdirSync(currentDir, { withFileTypes: true });
-
-  for (const entry of entries) {
-    const entryPath = path.join(currentDir, entry.name);
-    if (entry.isDirectory()) {
-      findTestConfigFiles(rootDir, entryPath, results);
-    } else if (entry.isFile() && entry.name === 'test.testfarm') {
-      results.push(entryPath);
-    }
-  }
-
-  return results;
-}
-
-findFilesByName = (rootDir, fileName, currentDir = rootDir, results = []) => {
-  const entries = fs.readdirSync(currentDir, { withFileTypes: true });
-
-  for (const entry of entries) {
-    const entryPath = path.join(currentDir, entry.name);
-    if (entry.isDirectory()) {
-      findFilesByName(rootDir, fileName, entryPath, results);
-    } else if (entry.isFile() && entry.name === fileName) {
-      results.push(entryPath);
-    }
-  }
-
-  return results;
-}
-
-findTestsRootDirs = (rootDir) => {
-  const rootFiles = findFilesByName(rootDir, 'tests.testfarm');
-  return rootFiles.map(filePath => path.dirname(filePath));
 }
 
 /**
@@ -248,6 +215,37 @@ router.post('/add-repository', async (req, res) => {
     }
   });
 
+  // Branches of a repository and the commit each points at, the default branch first. Asked from the
+  // remote directly - no clone - so it is fast enough to fill a branch picker.
+  router.get('/repository-branches', async (req, res) => {
+    const { name } = req.query;
+
+    if (!name) {
+      return res.status(400).json({ error: 'Repository name is required' });
+    }
+
+    let repository = null;
+    try {
+      repository = await Repository.findOne({ where: { Name: name } });
+      if (!repository) {
+        return res.status(404).json({ error: `Repository "${name}" does not exist.` });
+      }
+
+      const { defaultBranch, branches } = await listBranches(repository);
+
+      res.status(200).json({ repositoryName: repository.Name, defaultBranch, branches });
+    } catch (error) {
+      const details = redactRepositorySecrets(error.message, repository);
+      console.error('Error fetching repository branches:', details);
+      res.status(500).json({ error: 'Internal Server Error', details });
+    }
+  });
+
+  // Tests of a repository on a branch: every test.testfarm found there, with what TestFarm knows about
+  // the test (its id and most recent result). Without `branch` the repository's default branch is used.
+  //
+  // The list is read from a clone the first time a commit is asked for and from memory afterwards (see
+  // repository-catalog.js), so the first request for a new commit takes as long as a clone.
   router.get('/repository-tests', async (req, res) => {
     const { name } = req.query;
 
@@ -255,45 +253,37 @@ router.post('/add-repository', async (req, res) => {
       return res.status(400).json({ error: 'Repository name is required' });
     }
 
-    const localRepositoryDir = `${appSettings.storage.repositories}/${name}`;
-
+    let repository = null;
     try {
-      let repository = await Repository.findOne({ where: { Name: name } });
-      requireRepositoryExists(repository);
-
-      cloneSparseRepository(repository, localRepositoryDir);
-
-      const testsRootDirs = findTestsRootDirs(localRepositoryDir);
-      if (testsRootDirs.length === 0) {
-        throw Error('tests.testfarm file not found in repository');
+      repository = await Repository.findOne({ where: { Name: name } });
+      if (!repository) {
+        return res.status(404).json({ error: `Repository "${name}" does not exist.` });
       }
 
-      const testsRootDir = testsRootDirs.sort()[0];
-      const testConfigFiles = findTestConfigFiles(localRepositoryDir);
-      const tests = [];
-
-      for (const testConfigPath of testConfigFiles) {
-        const testConfig = JSON.parse(fs.readFileSync(testConfigPath, 'utf8'));
-        const relativePath = path
-          .relative(testsRootDir, path.dirname(testConfigPath))
-          .replace(/\\/g, '/');
-
-        tests.push({
-          name: testConfig.name,
-          description: testConfig.description,
-          owner: testConfig.owner,
-          type: testConfig.type || 'native',
-          relativePath: relativePath
-        });
+      let branch;
+      if (req.query.branch === undefined || String(req.query.branch).trim() === '') {
+        branch = (await listBranches(repository)).defaultBranch || DEFAULT_BRANCH;
+      } else {
+        branch = normalizeBranchName(req.query.branch);
       }
 
-      res.status(200).json({ repositoryName: name, tests });
+      const { revision, tests } = await listTests(repository, branch);
+      const listed = await withLastResults(repository.Name, tests);
+
+      res.status(200).json({
+        repositoryName: repository.Name,
+        branch,
+        revision,
+        tests: listed
+      });
     } catch (error) {
-      console.error('Error fetching repository tests:', error);
-      res.status(500).json({ error: 'Internal Server Error', details: error.message });
-    } finally {
-      if (fs.existsSync(localRepositoryDir))
-        fs.rmdirSync(localRepositoryDir, { recursive: true });
+      if (error instanceof BranchError) {
+        return res.status(400).json({ error: error.message });
+      }
+      // A failed git command carries the clone URL (with the repository token) in its message.
+      const details = redactRepositorySecrets(error.message, repository);
+      console.error('Error fetching repository tests:', details);
+      res.status(500).json({ error: 'Internal Server Error', details });
     }
   });
   

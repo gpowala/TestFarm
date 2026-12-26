@@ -62,7 +62,8 @@
                            {{row.repository.Id}}
                         </td>
                         <td class="cell">
-                          <span class="cell-strong">{{row.repository.Name}}</span>
+                          <!-- The repository's page: its tests, branch by branch -->
+                          <a class="row-link" [routerLink]="['/repositories', row.repository.Name]" (click)="$event.stopPropagation();">{{row.repository.Name}}</a>
                         </td>
                         <td class="cell mono">
                           <a [href]="row.repository.Url" target="_blank" class="row-link" (click)="$event.stopPropagation();">

@@ -9,6 +9,7 @@ import { GridsComponent } from './components/grids/grids.component';
 import { RunsComponent } from './components/runs/runs.component';
 import { TestsRunResultsComponent } from './components/tests-run-results/tests-run-results.component';
 import { RepositoriesComponent } from './components/repositories/repositories.component';
+import { RepositoryTestsComponent } from './components/repository-tests/repository-tests.component';
 import { ArtifactsComponent } from './components/artifacts/artifacts.component';
 import { BenchmarksRunResultsComponent } from './components/benchmarks-run-results/benchmarks-run-results.component';
 import { BenchmarksRunsComponent } from './components/benchmarks-runs/benchmarks-runs.component';
@@ -24,6 +25,7 @@ const routes: Routes = [
   {path: 'confirm-email/:token', component: ConfirmEmailComponent},
   {path: 'artifacts', component: BuildsComponent, canActivate: [AuthGuard]},
   {path: 'repositories', component: RepositoriesComponent, canActivate: [AuthGuard]},
+  {path: 'repositories/:repositoryName', component: RepositoryTestsComponent, canActivate: [AuthGuard]},
   {path: 'tests', component: TestsComponent, canActivate: [AuthGuard]},
   {path: 'benchmarks', component: BenchmarksComponent, canActivate: [AuthGuard]},
   {path: 'groups', component: GroupsComponent, canActivate: [AuthGuard]},

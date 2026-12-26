@@ -137,6 +137,15 @@ sorting, searching and plain text use `describeRunSuite()` from
 `models/tests-run-kind.ts`. Suite statistics are offered only for runs that
 have a suite.
 
+A repository's name in the Repositories list opens its page
+(`/repositories/:name`, `RepositoryTestsComponent`): the tests on one of its
+branches with the last result of each. The branch is in the address
+(`?branch=`); the branch picker is a `.tf-dropdown` whose menu lists every
+branch with its short commit. Tests that never ran say "Not run yet" and have
+no History or statistics; a `test.testfarm` that cannot be executed is listed
+with a warning icon whose `title` says what is wrong. A sorted column shows a
+chevron (down = ascending) set from the template, not by rewriting the SVG.
+
 A rerun (tests picked on a run's page and run again) is a TEMP run with
 `SourceTestsRunId` set. The run page shows "Rerun of" with a link to the source
 run, and the source run lists its "Reruns"; pass `[sourceRunId]` to

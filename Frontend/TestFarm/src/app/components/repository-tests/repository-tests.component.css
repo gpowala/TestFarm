@@ -1,0 +1,125 @@
+/* The table, toolbar, pills and states are shared styles (src/styles/).
+   Page-unique: the branch picker and the summary beside the search field. */
+
+.toolbar-note {
+  color: var(--tf-text-3);
+  font-size: var(--tf-fs-sm);
+  white-space: nowrap;
+}
+
+/* ---- Branch picker -------------------------------------------------------- */
+.branch-trigger {
+  min-width: 200px;
+  max-width: 340px;
+}
+
+.branch-trigger-label {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.branch-trigger-caption {
+  color: var(--tf-text-3);
+  font-size: var(--tf-fs-xs);
+}
+
+.branch-menu {
+  min-width: 320px;
+  max-width: min(520px, 90vw);
+}
+
+.branch-filter {
+  width: 100%;
+  margin-bottom: 0.4rem;
+}
+
+.branch-item {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  width: 100%;
+}
+
+.branch-item.selected {
+  background: var(--tf-accent-soft);
+  color: var(--tf-accent);
+}
+
+.branch-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: left;
+}
+
+.branch-commit {
+  color: var(--tf-text-3);
+  font-size: var(--tf-fs-xs);
+}
+
+.branch-none {
+  padding: 0.6rem 0.75rem;
+  color: var(--tf-text-3);
+  font-size: var(--tf-fs-sm);
+}
+
+/* ---- States --------------------------------------------------------------- */
+.empty-state-note {
+  color: var(--tf-text-disabled);
+  font-size: var(--tf-fs-xs);
+}
+
+.tests-error {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+/* ---- Table ---------------------------------------------------------------- */
+/* The sorted column shows a chevron: down for ascending is the house reading
+   ("smallest on top"), flipped for descending. */
+.icon-sort.sorted ::ng-deep svg {
+  opacity: 1;
+}
+
+.icon-sort.descending {
+  transform: rotate(180deg);
+}
+
+.test-problem {
+  display: inline-flex;
+  color: var(--tf-run);
+  cursor: help;
+}
+
+.last-run {
+  font-family: var(--tf-font-mono);
+  font-size: var(--tf-fs-xs);
+  font-weight: 400;
+  white-space: nowrap;
+}
+
+/* The path is the one column that may give way: it can be long, and unlike the
+   other values it still reads when broken (at any character - paths have no
+   spaces to break at). */
+.path-cell {
+  min-width: 180px;
+  overflow-wrap: anywhere;
+}
+
+/* Short values that read badly when broken over two lines (an owner, a type) */
+.nowrap {
+  white-space: nowrap;
+}
+
+.never-ran {
+  font-size: var(--tf-fs-sm);
+}
