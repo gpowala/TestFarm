@@ -3,14 +3,21 @@ import { ActivatedRoute, Router } from '@angular/router';
 import { Subscription, combineLatest } from 'rxjs';
 import { RepositoriesApiHttpClientService } from '../../services/repositories-api-http-cient-service';
 import { RepositoryBranch, RepositoryTest } from '../../models/repository-tests';
+import { ChangeTagsResponse } from '../../models/test-tags';
+import { MultiSelectOption } from '../shared/multi-select/multi-select.component';
+import { TagsDialogTest } from '../shared/tags-dialog/tags-dialog.component';
+
+/** Filter value standing for "tests without any tag". Not a possible tag: tags have no spaces. */
+const UNTAGGED = '(no tags)';
 
 class RepositoryTestRow {
   showHistory = false;
+  selected = false;
 
   constructor(public test: RepositoryTest) {}
 }
 
-type SortColumn = 'path' | 'name' | 'owner' | 'type' | 'result';
+type SortColumn = 'path' | 'name' | 'owner' | 'result';
 
 /**
  * A tests repository as TestFarm sees it: the tests on one of its branches, each with its last result.
@@ -49,6 +56,16 @@ export class RepositoryTestsComponent implements OnInit, OnDestroy {
   showBranchMenu = false;
   branchFilter = '';
 
+  /** Tags present on the listed tests, plus "(no tags)"; which of them are shown. */
+  tagOptions: MultiSelectOption[] = [];
+  selectedTags: string[] = [];
+
+  showActionsMenu = false;
+
+  // Tags dialog
+  showTagsDialog = false;
+  tagsDialogTests: TagsDialogTest[] = [];
+
   // Statistics dialog
   showStatisticsDialog = false;
   statisticsTestId: number | null = null;
@@ -73,7 +90,9 @@ export class RepositoryTestsComponent implements OnInit, OnDestroy {
       // Whatever was open belongs to the list that is about to be replaced (the back button can change
       // the branch underneath an open dialog).
       this.closeStatistics();
+      this.closeTagsDialog();
       this.showBranchMenu = false;
+      this.showActionsMenu = false;
 
       if (repositoryName !== this.repositoryName) {
         this.repositoryName = repositoryName;
@@ -124,8 +143,9 @@ export class RepositoryTestsComponent implements OnInit, OnDestroy {
       next: response => {
         this.branch = response.branch;
         this.revision = response.revision;
-        this.rows = response.tests.map(test => new RepositoryTestRow(test));
+        this.rows = response.tests.map(test => new RepositoryTestRow({ ...test, tags: test.tags ?? [] }));
         this.loading = false;
+        this.rebuildTagOptions(true);
         this.applyFilterAndSort();
       },
       error: error => {
@@ -178,12 +198,128 @@ export class RepositoryTestsComponent implements OnInit, OnDestroy {
   onDocumentClick(event: MouseEvent): void {
     if (!(event.target as HTMLElement).closest('.tf-dropdown')) {
       this.showBranchMenu = false;
+      this.showActionsMenu = false;
     }
   }
 
   @HostListener('document:keydown.escape')
   onEscape(): void {
     this.showBranchMenu = false;
+    this.showActionsMenu = false;
+  }
+
+  // --- selection --------------------------------------------------------------
+
+  /** A test can be tagged once it can be registered, and that needs the name from its test.testfarm. */
+  canTag(test: RepositoryTest): boolean {
+    return !!test.name;
+  }
+
+  get selectedRows(): RepositoryTestRow[] {
+    return this.filteredRows.filter(row => row.selected);
+  }
+
+  get selectedCount(): number {
+    return this.selectedRows.length;
+  }
+
+  get selectableRows(): RepositoryTestRow[] {
+    return this.filteredRows.filter(row => this.canTag(row.test));
+  }
+
+  get allRowsSelected(): boolean {
+    const selectable = this.selectableRows;
+    return selectable.length > 0 && selectable.every(row => row.selected);
+  }
+
+  toggleSelectAll(event: Event): void {
+    const checked = (event.target as HTMLInputElement).checked;
+    this.selectableRows.forEach(row => row.selected = checked);
+  }
+
+  toggleActionsMenu(): void {
+    this.showActionsMenu = !this.showActionsMenu;
+    this.showBranchMenu = false;
+  }
+
+  // --- tags -------------------------------------------------------------------
+
+  tagSelected(): void {
+    this.showActionsMenu = false;
+    this.openTagsDialog(this.selectedRows);
+  }
+
+  openTagsDialog(rows: RepositoryTestRow[]): void {
+    const taggable = rows.filter(row => this.canTag(row.test));
+    if (taggable.length === 0) {
+      return;
+    }
+
+    this.tagsDialogTests = taggable.map(row => ({
+      testId: row.test.testId,
+      path: row.test.path,
+      name: this.displayName(row.test),
+      tags: row.test.tags
+    }));
+    this.showTagsDialog = true;
+  }
+
+  closeTagsDialog(): void {
+    this.showTagsDialog = false;
+    this.tagsDialogTests = [];
+  }
+
+  /** The backend answered with the tags of every changed test - and the id of each, new for a test it just registered. */
+  onTagsChanged(response: ChangeTagsResponse): void {
+    const changed = new Map(response.tests.map(test => [test.path.toLowerCase(), test]));
+
+    for (const row of this.rows) {
+      const update = changed.get(row.test.path.toLowerCase());
+      if (update) {
+        row.test.tags = update.tags;
+        row.test.testId = update.testId;
+      }
+    }
+
+    this.rebuildTagOptions(false);
+    this.applyFilterAndSort();
+  }
+
+  /**
+   * Rebuilds the tag filter from the tags the listed tests carry. A fresh list shows everything; after a
+   * change the user's choice is kept and tags that are new are shown too, so a test does not vanish at
+   * the moment it is tagged.
+   */
+  private rebuildTagOptions(reset: boolean): void {
+    const before = new Set(this.tagOptions.map(option => option.value));
+    const showedAll = this.selectedTags.length === this.tagOptions.length;
+
+    const tags = Array.from(new Set(this.rows.flatMap(row => row.test.tags))).sort();
+    this.tagOptions = [...tags.map(tag => ({ value: tag, label: tag })), { value: UNTAGGED, label: UNTAGGED }];
+
+    if (reset || showedAll) {
+      this.selectedTags = this.tagOptions.map(option => option.value);
+    } else {
+      const available = new Set(this.tagOptions.map(option => option.value));
+      this.selectedTags = [
+        ...this.selectedTags.filter(tag => available.has(tag)),
+        ...this.tagOptions.map(option => option.value).filter(tag => !before.has(tag))
+      ];
+    }
+  }
+
+  onTagFilterChange(selected: string[]): void {
+    this.selectedTags = selected;
+    this.applyFilterAndSort();
+  }
+
+  private matchesTagFilter(test: RepositoryTest): boolean {
+    if (this.selectedTags.length === this.tagOptions.length) {
+      return true;
+    }
+    return test.tags.length === 0
+      ? this.selectedTags.includes(UNTAGGED)
+      : test.tags.some(tag => this.selectedTags.includes(tag));
   }
 
   // --- table ------------------------------------------------------------------
@@ -213,9 +349,12 @@ export class RepositoryTestsComponent implements OnInit, OnDestroy {
   private applyFilterAndSort(): void {
     const term = this.searchTerm.trim().toLowerCase();
 
-    const rows = term
-      ? this.rows.filter(row => this.searchText(row.test).includes(term))
-      : [...this.rows];
+    const rows = this.rows.filter(row =>
+      this.matchesTagFilter(row.test) && (!term || this.searchText(row.test).includes(term)));
+
+    // What is hidden is not selected: an action on "the selected tests" must not reach tests out of sight.
+    const visible = new Set(rows);
+    this.rows.forEach(row => { if (!visible.has(row)) { row.selected = false; } });
 
     const direction = this.sortDirection === 'asc' ? 1 : -1;
     rows.sort((a, b) => {
@@ -231,7 +370,7 @@ export class RepositoryTestsComponent implements OnInit, OnDestroy {
   }
 
   private searchText(test: RepositoryTest): string {
-    return [test.path, test.name, test.owner, test.type, test.lastResult?.status]
+    return [test.path, test.name, test.owner, test.type, test.lastResult?.status, ...test.tags]
       .filter(value => !!value)
       .join(' ')
       .toLowerCase();
@@ -241,7 +380,6 @@ export class RepositoryTestsComponent implements OnInit, OnDestroy {
     switch (this.sortColumn) {
       case 'name': return (test.name || '').toLowerCase();
       case 'owner': return (test.owner || '').toLowerCase();
-      case 'type': return (test.type || '').toLowerCase();
       // Tests that never ran sort together, after every status.
       case 'result': return test.lastResult ? test.lastResult.status.toLowerCase() : '\uffff';
       default: return test.path.toLowerCase();
@@ -250,6 +388,11 @@ export class RepositoryTestsComponent implements OnInit, OnDestroy {
 
   get testsWithProblems(): number {
     return this.rows.filter(row => row.test.problems.length > 0).length;
+  }
+
+  /** Folders of a path, so the template can allow a line break after each slash. */
+  pathSegments(path: string): string[] {
+    return path.split('/');
   }
 
   /** Name to show for a test: what test.testfarm says, or its folder when that could not be read. */

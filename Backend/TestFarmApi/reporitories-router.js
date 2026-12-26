@@ -5,6 +5,7 @@ const { sequelize, Grid, Host, Repository } = require('./database');
 const { appSettings } = require('./appsettings');
 const { DEFAULT_BRANCH, BranchError, normalizeBranchName, redactRepositorySecrets } = require('./tests-repository');
 const { listBranches, listTests, withLastResults } = require('./repository-catalog');
+const { withTags } = require('./tests-tags');
 const express = require('express');
 const router = express.Router();
 
@@ -242,7 +243,7 @@ router.post('/add-repository', async (req, res) => {
   });
 
   // Tests of a repository on a branch: every test.testfarm found there, with what TestFarm knows about
-  // the test (its id and most recent result). Without `branch` the repository's default branch is used.
+  // the test (its id, its tags and its most recent result). Without `branch` the repository's default branch is used.
   //
   // The list is read from a clone the first time a commit is asked for and from memory afterwards (see
   // repository-catalog.js), so the first request for a new commit takes as long as a clone.
@@ -268,7 +269,7 @@ router.post('/add-repository', async (req, res) => {
       }
 
       const { revision, tests } = await listTests(repository, branch);
-      const listed = await withLastResults(repository.Name, tests);
+      const listed = await withTags(await withLastResults(repository.Name, tests));
 
       res.status(200).json({
         repositoryName: repository.Name,

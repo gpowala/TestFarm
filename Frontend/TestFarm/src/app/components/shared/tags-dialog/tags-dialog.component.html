@@ -1,0 +1,79 @@
+<div class="confirmation-overlay" (click)="close()">
+  <div class="confirmation-dialog wide" (click)="$event.stopPropagation()" role="dialog" aria-modal="true" [attr.aria-label]="title">
+    <div class="confirmation-header">
+      <h3><app-icon class="icon-action" name="tag"></app-icon> {{ title }}</h3>
+      <button class="close-button" (click)="close()" [disabled]="saving" aria-label="Close">
+        <app-icon class="icon-action" name="close-sm"></app-icon>
+      </button>
+    </div>
+
+    <div class="dialog-content">
+      <div class="notice notice-log" *ngIf="skippedChildTests > 0">
+        {{ skippedChildTests === 1 ? '1 selected child test is' : skippedChildTests + ' selected child tests are' }} left out: a tag goes on the parent test.
+      </div>
+
+      <div class="notice notice-log" *ngIf="tests.length === 0">
+        None of the selected tests can be tagged.
+      </div>
+
+      <ng-container *ngIf="tests.length > 0">
+        <!-- What the selection carries now -->
+        <div class="form-field">
+          <span class="form-label">{{ tests.length === 1 ? 'On this test' : 'On these tests' }}</span>
+          <div class="tags-list" *ngIf="currentTags.length > 0; else noTags">
+            <span *ngFor="let entry of currentTags" class="tag-chip" [class.tag-removed]="entry.removed">
+              {{ entry.tag }}
+              <span class="tag-share" *ngIf="entry.count < tests.length" [title]="'On ' + entry.count + ' of the ' + tests.length + ' tests'">{{ entry.count }} of {{ tests.length }}</span>
+              <button type="button" class="tag-remove" (click)="toggleRemoved(entry)" [disabled]="saving"
+                      [attr.aria-label]="entry.removed ? 'Keep tag ' + entry.tag : 'Remove tag ' + entry.tag"
+                      [title]="entry.removed ? 'Keep' : (tests.length === 1 ? 'Remove' : 'Remove from all ' + tests.length + ' tests')">
+                <app-icon class="icon-sm" [name]="entry.removed ? 'add' : 'close'"></app-icon>
+              </button>
+            </span>
+          </div>
+          <ng-template #noTags><span class="tags-none">No tags yet.</span></ng-template>
+        </div>
+
+        <!-- What to add to every one of them -->
+        <div class="form-field">
+          <label class="form-label" for="newTagInput">{{ tests.length === 1 ? 'Add' : 'Add to all ' + tests.length + ' tests' }}</label>
+          <div class="tags-container">
+            <div class="tags-list" *ngIf="addedTags.length > 0">
+              <span *ngFor="let tag of addedTags" class="tag-chip tag-added">
+                {{ tag }}
+                <button type="button" class="tag-remove" (click)="removeAdded(tag)" [disabled]="saving" [attr.aria-label]="'Do not add tag ' + tag">
+                  <app-icon class="icon-sm" name="close"></app-icon>
+                </button>
+              </span>
+            </div>
+            <div class="tag-input-container">
+              <input id="newTagInput" type="text" class="form-input tag-input" list="repositoryTagSuggestions" autocomplete="off"
+                     [class.form-input-error]="inputError" [(ngModel)]="newTag" (keydown)="onInputKeyDown($event)" (input)="inputError = null"
+                     [disabled]="saving" placeholder="Type a tag and press Enter">
+              <datalist id="repositoryTagSuggestions">
+                <option *ngFor="let tag of openSuggestions" [value]="tag"></option>
+              </datalist>
+              <button type="button" class="add-tag-btn" (click)="addTag()" [disabled]="!newTag.trim() || saving">Add</button>
+            </div>
+            <div class="form-error" *ngIf="inputError">{{ inputError }}</div>
+          </div>
+          <div class="tags-hint">Lower case letters, digits, ".", "_" and "-". Tags already used in {{ repositoryName }} are suggested.</div>
+        </div>
+      </ng-container>
+
+      <div *ngIf="errorMessage" class="notice notice-error" role="alert">
+        {{ errorMessage }}
+        <ul class="notice-list" *ngIf="problems.length > 0">
+          <li *ngFor="let problem of problems"><span class="mono" *ngIf="problem.path">{{ problem.path }} - </span>{{ problem.error }}</li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="confirmation-actions">
+      <button class="btn btn-secondary btn-modal" (click)="close()" [disabled]="saving">Cancel</button>
+      <button class="btn btn-primary btn-modal" (click)="apply()" [disabled]="saving || tests.length === 0 || (!hasChanges && !newTag.trim())">
+        {{ saving ? 'Saving…' : 'Apply' }}
+      </button>
+    </div>
+  </div>
+</div>

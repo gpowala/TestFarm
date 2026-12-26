@@ -47,6 +47,7 @@ import { IconComponent } from './components/shared/icon/icon.component';
 import { BrandComponent } from './components/shared/brand/brand.component';
 import { MultiSelectComponent } from './components/shared/multi-select/multi-select.component';
 import { SuiteLabelComponent } from './components/shared/suite-label/suite-label.component';
+import { TagsDialogComponent } from './components/shared/tags-dialog/tags-dialog.component';
 import { StatusDonutComponent } from './charts/status-donut.component';
 
 @NgModule({  declarations: [
@@ -80,6 +81,7 @@ import { StatusDonutComponent } from './charts/status-donut.component';
     BrandComponent,
     MultiSelectComponent,
     SuiteLabelComponent,
+    TagsDialogComponent,
     StatusDonutComponent
   ],
   imports: [

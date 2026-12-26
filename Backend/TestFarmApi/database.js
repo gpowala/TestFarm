@@ -446,6 +446,52 @@ TestResult.belongsTo(TestRun, { foreignKey: 'TestRunId', as: 'TestRun' });
 Test.hasMany(TestResult, { foreignKey: 'TestId', as: 'TestResults' });
 TestResult.belongsTo(Test, { foreignKey: 'TestId', as: 'Test' });
 
+// A tag somebody put on a test in the web ("smoke", "flaky"); suites select tests by them.
+// One row per tag on a test. Tags belong to tests of a repository, not to child tests, and not to a
+// branch: a test carries the same tags wherever it runs. See tests-tags.js.
+const TestTag = sequelize.define('TestTag', {
+  Id: {
+    type: DataTypes.INTEGER,
+    primaryKey: true,
+    autoIncrement: true,
+    allowNull: false
+  },
+  TestId: {
+    type: DataTypes.INTEGER,
+    allowNull: false,
+    references: {
+      model: 'Tests',
+      key: 'Id'
+    },
+    onDelete: 'CASCADE'
+  },
+  // Lower case; what a tag may look like is decided in tests-tags.js.
+  Tag: {
+    type: DataTypes.STRING(40),
+    allowNull: false
+  },
+  // User name of whoever added the tag.
+  CreatedBy: {
+    type: DataTypes.STRING,
+    allowNull: true
+  },
+  CreationTimestamp: {
+    type: DataTypes.DATE,
+    allowNull: false
+  }
+}, {
+  tableName: 'TestTags',
+  timestamps: false,
+  indexes: [
+    // The same names as in the migration that creates the table on an existing database.
+    { name: 'UX_TestTags_TestId_Tag', unique: true, fields: ['TestId', 'Tag'] },
+    { name: 'IX_TestTags_Tag', fields: ['Tag'] }
+  ]
+});
+
+Test.hasMany(TestTag, { foreignKey: 'TestId', as: 'Tags', onDelete: 'CASCADE' });
+TestTag.belongsTo(Test, { foreignKey: 'TestId', as: 'Test' });
+
 const Repository = sequelize.define('Repository', {
   Id: {
     type: DataTypes.INTEGER,
@@ -734,6 +780,7 @@ module.exports = {
   MicroJobsQueue,
   TestRun,
   Test,
+  TestTag,
   TestResult,
   Repository,
   TestResultDiff,

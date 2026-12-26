@@ -37,8 +37,10 @@ export interface RepositoryTest {
   type: string | null;
   /** What is wrong with the description, if anything: such a test can not be executed. */
   problems: string[];
-  /** Set once the test was scheduled for the first time; gives access to its history and statistics. */
+  /** Set once the test is registered (scheduled or tagged for the first time); gives access to its history and statistics. */
   testId: number | null;
+  /** Tags put on the test in the web, alphabetical. The same on every branch. */
+  tags: string[];
   lastResult: RepositoryTestLastResult | null;
 }
 

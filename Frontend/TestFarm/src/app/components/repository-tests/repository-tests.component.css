@@ -94,6 +94,22 @@
   transform: rotate(180deg);
 }
 
+/* Name, then what belongs to it (the kind of test, a warning); these move to a
+   second line before the column grows. */
+.name-cell {
+  flex-wrap: wrap;
+  row-gap: 0.1rem;
+}
+
+/* Kind of test, shown only when it is not the usual one */
+.test-type {
+  color: var(--tf-text-3);
+  font-family: var(--tf-font-mono);
+  font-size: var(--tf-fs-xs);
+  font-weight: 400;
+  white-space: nowrap;
+}
+
 .test-problem {
   display: inline-flex;
   color: var(--tf-run);
@@ -107,12 +123,24 @@
   white-space: nowrap;
 }
 
-/* The path is the one column that may give way: it can be long, and unlike the
-   other values it still reads when broken (at any character - paths have no
-   spaces to break at). */
+/* The path is the one column that may give way: it can be long, and it still
+   reads when broken between folders (the template puts a <wbr> after each
+   slash). */
 .path-cell {
-  min-width: 180px;
-  overflow-wrap: anywhere;
+  min-width: 160px;
+}
+
+/* The history of a test is open below its row */
+.row-action-link.active {
+  color: var(--tf-accent);
+}
+
+/* Tags of a test: chips that wrap inside their cell */
+.tags-cell {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+  min-width: 96px;
 }
 
 /* Short values that read badly when broken over two lines (an owner, a type) */

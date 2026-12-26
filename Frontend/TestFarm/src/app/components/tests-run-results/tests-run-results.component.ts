@@ -11,6 +11,8 @@ import { StatusSegment } from 'src/app/charts';
 import { Artifact } from 'src/app/models/artifact';
 import { AuthService } from 'src/app/services/auth.service';
 import { RebaselineProgressEvent } from 'src/app/models/rebaseline-progress-event';
+import { ChangeTagsResponse } from 'src/app/models/test-tags';
+import { TagsDialogTest } from '../shared/tags-dialog/tags-dialog.component';
 
 
 class TestsRunResultDescriptionRow {
@@ -109,6 +111,12 @@ export class TestsRunResultsComponent implements OnInit, OnDestroy {
   /** Tests the backend refused, with the reason for each. */
   rerunProblems: { path: string; error?: string; name?: string }[] = [];
 
+  // Tags dialog
+  showTagsDialog: boolean = false;
+  tagsDialogTests: TagsDialogTest[] = [];
+  /** Selected rows left out of the tags dialog because they are child tests. */
+  tagsDialogSkippedChildren: number = 0;
+
   private routeSubscription: Subscription | null = null;
 
   constructor(
@@ -147,6 +155,7 @@ export class TestsRunResultsComponent implements OnInit, OnDestroy {
     this.showStatisticsDialog = false;
     this.showSuiteStatisticsDialog = false;
     this.showRerunDialog = false;
+    this.showTagsDialog = false;
   }
 
   ngOnDestroy() {
@@ -393,6 +402,7 @@ export class TestsRunResultsComponent implements OnInit, OnDestroy {
         const searchableContent = [
           testsRun.TestPath || '',
           testsRun.TestName || '',
+          ...(testsRun.TestTags || [])
         ].join(' ').toLowerCase();
 
         return searchableContent.includes(this.searchTerm);
@@ -579,6 +589,51 @@ export class TestsRunResultsComponent implements OnInit, OnDestroy {
     if (!target.closest('.tf-dropdown')) {
       this.showActionsMenu = false;
       this.showColumnSelector = false;
+    }
+  }
+
+  // --- Tags -------------------------------------------------------------------
+
+  /** Opens the tags dialog for the selected rows (Actions menu) or for one row (its Tags action). */
+  openTagsDialog(rows: TestsRunResultDescriptionRow[] = this.selectedRows): void {
+    this.showActionsMenu = false;
+
+    if (rows.length === 0) {
+      return;
+    }
+
+    // A tag goes on a test of the repository. A child test (a unit test or Playwright case) is not
+    // something a suite can select, so it has none - and tagging its parent because a child was ticked
+    // would be a surprise, so children are simply left out.
+    const taggable = rows.filter(row => !row.result.TestParentTestId);
+
+    // Each test once, however many of its rows were selected.
+    const byTestId = new Map<number, TestsRunResultDescriptionRow>();
+    taggable.forEach(row => byTestId.set(row.result.TestId, row));
+
+    this.tagsDialogSkippedChildren = rows.length - taggable.length;
+    this.tagsDialogTests = Array.from(byTestId.values()).map(row => ({
+      testId: row.result.TestId,
+      path: row.result.TestPath,
+      name: row.result.TestName,
+      tags: row.result.TestTags || []
+    }));
+    this.showTagsDialog = true;
+  }
+
+  closeTagsDialog(): void {
+    this.showTagsDialog = false;
+    this.tagsDialogTests = [];
+  }
+
+  onTagsChanged(response: ChangeTagsResponse): void {
+    const tagsByTestId = new Map(response.tests.map(test => [test.testId, test.tags]));
+
+    for (const row of this.testsRunResultsRows) {
+      const tags = tagsByTestId.get(row.result.TestId);
+      if (tags && !row.result.TestParentTestId) {
+        row.result.TestTags = tags;
+      }
     }
   }
 

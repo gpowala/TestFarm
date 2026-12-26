@@ -9,6 +9,8 @@ const repositoriesRouter = require('./reporitories-router');
 const testsRunsRouter = require('./tests-router');
 const artifactsRouter = require('./artifacts-router');
 const rebaselineRouter = require('./rebaseline-router');
+const tagsRouter = require('./tags-router');
+const { tagsOfTests } = require('./tests-tags');
 const authRouter = require('./auth-router');
 const swaggerJsdoc = require('swagger-jsdoc');
 const swaggerUi = require('swagger-ui-express');
@@ -577,6 +579,11 @@ app.get('/benchmark-result-details/:benchmarkResultId', async (req, res) => {
  *                     type: string
  *                   Status:
  *                     type: string
+ *                   TestTags:
+ *                     type: array
+ *                     items:
+ *                       type: string
+ *                     description: Tags of the test; always empty for a child test
  *                   StatusReason:
  *                     type: string
  *                     nullable: true
@@ -623,9 +630,13 @@ app.get('/tests-run-results/:testsRunId', async (req, res) => {
       order: [['ExecutionStartTimestamp', 'ASC']]
     });
 
+    // Tags belong to tests of the repository; a child test has none (its runner is what a suite selects).
+    const tagsByTestId = await tagsOfTests(testsResults.filter(result => !result.Test.ParentTestId).map(result => result.TestId));
+
     const formattedResults = testsResults.map(result => ({
       Id: result.Id,
       TestId: result.TestId,
+      TestTags: tagsByTestId.get(result.TestId) ?? [],
       TestName: result.Test.Name,
       TestRepositoryName: result.Test.RepositoryName,
       // A test no longer belongs to a suite (it is identified by repository and path); the suite of a
@@ -1098,6 +1109,7 @@ app.use('/', repositoriesRouter);
 app.use('/', testsRunsRouter);
 app.use('/', artifactsRouter);
 app.use('/', rebaselineRouter);
+app.use('/', tagsRouter);
 app.use('/api/auth', authRouter);
 
 app.listen(port, async () => {

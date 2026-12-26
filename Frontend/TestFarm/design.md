@@ -146,6 +146,15 @@ no History or statistics; a `test.testfarm` that cannot be executed is listed
 with a warning icon whose `title` says what is wrong. A sorted column shows a
 chevron (down = ascending) set from the template, not by rewriting the SVG.
 
+Tags on tests (`TestTags`) are shown as `.tag-chip`s: in their own column on
+the repository page, after the name on a run's results page. They are edited
+only through `<app-tags-dialog [repositoryName] [tests] [branch]>`, which makes
+the change itself (it needs the login session) and emits `changed` with the new
+tags. In it a chip marked for removal is struck through on the fail tint
+(`.tag-removed`) and a chip about to be added sits on the accent tint
+(`.tag-added`); "3 of 5" after a tag means only some of the selected tests
+carry it. Child tests have no tags and no Tags action.
+
 A rerun (tests picked on a run's page and run again) is a TEMP run with
 `SourceTestsRunId` set. The run page shows "Rerun of" with a link to the source
 run, and the source run lists its "Reruns"; pass `[sourceRunId]` to

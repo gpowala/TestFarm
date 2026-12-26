@@ -12,6 +12,8 @@ export interface TestsRunResultDescription {
     /** Set for a child test (a unit test or Playwright case reported by a test runner): the runner's test. */
     TestParentTestId?: number | null,
     TestType?: string,
+    /** Tags of the test, alphabetical; always empty for a child test. */
+    TestTags?: string[],
     Status: string,
     /** One-line explanation of the status (why a test ended in error, how many comparisons failed). */
     StatusReason?: string | null,

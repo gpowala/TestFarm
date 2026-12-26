@@ -173,6 +173,10 @@
                           <app-icon class="icon-btn" name="refresh"></app-icon>
                           Rebaseline selected
                       </button>
+                      <button class="tf-menu-item" (click)="openTagsDialog()" [disabled]="selectedCount === 0">
+                          <app-icon class="icon-btn" name="tag"></app-icon>
+                          Tag selected
+                      </button>
                       <button class="tf-menu-item" (click)="openRerunDialog()" [disabled]="selectedCount === 0">
                           <app-icon class="icon-btn" name="history"></app-icon>
                           Rerun selected
@@ -272,7 +276,16 @@
                            {{row.result.TestPath}}
                         </td>
                         <td *ngIf="columnVisibility.name" class="cell cell-strong">
-                           {{row.result.TestName}}
+                          <div class="name-with-tags">
+                            <span>{{row.result.TestName}}</span>
+                            <span *ngFor="let tag of row.result.TestTags" class="tag-chip">{{ tag }}</span>
+                            <!-- Edits the tags where they are shown; it wraps with them, so the table does not
+                                 grow by another action icon. Tags go on tests of the repository, not on child tests. -->
+                            <button *ngIf="!row.result.TestParentTestId" type="button" class="tag-edit" title="Tags"
+                                    [attr.aria-label]="'Tags of ' + row.result.TestName" (click)="openTagsDialog([row]); $event.stopPropagation()">
+                              <app-icon name="tag"></app-icon>
+                            </button>
+                          </div>
                         </td>
                         <td *ngIf="columnVisibility.status" class="cell">
                           <div class="cell-inline">
@@ -525,6 +538,17 @@
   [suiteName]="testsRunDetails.SuiteName || ''"
   (dialogClosed)="closeSuiteStatisticsDialog()">
 </app-suite-statistics-dialog>
+
+<!-- Tags Dialog -->
+<app-tags-dialog
+  *ngIf="showTagsDialog && testsRunDetails"
+  [repositoryName]="testsRunDetails.RepositoryName"
+  [tests]="tagsDialogTests"
+  [branch]="testsRunDetails.Branch || null"
+  [skippedChildTests]="tagsDialogSkippedChildren"
+  (changed)="onTagsChanged($event)"
+  (closed)="closeTagsDialog()">
+</app-tags-dialog>
 
 <!-- Rerun Dialog -->
 <div class="confirmation-overlay" *ngIf="showRerunDialog">

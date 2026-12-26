@@ -32,6 +32,23 @@
                   <ng-container *ngIf="testsWithProblems > 0">, {{ testsWithProblems }} not executable</ng-container>
               </span>
 
+              <app-multi-select *ngIf="!loading && !error && rows.length > 0" label="Tags" [options]="tagOptions"
+                                [selected]="selectedTags" (selectedChange)="onTagFilterChange($event)"></app-multi-select>
+
+              <div class="tf-dropdown">
+                  <button class="tf-dropdown-trigger" [class.active]="showActionsMenu" (click)="toggleActionsMenu()" [disabled]="loading || !!error">
+                      <app-icon class="icon-btn" name="circle"></app-icon>
+                      Actions
+                      <span *ngIf="selectedCount > 0" class="tf-count">{{ selectedCount }}</span>
+                  </button>
+                  <div *ngIf="showActionsMenu" class="tf-menu">
+                      <button class="tf-menu-item" (click)="tagSelected()" [disabled]="selectedCount === 0">
+                          <app-icon class="icon-btn" name="tag"></app-icon>
+                          Tag selected
+                      </button>
+                  </div>
+              </div>
+
               <!-- Branch whose tests are listed -->
               <div class="tf-dropdown">
                   <button class="tf-dropdown-trigger as-select branch-trigger" [class.active]="showBranchMenu"
@@ -82,6 +99,10 @@
               <table class="data-table">
                   <thead>
                       <tr>
+                          <th class="column fit-content">
+                              <input type="checkbox" title="Select all" aria-label="Select all"
+                                     [checked]="allRowsSelected" (change)="toggleSelectAll($event)">
+                          </th>
                           <th class="column-sortable" [attr.aria-sort]="ariaSort('path')" (click)="sortBy('path')">
                               Path
                               <app-icon class="icon-sort" [class.sorted]="sortColumn === 'path'" [class.descending]="sortColumn === 'path' && sortDirection === 'desc'" [name]="sortColumn === 'path' ? 'chevron-down' : 'sort'"></app-icon>
@@ -94,24 +115,28 @@
                               Owner
                               <app-icon class="icon-sort" [class.sorted]="sortColumn === 'owner'" [class.descending]="sortColumn === 'owner' && sortDirection === 'desc'" [name]="sortColumn === 'owner' ? 'chevron-down' : 'sort'"></app-icon>
                           </th>
-                          <th class="column-sortable fit-content" [attr.aria-sort]="ariaSort('type')" (click)="sortBy('type')">
-                              Type
-                              <app-icon class="icon-sort" [class.sorted]="sortColumn === 'type'" [class.descending]="sortColumn === 'type' && sortDirection === 'desc'" [name]="sortColumn === 'type' ? 'chevron-down' : 'sort'"></app-icon>
-                          </th>
+                          <th class="column">Tags</th>
                           <th class="column-sortable" [attr.aria-sort]="ariaSort('result')" (click)="sortBy('result')">
                               Last result
                               <app-icon class="icon-sort" [class.sorted]="sortColumn === 'result'" [class.descending]="sortColumn === 'result' && sortDirection === 'desc'" [name]="sortColumn === 'result' ? 'chevron-down' : 'sort'"></app-icon>
                           </th>
-                          <th class="column fit-content actions"><span class="sr-only">History and statistics</span></th>
+                          <th class="column fit-content actions"><span class="sr-only">History, tags and statistics</span></th>
                       </tr>
                   </thead>
                   <tbody>
                       <ng-container *ngFor="let row of filteredRows; trackBy: trackByPath">
                       <tr>
-                        <td class="cell cell-muted mono path-cell">{{ row.test.path }}</td>
+                        <td class="cell fit-content">
+                          <input type="checkbox" aria-label="Select test" [(ngModel)]="row.selected" [disabled]="!canTag(row.test)"
+                                 [title]="canTag(row.test) ? '' : 'This test can not be registered: its test.testfarm has no name'">
+                        </td>
+                        <!-- <wbr> after each slash: a long path breaks between folders, never inside a name -->
+                        <td class="cell cell-muted mono path-cell"><ng-container *ngFor="let segment of pathSegments(row.test.path); let last = last">{{ segment }}<ng-container *ngIf="!last">/<wbr></ng-container></ng-container></td>
                         <td class="cell cell-strong">
-                          <div class="cell-inline">
+                          <div class="cell-inline name-cell">
                             <span [title]="row.test.description || ''">{{ displayName(row.test) }}</span>
+                            <!-- Most tests are native; only the other kinds (a unit test or Playwright runner) are worth a word -->
+                            <span class="test-type" *ngIf="row.test.type && row.test.type !== 'native'" title="Test type">{{ row.test.type }}</span>
                             <!-- A description the executor can not run: listed, but flagged -->
                             <span class="test-problem" *ngIf="row.test.problems.length > 0" [title]="describeProblems(row.test)">
                               <app-icon class="icon-md" name="warning-sm"></app-icon>
@@ -120,7 +145,11 @@
                           </div>
                         </td>
                         <td class="cell cell-muted nowrap">{{ row.test.owner }}</td>
-                        <td class="cell cell-muted fit-content nowrap">{{ row.test.type }}</td>
+                        <td class="cell">
+                          <div class="tags-cell">
+                            <span *ngFor="let tag of row.test.tags" class="tag-chip">{{ tag }}</span>
+                          </div>
+                        </td>
                         <td class="cell">
                           <div class="cell-inline" *ngIf="row.test.lastResult as result; else neverRan">
                             <span class="test-status status-{{ result.status }}"
@@ -133,18 +162,22 @@
                           <ng-template #neverRan><span class="cell-muted never-ran">Not run yet</span></ng-template>
                         </td>
                         <td class="cell actions">
-                          <div class="cell-inline" *ngIf="row.test.testId !== null">
-                            <button class="btn-toggle" [class.open]="row.showHistory" [attr.aria-expanded]="row.showHistory" (click)="row.showHistory = !row.showHistory">
-                              History
-                            </button>
-                            <a class="row-action-link" data-tooltip="Test statistics" aria-label="Test statistics" (click)="openStatistics(row.test)">
+                          <div class="cell-inline">
+                            <a *ngIf="row.test.testId !== null" class="row-action-link" [class.active]="row.showHistory" data-tooltip="History" aria-label="History"
+                               role="button" [attr.aria-expanded]="row.showHistory" (click)="row.showHistory = !row.showHistory">
+                              <app-icon name="history"></app-icon>
+                            </a>
+                            <a *ngIf="canTag(row.test)" class="row-action-link" data-tooltip="Tags" aria-label="Tags" (click)="openTagsDialog([row])">
+                              <app-icon name="tag"></app-icon>
+                            </a>
+                            <a *ngIf="row.test.testId !== null" class="row-action-link" data-tooltip="Test statistics" aria-label="Test statistics" (click)="openStatistics(row.test)">
                               <app-icon name="share"></app-icon>
                             </a>
                           </div>
                         </td>
                       </tr>
                       <tr *ngIf="row.showHistory && row.test.testId !== null" class="row-detail">
-                        <td colspan="6">
+                        <td colspan="7">
                           <app-test-history [testId]="row.test.testId"></app-test-history>
                         </td>
                       </tr>
@@ -153,12 +186,21 @@
               </table>
 
               <div class="empty-state compact" *ngIf="filteredRows.length === 0">
-                  No test matches "{{ searchTerm }}".
+                  No test matches{{ searchTerm ? ' "' + searchTerm + '"' : '' }}{{ selectedTags.length < tagOptions.length ? (searchTerm ? ' with' : '') + ' the chosen tags' : '' }}.
               </div>
           </div>
       </div>
   </div>
 </div>
+
+<app-tags-dialog
+  *ngIf="showTagsDialog"
+  [repositoryName]="repositoryName"
+  [tests]="tagsDialogTests"
+  [branch]="branch"
+  (changed)="onTagsChanged($event)"
+  (closed)="closeTagsDialog()">
+</app-tags-dialog>
 
 <app-test-statistics-dialog
   *ngIf="showStatisticsDialog && statisticsTestId !== null"
