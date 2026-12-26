@@ -15,6 +15,8 @@ export interface TestsRunDetailsDescription {
   RepositoryName: string;
   /** Suite the run was scheduled from; null for a TEMP run. */
   SuiteName: string | null;
+  /** Id of the suite when it is defined in the web; null for a suite of tests.testfarm and for a TEMP run. */
+  SuiteId?: number | null;
   /** 'suite', or 'temp' for a run of an ad-hoc list of tests - see tests-run-kind.ts. */
   Kind?: string;
   /** Set when this run is a rerun of tests picked from another run. */

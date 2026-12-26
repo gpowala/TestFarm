@@ -25,6 +25,8 @@ import { TestHistoryComponent } from './components/test-history/test-history.com
 import { ConsoleOutputToHtmlPipe } from './pipes/console-output-to-html-pipe';
 import { RepositoriesComponent } from './components/repositories/repositories.component';
 import { RepositoryTestsComponent } from './components/repository-tests/repository-tests.component';
+import { SuitesComponent } from './components/suites/suites.component';
+import { SuiteEditorComponent } from './components/suite-editor/suite-editor.component';
 import { MatDialogModule } from '@angular/material/dialog';
 import { MatInputModule } from '@angular/material/input';
 import { MatFormFieldModule } from '@angular/material/form-field';
@@ -66,6 +68,8 @@ import { StatusDonutComponent } from './charts/status-donut.component';
     ConsoleOutputToHtmlPipe,
     RepositoriesComponent,
     RepositoryTestsComponent,
+    SuitesComponent,
+    SuiteEditorComponent,
     AddArtifactDialogComponent,
     EditArtifactDefinitionDialogComponent,
     AddArtifactDefinitionDialogComponent,

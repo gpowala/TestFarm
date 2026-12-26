@@ -96,5 +96,6 @@ module.exports = {
   TEMP_RUN_LABEL,
   MAX_TESTS_IN_LIST,
   TestsListError,
+  normalizeTestPath,
   normalizeTestsList
 };

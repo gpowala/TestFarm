@@ -1,0 +1,144 @@
+/* The table, toolbar, pills, dialogs and states are shared styles (src/styles/).
+   Page-unique: how a suite's rules and its number of tests are shown. */
+
+/* ---- Rules ---------------------------------------------------------------- */
+.rules-cell {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.3rem;
+}
+
+/* A rule as it is written: "PATH+ tests/regression". Monospace, because the
+   keyword and the path are read character by character. */
+.rule-chip {
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  padding: 0 0.5rem;
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  background: var(--tf-surface-3);
+  border-radius: var(--tf-radius-sm);
+  color: var(--tf-text-2);
+  font-family: var(--tf-font-mono);
+  font-size: var(--tf-fs-xs);
+}
+
+/* A rule that takes tests out: outlined instead of filled, so the two kinds
+   differ by shape as well as by their keyword. */
+.rule-chip.rule-excluding {
+  background: none;
+  box-shadow: inset 0 0 0 1px var(--tf-border-strong);
+  color: var(--tf-text-3);
+}
+
+.rule-more {
+  color: var(--tf-text-3);
+  font-size: var(--tf-fs-xs);
+  cursor: help;
+}
+
+/* ---- Number of tests ------------------------------------------------------ */
+.matches {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-family: var(--tf-font-mono);
+  font-weight: 600;
+  cursor: help;
+}
+
+/* A suite that selects nothing can not be run */
+.matches-none {
+  color: var(--tf-run);
+}
+
+.matches-unknown {
+  font-size: var(--tf-fs-sm);
+  cursor: help;
+}
+
+/* ---- Cells ---------------------------------------------------------------- */
+.nowrap {
+  white-space: nowrap;
+}
+
+.repository-link {
+  color: inherit;
+  text-decoration: none;
+}
+
+.repository-link:hover {
+  color: var(--tf-accent);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.last-run {
+  font-family: var(--tf-font-mono);
+  font-size: var(--tf-fs-xs);
+  font-weight: 400;
+  white-space: nowrap;
+}
+
+.never-ran {
+  font-size: var(--tf-fs-sm);
+}
+
+.icon-sort.sorted ::ng-deep svg {
+  opacity: 1;
+}
+
+.icon-sort.descending {
+  transform: rotate(180deg);
+}
+
+/* ---- States and dialogs --------------------------------------------------- */
+.empty-state-note {
+  color: var(--tf-text-disabled);
+  font-size: var(--tf-fs-xs);
+}
+
+.list-error {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.dialog-lead {
+  margin: 0 0 1rem;
+  color: var(--tf-text-2);
+  font-size: var(--tf-fs-sm);
+  line-height: 1.55;
+}
+
+.dialog-lead + .notice,
+.form-field + .notice,
+.import-outcome + .notice {
+  margin-top: 0.9rem;
+}
+
+.import-select {
+  width: 100%;
+}
+
+.import-outcome + .import-outcome {
+  margin-top: 1rem;
+}
+
+/* Angular drops the space between the name and what follows it */
+.import-list .cell-muted {
+  margin-left: 0.4rem;
+}
+
+.import-list {
+  margin: 0;
+  padding-left: 1.1rem;
+  color: var(--tf-text);
+  font-size: var(--tf-fs-sm);
+  line-height: 1.7;
+}

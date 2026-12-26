@@ -146,6 +146,17 @@ no History or statistics; a `test.testfarm` that cannot be executed is listed
 with a warning icon whose `title` says what is wrong. A sorted column shows a
 chevron (down = ascending) set from the template, not by rewriting the SVG.
 
+Suites defined in the web live under "Suites" in the sidebar: the list
+(`SuitesComponent`) and the editor (`SuiteEditorComponent`, at `/suites/new`
+and `/suites/:id`). A rule is always written as its keyword and value in
+monospace ("PATH+ tests/regression"): as a `.rule-chip` in the list and in the
+preview. Rules that take tests out differ by shape, not by a status colour -
+an outlined chip in the list, a dotted bar on the rule row in the editor. The
+editor is two islands: the definition on the left and "Selected tests" on the
+right, which re-applies the rules to a branch 400 ms after the last change and
+leads with the count. A suite that selects nothing shows its zero in the
+warning tint with a warning icon, because a run of it would be refused.
+
 Tags on tests (`TestTags`) are shown as `.tag-chip`s: in their own column on
 the repository page, after the name on a run's results page. They are edited
 only through `<app-tags-dialog [repositoryName] [tests] [branch]>`, which makes

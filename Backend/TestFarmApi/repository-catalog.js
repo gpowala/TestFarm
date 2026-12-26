@@ -213,9 +213,9 @@ async function listTests(repository, branch) {
   }
 }
 
-// Adds what TestFarm knows about each listed test: its id (set once it was scheduled for the first time)
-// and its most recent result, whatever run and branch that was on.
-async function withLastResults(repositoryName, tests) {
+// Adds `testId` to each listed test: the id of its Tests row, or null for a test TestFarm has not
+// registered yet (it was never scheduled or tagged).
+async function withTestIds(repositoryName, tests) {
   const knownTests = await Test.findAll({
     where: { RepositoryName: repositoryName, ParentTestId: null },
     attributes: ['Id', 'Path']
@@ -232,7 +232,13 @@ async function withLastResults(repositoryName, tests) {
     }
   }
 
-  const listed = tests.map(test => ({ ...test, testId: testIdByPath.get(test.path.toLowerCase()) ?? null, lastResult: null }));
+  return tests.map(test => ({ ...test, testId: testIdByPath.get(test.path.toLowerCase()) ?? null }));
+}
+
+// Adds what TestFarm knows about each listed test: its id (set once it was registered) and its most
+// recent result, whatever run and branch that was on.
+async function withLastResults(repositoryName, tests) {
+  const listed = (await withTestIds(repositoryName, tests)).map(test => ({ ...test, lastResult: null }));
   const testIds = listed.map(test => test.testId).filter(id => id !== null);
 
   const lastResultByTestId = new Map();
@@ -287,5 +293,6 @@ module.exports = {
   resolveBranchHead,
   listTests,
   readTests,
+  withTestIds,
   withLastResults
 };

@@ -10,6 +10,7 @@ const testsRunsRouter = require('./tests-router');
 const artifactsRouter = require('./artifacts-router');
 const rebaselineRouter = require('./rebaseline-router');
 const tagsRouter = require('./tags-router');
+const suitesRouter = require('./suites-router');
 const { tagsOfTests } = require('./tests-tags');
 const authRouter = require('./auth-router');
 const swaggerJsdoc = require('swagger-jsdoc');
@@ -334,6 +335,7 @@ app.get('/tests-runs', async (req, res) => {
         'Id', 
         'RepositoryName',
         'SuiteName',
+        'SuiteId',
         'Kind',
         'SourceTestsRunId',
         'Branch',
@@ -765,6 +767,8 @@ app.get('/tests-run-details/:testsRunId', async (req, res) => {
       Id: testsRun.Id,
       RepositoryName: testsRun.RepositoryName,
       SuiteName: testsRun.SuiteName,
+      // Set when the suite is defined in the web; null for a suite of tests.testfarm and for a TEMP run.
+      SuiteId: testsRun.SuiteId,
       // 'suite', or 'temp' for an ad-hoc list of tests (SuiteName is then null and the run shows as TEMP).
       Kind: testsRun.Kind,
       // Set for a rerun even when the source run itself is gone (SourceTestsRun is then null).
@@ -1110,6 +1114,7 @@ app.use('/', testsRunsRouter);
 app.use('/', artifactsRouter);
 app.use('/', rebaselineRouter);
 app.use('/', tagsRouter);
+app.use('/', suitesRouter);
 app.use('/api/auth', authRouter);
 
 app.listen(port, async () => {

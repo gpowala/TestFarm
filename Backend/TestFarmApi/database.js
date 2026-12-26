@@ -290,6 +290,13 @@ const TestRun = sequelize.define('TestsRuns', {
     allowNull: false,
     defaultValue: 'suite'
   },
+  // The suite the run was scheduled with, when that suite is defined in the web (Suites); NULL for a TEMP
+  // run and for a suite that still lives in tests.testfarm. SuiteName keeps the name it had at that moment.
+  // Deliberately not a foreign key, like SourceTestsRunId.
+  SuiteId: {
+    type: DataTypes.INTEGER,
+    allowNull: true
+  },
   // The run whose tests this run runs again (see /rerun-tests); NULL for a run that is not a rerun.
   // Deliberately not a foreign key: an old run can be deleted without touching its reruns.
   SourceTestsRunId: {
@@ -491,6 +498,77 @@ const TestTag = sequelize.define('TestTag', {
 
 Test.hasMany(TestTag, { foreignKey: 'TestId', as: 'Tags', onDelete: 'CASCADE' });
 TestTag.belongsTo(Test, { foreignKey: 'TestId', as: 'Test' });
+
+// A suite defined in the web: a name for "these tests of this repository", given as rules rather than as
+// a list (see suite-rules.js). What a run is scheduled with by SuiteName.
+const Suite = sequelize.define('Suite', {
+  Id: {
+    type: DataTypes.INTEGER,
+    primaryKey: true,
+    autoIncrement: true,
+    allowNull: false
+  },
+  RepositoryName: {
+    type: DataTypes.STRING,
+    allowNull: false
+  },
+  // 'tests' or 'benchmarks'; never mixed in one suite.
+  Kind: {
+    type: DataTypes.STRING(16),
+    allowNull: false,
+    defaultValue: 'tests'
+  },
+  // Unique per repository and kind among suites that are not deleted.
+  Name: {
+    type: DataTypes.STRING(100),
+    allowNull: false
+  },
+  Description: {
+    type: DataTypes.STRING(1000),
+    allowNull: true
+  },
+  // [{ type: 'ALL' | 'PATH+' | 'PATH-' | 'TAG+' | 'TAG-', value }], stored as JSON.
+  Rules: {
+    type: DataTypes.TEXT,
+    allowNull: false,
+    get() {
+      const rawValue = this.getDataValue('Rules');
+      return rawValue ? JSON.parse(rawValue) : [];
+    },
+    set(value) {
+      this.setDataValue('Rules', JSON.stringify(value || []));
+    }
+  },
+  // A deleted suite is hidden, not removed: runs made with it keep pointing at it.
+  IsDeleted: {
+    type: DataTypes.BOOLEAN,
+    allowNull: false,
+    defaultValue: false
+  },
+  CreatedBy: {
+    type: DataTypes.STRING,
+    allowNull: true
+  },
+  CreationTimestamp: {
+    type: DataTypes.DATE,
+    allowNull: false
+  },
+  UpdatedBy: {
+    type: DataTypes.STRING,
+    allowNull: true
+  },
+  UpdateTimestamp: {
+    type: DataTypes.DATE,
+    allowNull: false
+  }
+}, {
+  tableName: 'Suites',
+  timestamps: false,
+  indexes: [
+    // The same name as in the migration that creates the table on an existing database.
+    { name: 'UX_Suites_RepositoryName_Kind_Name', unique: true, fields: ['RepositoryName', 'Kind', 'Name'], where: { IsDeleted: false } }
+  ]
+});
 
 const Repository = sequelize.define('Repository', {
   Id: {
@@ -781,6 +859,7 @@ module.exports = {
   TestRun,
   Test,
   TestTag,
+  Suite,
   TestResult,
   Repository,
   TestResultDiff,

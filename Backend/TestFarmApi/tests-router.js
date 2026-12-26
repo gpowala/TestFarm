@@ -14,6 +14,8 @@ const { findOrCreateTest, findOrCreateChildTest } = require('./tests-identity');
 const { RUN_KIND_SUITE, RUN_KIND_TEMP, MAX_TESTS_IN_LIST, TestsListError, normalizeTestsList } = require('./tests-list');
 const { describeTestDescriptionProblems } = require('./test-description');
 const { completeTestResult, PENDING_TEST_STATUSES } = require('./tests-completion');
+const { readTests } = require('./repository-catalog');
+const { SUITE_KIND_TESTS, findSuite, resolveRulesOnTests } = require('./suites');
 
 cloneSparseRepository = (repository, localRepositoryDir) => {
   if (!fs.existsSync(localRepositoryDir))
@@ -132,7 +134,9 @@ const readTestDescription = (localRepositoryDir, testPath) => {
 };
 
 // Schedules a tests run. What to run is given in one of two ways:
-//   SuiteName  a suite of tests.testfarm on the requested branch;
+//   SuiteName  a suite of the repository. A suite defined in the web (Suites) is looked up first: its
+//              rules are applied to the tests of the requested branch. A name that is not defined there
+//              is a suite of tests.testfarm on that branch, as before.
 //   Tests      an ad-hoc list of test paths - a "TEMP" run, which has no suite.
 router.post('/schedule-tests-run', async (req, res) => {
   console.log('Scheduling tests run:', req.body);
@@ -181,6 +185,10 @@ router.post('/schedule-tests-run', async (req, res) => {
     const revision = cloneBranchSparse(repository, branch, localRepositoryDir);
 
     let requestedTestsPaths;
+    let suiteId = null;
+
+    // Looked up before anything is cloned only to know which way to go; the rules are applied to the clone.
+    const suite = isTempRun ? null : await findSuite(RepositoryName, SUITE_KIND_TESTS, SuiteName);
 
     if (isTempRun) {
       requestedTestsPaths = adHocTestsPaths;
@@ -206,6 +214,17 @@ router.post('/schedule-tests-run', async (req, res) => {
           invalidTests
         });
       }
+    } else if (suite) {
+      // The rules select among the tests that exist on THIS branch, so the suite follows the branch: a
+      // test added under one of its paths on a feature branch runs with the suite there, and only there.
+      const { matched } = await resolveRulesOnTests(suite.Rules, RepositoryName, readTests(localRepositoryDir));
+
+      if (matched.length === 0) {
+        return res.status(400).json({ error: `Suite "${suite.Name}" selects no test on branch ${branch}; no run was created.` });
+      }
+
+      requestedTestsPaths = matched.map(entry => entry.test.path);
+      suiteId = suite.Id;
     } else {
       const testsConfigPath = `${localRepositoryDir}/tests.testfarm`;
       requireFileExists(testsConfigPath);
@@ -217,7 +236,8 @@ router.post('/schedule-tests-run', async (req, res) => {
 
     let testsRun = await TestRun.create({
       RepositoryName: RepositoryName,
-      SuiteName: isTempRun ? null : SuiteName,
+      SuiteName: isTempRun ? null : (suite ? suite.Name : SuiteName),
+      SuiteId: suiteId,
       Kind: isTempRun ? RUN_KIND_TEMP : RUN_KIND_SUITE,
       Branch: branch,
       Revision: revision,

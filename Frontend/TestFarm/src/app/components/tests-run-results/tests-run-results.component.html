@@ -51,7 +51,9 @@
       <div class="test-item">
         <span class="test-name">Suite</span>
         <span class="kv-value">
-          <app-suite-label [suiteName]="testsRunDetails?.SuiteName" [kind]="testsRunDetails?.Kind"></app-suite-label>
+          <!-- A suite defined in the web links to its definition -->
+          <a *ngIf="testsRunDetails?.SuiteId as suiteId; else plainSuite" class="row-link" [routerLink]="['/suites', suiteId]" title="Open the suite's definition">{{ testsRunDetails?.SuiteName }}</a>
+          <ng-template #plainSuite><app-suite-label [suiteName]="testsRunDetails?.SuiteName" [kind]="testsRunDetails?.Kind"></app-suite-label></ng-template>
           <!-- Suite statistics compare runs of one suite; a TEMP run is not one of a series -->
           <a *ngIf="testsRunDetails?.SuiteName" class="row-action-link" data-tooltip="Suite statistics" aria-label="Suite statistics" (click)="openSuiteStatisticsDialog($event)">
             <app-icon name="share"></app-icon>
