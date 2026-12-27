@@ -7,6 +7,24 @@
  */
 export type SuiteRuleType = 'ALL' | 'PATH+' | 'PATH-' | 'TAG+' | 'TAG-';
 
+/**
+ * What a suite selects: tests, or benchmarks. The two are never mixed in one suite and each kind has its own
+ * names. A benchmarks suite selects by path only (benchmarks carry no tags) and always on the default branch
+ * of its repository (benchmarks have no branch of their own).
+ */
+export type SuiteKind = 'tests' | 'benchmarks';
+
+/** The kind named in an address (?kind=benchmarks); anything else is a tests suite. */
+export function suiteKindOf(value: string | null | undefined): SuiteKind {
+  return value === 'benchmarks' ? 'benchmarks' : 'tests';
+}
+
+/** "test" / "tests" or "benchmark" / "benchmarks", for a count of what a suite of the kind selects. */
+export function suiteItemsWord(kind: SuiteKind, count: number): string {
+  const one = kind === 'benchmarks' ? 'benchmark' : 'test';
+  return count === 1 ? one : `${one}s`;
+}
+
 export interface SuiteRule {
   type: SuiteRuleType;
   /** The path (PATH+, PATH-) or the tag (TAG+, TAG-); null for ALL. */
@@ -24,6 +42,19 @@ export const SUITE_RULE_TYPES: { type: SuiteRuleType; label: string; takes: 'not
   { type: 'TAG+', label: 'tests tagged', takes: 'tag' },
   { type: 'TAG-', label: 'except tagged', takes: 'tag' }
 ];
+
+/**
+ * The kinds of rule a suite of the given kind can have, worded for what it selects. A benchmarks suite has
+ * no rules by tag: benchmarks carry none.
+ */
+export function suiteRuleTypesFor(kind: SuiteKind) {
+  if (kind !== 'benchmarks') {
+    return SUITE_RULE_TYPES;
+  }
+  return SUITE_RULE_TYPES
+    .filter(entry => entry.takes !== 'tag')
+    .map(entry => ({ ...entry, label: entry.label.replace('test', 'benchmark') }));
+}
 
 export function isIncludingRule(type: SuiteRuleType): boolean {
   return type === 'ALL' || type === 'PATH+' || type === 'TAG+';
@@ -59,6 +90,8 @@ export interface SuiteLastRun {
 /** A suite as the list of suites carries it. */
 export interface SuiteListEntry extends Suite {
   LastRun: SuiteLastRun | null;
+  /** The groups that run the suite. A suite that is part of a group can not be deleted. */
+  Groups?: { Id: number; Name: string }[];
 }
 
 /** What is sent to create or change a suite. Repository and kind are set once, at creation. */

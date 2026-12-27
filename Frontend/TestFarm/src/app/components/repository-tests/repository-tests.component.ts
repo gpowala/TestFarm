@@ -242,6 +242,26 @@ export class RepositoryTestsComponent implements OnInit, OnDestroy {
     this.showBranchMenu = false;
   }
 
+  // --- running ----------------------------------------------------------------
+
+  /**
+   * Hands the selected tests to the scheduling page, which asks for the rest (grid, artifacts, name). The
+   * list travels as navigation state: hundreds of paths do not belong in an address.
+   */
+  runSelected(): void {
+    this.showActionsMenu = false;
+
+    const tests = this.selectedRows.map(row => row.test.path);
+    if (tests.length === 0) {
+      return;
+    }
+
+    this.router.navigate(['/runs/new'], {
+      queryParams: { repository: this.repositoryName, branch: this.branch },
+      state: { tests }
+    });
+  }
+
   // --- tags -------------------------------------------------------------------
 
   tagSelected(): void {

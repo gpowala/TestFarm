@@ -297,6 +297,12 @@ const TestRun = sequelize.define('TestsRuns', {
     type: DataTypes.INTEGER,
     allowNull: true
   },
+  // The group run this run is part of (see GroupRuns); NULL for a run that was scheduled on its own.
+  // Deliberately not a foreign key, like SuiteId.
+  GroupRunId: {
+    type: DataTypes.INTEGER,
+    allowNull: true
+  },
   // The run whose tests this run runs again (see /rerun-tests); NULL for a run that is not a rerun.
   // Deliberately not a foreign key: an old run can be deleted without touching its reruns.
   SourceTestsRunId: {
@@ -570,6 +576,125 @@ const Suite = sequelize.define('Suite', {
   ]
 });
 
+// A group: several suites that are run together, each on the grid that executes it.
+const Group = sequelize.define('Group', {
+  Id: {
+    type: DataTypes.INTEGER,
+    primaryKey: true,
+    autoIncrement: true,
+    allowNull: false
+  },
+  // Unique among groups that are not deleted.
+  Name: {
+    type: DataTypes.STRING(100),
+    allowNull: false
+  },
+  Description: {
+    type: DataTypes.STRING(1000),
+    allowNull: true
+  },
+  // [{ SuiteId, GridName }], stored as JSON. A grid is referenced by name: its row is removed when its
+  // last host unregisters and comes back with another id.
+  Entries: {
+    type: DataTypes.TEXT,
+    allowNull: false,
+    get() {
+      const rawValue = this.getDataValue('Entries');
+      return rawValue ? JSON.parse(rawValue) : [];
+    },
+    set(value) {
+      this.setDataValue('Entries', JSON.stringify(value || []));
+    }
+  },
+  // A deleted group is hidden, not removed: its runs keep pointing at it.
+  IsDeleted: {
+    type: DataTypes.BOOLEAN,
+    allowNull: false,
+    defaultValue: false
+  },
+  CreatedBy: {
+    type: DataTypes.STRING,
+    allowNull: true
+  },
+  CreationTimestamp: {
+    type: DataTypes.DATE,
+    allowNull: false
+  },
+  UpdatedBy: {
+    type: DataTypes.STRING,
+    allowNull: true
+  },
+  UpdateTimestamp: {
+    type: DataTypes.DATE,
+    allowNull: false
+  }
+}, {
+  tableName: 'Groups',
+  timestamps: false,
+  indexes: [
+    // The same name as in the migration that creates the table on an existing database.
+    { name: 'UX_Groups_Name', unique: true, fields: ['Name'], where: { IsDeleted: false } }
+  ]
+});
+
+// One run of a group: what ties the runs of its suites together (TestsRuns.GroupRunId and
+// BenchmarksRuns.GroupRunId), with one status and one notification for all of them.
+const GroupRun = sequelize.define('GroupRun', {
+  Id: {
+    type: DataTypes.INTEGER,
+    primaryKey: true,
+    autoIncrement: true,
+    allowNull: false
+  },
+  // Deliberately not a foreign key; GroupName keeps the name the group had at that moment.
+  GroupId: {
+    type: DataTypes.INTEGER,
+    allowNull: true
+  },
+  GroupName: {
+    type: DataTypes.STRING(100),
+    allowNull: false
+  },
+  Name: {
+    type: DataTypes.STRING,
+    allowNull: false
+  },
+  // Ids of the builds every run of the group run installs, as JSON.
+  Artifacts: {
+    type: DataTypes.TEXT,
+    allowNull: true,
+    get() {
+      const rawValue = this.getDataValue('Artifacts');
+      return rawValue ? JSON.parse(rawValue) : [];
+    },
+    set(value) {
+      this.setDataValue('Artifacts', value ? JSON.stringify(value) : null);
+    }
+  },
+  // Told once, when the last run of the group run has finished. The runs themselves carry no address.
+  TeamsNotificationUrl: {
+    type: DataTypes.STRING(1000),
+    allowNull: true
+  },
+  // 'queued', 'running', 'passed', 'failed' or 'canceled' - derived from the runs (see group-runs.js).
+  OverallStatus: {
+    type: DataTypes.STRING,
+    allowNull: false
+  },
+  OverallCreationTimestamp: {
+    type: DataTypes.DATE,
+    allowNull: false
+  },
+  // When the last run finished, or the group run was cancelled; NULL while it is under way.
+  OverallEndTimestamp: {
+    type: DataTypes.DATE,
+    allowNull: true
+  }
+}, {
+  tableName: 'GroupRuns',
+  timestamps: false
+});
+
 const Repository = sequelize.define('Repository', {
   Id: {
     type: DataTypes.INTEGER,
@@ -683,6 +808,19 @@ const BenchmarksRun = sequelize.define('BenchmarksRun', {
     type: DataTypes.STRING,
     allowNull: true
   },
+  // The suite the run was scheduled with, when that suite is defined in the web (Suites, kind
+  // 'benchmarks'); NULL for a suite that still lives in benchmarks.testfarm. Not a foreign key, like
+  // TestsRuns.SuiteId.
+  SuiteId: {
+    type: DataTypes.INTEGER,
+    allowNull: true
+  },
+  // The group run the run is part of; NULL for a run scheduled on its own. Not a foreign key, like
+  // TestsRuns.GroupRunId.
+  GroupRunId: {
+    type: DataTypes.INTEGER,
+    allowNull: true
+  },
   Name: {
     type: DataTypes.STRING,
     allowNull: false
@@ -719,6 +857,8 @@ const BenchmarksRun = sequelize.define('BenchmarksRun', {
   timestamps: false
 });
 
+// A benchmark is identified by RepositoryName + Path (see benchmarks-identity.js); the database enforces it
+// with a unique index created by a migration.
 const Benchmark = sequelize.define('Benchmark', {
   Id: {
     type: DataTypes.INTEGER,
@@ -730,6 +870,7 @@ const Benchmark = sequelize.define('Benchmark', {
     type: DataTypes.STRING,
     allowNull: true
   },
+  // A leftover of the time a benchmark was identified by its suite; no longer read or written.
   SuiteName: {
     type: DataTypes.STRING,
     allowNull: true
@@ -860,6 +1001,8 @@ module.exports = {
   Test,
   TestTag,
   Suite,
+  Group,
+  GroupRun,
   TestResult,
   Repository,
   TestResultDiff,

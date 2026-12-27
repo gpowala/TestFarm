@@ -50,6 +50,10 @@
                                   (click)="selectResult(result.key)">{{ result.value }}</button>
                       </div>
                   </div>
+                  <a class="btn btn-primary" routerLink="/runs/new">
+                      <app-icon class="icon-btn" name="play"></app-icon>
+                      New run
+                  </a>
           </div>
           <div class="data-table-wrap">
               <table id="testsRunsTable" class="data-table">
@@ -93,9 +97,9 @@
                           </th>
                   </thead>
                   <tbody>
-                      <tr *ngFor="let row of filteredTestsRunsRows"
-                        (mouseover)="onRowMouseOver(row, $event)"
-                        (mouseout)="onRowMouseOut(row, $event)"
+                      <tr *ngFor="let row of filteredTestsRunsRows" [ngClass]="rowClass(row)"
+                        (mouseover)="row.hovering = true"
+                        (mouseout)="row.hovering = false"
                         (click)="markRowReviewed(row, $event)"
                         (dblclick)="removeRowFromReviewed(row, $event)">
                         <td class="cell cell-muted mono">
@@ -106,6 +110,8 @@
                             <a [routerLink]="['/tests-run-results', row.testsRun.Id]" class="row-link">
                             {{row.testsRun.Name}}
                             </a>
+                            <!-- A run that is part of a group run is marked with its group; the mark leads to the group run -->
+                            <app-group-run-chip *ngIf="row.testsRun.GroupRun" [groupRun]="row.testsRun.GroupRun"></app-group-run-chip>
                           </div>
                         </td>
                         <td class="cell">
@@ -147,9 +153,7 @@
 
                           </div>
                         </td>
-
-
-                    </tr>
+                      </tr>
                   </tbody>
               </table>
           </div>

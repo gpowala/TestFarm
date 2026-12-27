@@ -1,9 +1,12 @@
 import { Component, HostListener, OnDestroy, OnInit } from '@angular/core';
+import { ActivatedRoute, Router } from '@angular/router';
 import { Subscription } from 'rxjs';
 import { RepositoriesApiHttpClientService } from '../../services/repositories-api-http-cient-service';
 import { SuitesApiHttpClientService } from '../../services/suites-api-http-cient-service';
 import { RepositoryDescription } from '../../models/repository-description';
-import { SuiteImportResponse, SuiteListEntry, SuiteRule, describeSuiteRule, isIncludingRule } from '../../models/suite';
+import {
+  SuiteImportResponse, SuiteKind, SuiteListEntry, SuiteRule, describeSuiteRule, isIncludingRule, suiteItemsWord, suiteKindOf
+} from '../../models/suite';
 
 /** How many tests a suite selects on the default branch of its repository - or why that is not known. */
 interface SuiteMatches {
@@ -28,6 +31,9 @@ const RULES_SHOWN = 3;
 /**
  * The suites defined in the web: what each is called, which repository it belongs to, the rules that select
  * its tests, how many tests that is on the default branch right now, and its most recent run.
+ *
+ * Tests suites and benchmarks suites are two lists that are never mixed; the page shows one of them, and
+ * which one is part of the address (?kind=benchmarks).
  */
 @Component({
   selector: 'app-suites',
@@ -35,6 +41,9 @@ const RULES_SHOWN = 3;
   styleUrls: ['./suites.component.css']
 })
 export class SuitesComponent implements OnInit, OnDestroy {
+  /** The kind of suites that is listed. */
+  kind: SuiteKind = 'tests';
+
   rows: SuiteRow[] = [];
   filteredRows: SuiteRow[] = [];
 
@@ -67,14 +76,24 @@ export class SuitesComponent implements OnInit, OnDestroy {
   readonly rulesShown = RULES_SHOWN;
 
   private subscriptions = new Subscription();
+  private listSubscriptions = new Subscription();
 
   constructor(
+    private route: ActivatedRoute,
+    private router: Router,
     private suitesApi: SuitesApiHttpClientService,
     private repositoriesApi: RepositoriesApiHttpClientService
   ) {}
 
   ngOnInit(): void {
-    this.fetchSuites();
+    // The kind comes from the address and can change while this component stays (the switch, the back button).
+    this.subscriptions.add(this.route.queryParamMap.subscribe(query => {
+      this.kind = suiteKindOf(query.get('kind'));
+      this.repositoryFilter = null;
+      this.suiteToDelete = null;
+      this.showImportDialog = false;
+      this.fetchSuites();
+    }));
 
     this.subscriptions.add(this.repositoriesApi.getAllRepositoriesData().subscribe({
       next: repositories => { this.repositories = repositories; },
@@ -85,15 +104,44 @@ export class SuitesComponent implements OnInit, OnDestroy {
 
   ngOnDestroy(): void {
     this.subscriptions.unsubscribe();
+    this.listSubscriptions.unsubscribe();
+  }
+
+  // --- kind -------------------------------------------------------------------
+
+  selectKind(kind: SuiteKind): void {
+    if (kind !== this.kind) {
+      this.router.navigate([], { relativeTo: this.route, queryParams: kind === 'tests' ? {} : { kind } });
+    }
+  }
+
+  get isBenchmarks(): boolean {
+    return this.kind === 'benchmarks';
+  }
+
+  /** "tests" or "benchmarks": what the suites of the listed kind select. */
+  get itemsWord(): string {
+    return suiteItemsWord(this.kind, 2);
+  }
+
+  /** The file the suites of the listed kind are imported from. */
+  get importFile(): string {
+    return this.isBenchmarks ? 'benchmarks.testfarm' : 'tests.testfarm';
   }
 
   // --- data -------------------------------------------------------------------
 
   fetchSuites(): void {
+    // Whatever was asked for the other kind is no longer wanted.
+    this.listSubscriptions.unsubscribe();
+    this.listSubscriptions = new Subscription();
+
     this.loading = true;
     this.error = null;
+    this.rows = [];
+    this.filteredRows = [];
 
-    this.subscriptions.add(this.suitesApi.getSuites().subscribe({
+    this.listSubscriptions.add(this.suitesApi.getSuites(null, this.kind).subscribe({
       next: suites => {
         this.rows = suites.map(suite => new SuiteRow(suite));
         this.loading = false;
@@ -119,7 +167,7 @@ export class SuitesComponent implements OnInit, OnDestroy {
     for (const repository of repositories) {
       const rows = this.rows.filter(row => row.suite.RepositoryName === repository);
 
-      this.subscriptions.add(this.suitesApi.getSuitesMatches(repository).subscribe({
+      this.listSubscriptions.add(this.suitesApi.getSuitesMatches(repository, null, this.kind).subscribe({
         next: response => {
           const matchedById = new Map(response.suites.map(entry => [entry.Id, entry.Matched]));
           for (const row of rows) {
@@ -133,7 +181,7 @@ export class SuitesComponent implements OnInit, OnDestroy {
         },
         error: error => {
           console.error(`Error counting the tests of the suites of ${repository}:`, error);
-          const reason = this.describeError(error, 'The tests of the repository could not be read.');
+          const reason = this.describeError(error, `The ${this.itemsWord} of the repository could not be read.`);
           for (const row of rows) {
             row.matches = { loading: false, matched: null, total: null, branch: null, error: reason };
           }
@@ -243,6 +291,12 @@ export class SuitesComponent implements OnInit, OnDestroy {
     return suite.Rules.map(describeSuiteRule).join('\n');
   }
 
+  /** The groups that run a suite - the hover text of its "2 groups" chip. */
+  describeGroups(suite: SuiteListEntry): string {
+    const names = (suite.Groups ?? []).map(group => group.Name);
+    return `Run by ${names.length === 1 ? 'the group' : 'the groups'} ${names.join(', ')}. A suite that a group runs can not be deleted.`;
+  }
+
   describeMatches(row: SuiteRow): string {
     if (row.matches.error) {
       return row.matches.error;
@@ -250,7 +304,7 @@ export class SuitesComponent implements OnInit, OnDestroy {
     if (row.matches.matched === null) {
       return '';
     }
-    return `${row.matches.matched} of the ${row.matches.total} tests on ${row.matches.branch}`;
+    return `${row.matches.matched} of the ${row.matches.total} ${suiteItemsWord(this.kind, row.matches.total ?? 0)} on ${row.matches.branch}`;
   }
 
   trackById(_index: number, row: SuiteRow): number {
@@ -326,7 +380,7 @@ export class SuitesComponent implements OnInit, OnDestroy {
     this.importError = null;
     this.importResult = null;
 
-    this.subscriptions.add(this.suitesApi.importSuites(this.importRepository, this.importBranch.trim()).subscribe({
+    this.subscriptions.add(this.suitesApi.importSuites(this.importRepository, this.isBenchmarks ? null : this.importBranch.trim(), this.kind).subscribe({
       next: response => {
         this.importing = false;
         this.importResult = response;

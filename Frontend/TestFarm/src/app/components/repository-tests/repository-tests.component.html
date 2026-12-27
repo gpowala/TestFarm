@@ -46,6 +46,10 @@
                           <app-icon class="icon-btn" name="tag"></app-icon>
                           Tag selected
                       </button>
+                      <button class="tf-menu-item" (click)="runSelected()" [disabled]="selectedCount === 0">
+                          <app-icon class="icon-btn" name="play"></app-icon>
+                          Run selected
+                      </button>
                   </div>
               </div>
 
@@ -85,7 +89,7 @@
               <span class="empty-state-note">The first time a commit is read can take a while; after that it is instant.</span>
           </div>
 
-          <div class="notice notice-error tests-error" *ngIf="error && !loading" role="alert">
+          <div class="notice notice-error with-action" *ngIf="error && !loading" role="alert">
               <span>{{ error }}</span>
               <button class="btn btn-secondary" (click)="retry()">Try again</button>
           </div>

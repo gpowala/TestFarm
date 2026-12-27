@@ -1,40 +1,5 @@
-/* Islands, form fields, buttons, chips and states are shared styles (src/styles/).
-   Page-unique: the two-column layout, the rule rows and the preview list. */
-
-/* The definition on the left, what it selects on the right; one column when
-   there is no room for both. */
-.editor-grid {
-  display: grid;
-  grid-template-columns: minmax(380px, 5fr) minmax(360px, 6fr);
-  gap: 1.25rem;
-  align-items: start;
-}
-
-@media (max-width: 1100px) {
-  .editor-grid {
-    grid-template-columns: 1fr;
-  }
-}
-
-.wide-select {
-  width: 100%;
-}
-
-.description {
-  height: auto;
-  min-height: 64px;
-  padding-top: 0.55rem;
-  padding-bottom: 0.55rem;
-  line-height: 1.5;
-  resize: vertical;
-}
-
-.field-hint {
-  margin-top: 0.4rem;
-  color: var(--tf-text-3);
-  font-size: var(--tf-fs-xs);
-  line-height: 1.5;
-}
+/* Islands, form fields, the two-column editor layout, the tests list, buttons,
+   chips and states are shared styles (src/styles/). Page-unique: the rule rows. */
 
 .rules-hint {
   margin: 0 0 0.7rem;
@@ -111,96 +76,13 @@
   margin-top: 0.7rem;
 }
 
-/* ---- Actions -------------------------------------------------------------- */
-.editor-actions {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 0.6rem;
-  margin-top: 1.25rem;
-}
-
-.save-hint {
-  margin-right: auto;
-  color: var(--tf-text-3);
-  font-size: var(--tf-fs-xs);
-}
-
-.form-field + .notice {
-  margin-top: 1rem;
-}
-
 /* ---- Preview -------------------------------------------------------------- */
 .island-header .tf-select {
   max-width: 55%;
 }
 
-.preview-summary {
-  display: flex;
-  align-items: baseline;
-  gap: 0.6rem;
-  margin-bottom: 0.9rem;
-  color: var(--tf-text-2);
-  font-size: var(--tf-fs-sm);
-}
-
-.preview-count {
-  color: var(--tf-text);
-  font-size: var(--tf-fs-xl);
-  font-weight: 650;
-  letter-spacing: -0.025em;
-  line-height: 1;
-}
-
-.preview-none .preview-count {
-  color: var(--tf-run);
-}
-
-.preview-list {
-  max-height: 460px;
-  overflow-y: auto;
-  border: 1px solid var(--tf-border);
-  border-radius: var(--tf-radius-md);
-  background: var(--tf-surface-inset);
-  scrollbar-width: thin;
-}
-
-.preview-item {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 1rem;
-  padding: 0.45rem 0.85rem;
-  border-bottom: 1px solid var(--tf-border);
-}
-
-.preview-item:last-child {
-  border-bottom: none;
-}
-
-.preview-main {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.3rem 0.45rem;
-  min-width: 0;
-}
-
-.preview-path {
-  color: var(--tf-text);
-  font-size: var(--tf-fs-xs);
-  overflow-wrap: anywhere;
-}
-
-/* The rule responsible for the row, quiet beside the test it explains */
-.preview-rule {
-  flex-shrink: 0;
-  max-width: 45%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--tf-text-3);
-  font-size: var(--tf-fs-xs);
+/* The rule responsible for a row says more on hover */
+.rule-note {
   cursor: help;
 }
 
@@ -208,28 +90,6 @@
   margin-top: 0.9rem;
 }
 
-.preview-excluded {
+.excluded-list {
   margin-top: 0.6rem;
-}
-
-.preview-excluded .preview-path {
-  color: var(--tf-text-3);
-  text-decoration: line-through;
-}
-
-.preview-error {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 1rem;
-}
-
-.preview-summary + .notice {
-  margin-bottom: 0.9rem;
-}
-
-.test-problem {
-  display: inline-flex;
-  color: var(--tf-run);
-  cursor: help;
 }

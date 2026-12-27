@@ -1,0 +1,43 @@
+<div class="empty-state compact" *ngIf="rows.length === 0">
+  Add a suite and its grid to see what a run of the group would do.
+</div>
+
+<ng-container *ngIf="rows.length > 0">
+  <div class="tests-summary">
+    <span class="tests-summary-count">{{ rows.length }}</span>
+    <span>
+      {{ rows.length === 1 ? 'run' : 'runs' }}<ng-container *ngIf="!counting && totals">, {{ totals }} in all</ng-container>
+    </span>
+  </div>
+
+  <div class="tests-list plan-list">
+    <div class="tests-list-item plan-item" *ngFor="let row of rows; trackBy: trackByEntry" [class.plan-blocked]="problem(row)">
+      <div class="plan-what">
+        <span class="plan-suite">
+          <app-run-kind *ngIf="row.suite" [kind]="kindOf(row)"></app-run-kind>
+          <a *ngIf="row.suite as suite; else goneSuite" class="quiet-link" [routerLink]="['/suites', suite.Id]" title="Open the suite's definition">{{ suite.Name }}</a>
+          <ng-template #goneSuite>{{ suitesLoaded ? 'Suite #' + row.entry.SuiteId : '…' }}</ng-template>
+        </span>
+        <span class="plan-where" *ngIf="row.suite as suite">
+          {{ suite.RepositoryName }}<ng-container *ngIf="row.matches?.branch as branch"> on <span class="mono">{{ branch }}</span></ng-container>
+        </span>
+        <span class="plan-problem" *ngIf="problem(row) as reason" role="alert">{{ reason }}</span>
+      </div>
+
+      <div class="plan-numbers">
+        <span class="spinner" *ngIf="row.matches?.loading" role="status" aria-label="Counting what the suite selects"></span>
+        <span class="matches" *ngIf="matched(row) !== null" [class.matches-none]="matched(row) === 0"
+              [title]="'What the suite selects on ' + (row.matches?.branch || 'the branch')">
+          {{ describeMatched(row) }}
+          <app-icon *ngIf="matched(row) === 0" class="icon-md" name="warning-sm"></app-icon>
+        </span>
+        <!-- Where they run. A grid without a host is a valid plan - the run waits for one - but worth seeing. -->
+        <span class="plan-grid" [class.plan-grid-empty]="row.hosts === null"
+              [title]="row.hosts === null ? 'No host is registered in this grid right now; a run waits until one is.' : row.hosts + (row.hosts === 1 ? ' host' : ' hosts') + ' registered'">
+          <app-icon class="icon-sm" name="chip"></app-icon>
+          {{ row.entry.GridName }}
+        </span>
+      </div>
+    </div>
+  </div>
+</ng-container>

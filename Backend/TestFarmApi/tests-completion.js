@@ -7,6 +7,7 @@
 
 const { MicroJobsQueue, Test, TestRun, TestResult } = require('./database');
 const { sendTestRunCompletionMessageToTeams } = require('./notifications');
+const { refreshGroupRunStatus } = require('./group-runs');
 
 // Test statuses that make the whole run fail. 'error' is a test that could not be executed at all
 // (checkout, pre-step or runner failure): it proved nothing, so the run must not be reported as passed.
@@ -79,6 +80,30 @@ async function refreshTestsRunStatus(testRunId) {
     // Fire and forget, as before: a slow or failing webhook must not delay the executor.
     Promise.resolve(sendTestRunCompletionMessageToTeams(testRunId))
       .catch(error => console.error('Error sending tests run completion message:', error));
+  }
+
+  // A run of a group run finishing may finish the group run.
+  if (testsRun.GroupRunId) {
+    await refreshGroupRunStatus(testsRun.GroupRunId);
+  }
+
+  return testsRun;
+}
+
+// Cancels a run: its tests that have not finished are cancelled and their jobs leave the queue. A test
+// that is executing right now still reports back afterwards; completeTestResult leaves it cancelled.
+async function cancelTestsRun(testsRun) {
+  await TestResult.update({ Status: 'canceled' }, {
+    where: { TestRunId: testsRun.Id, Status: PENDING_TEST_STATUSES }
+  });
+
+  await MicroJobsQueue.destroy({ where: { Type: 'test', RunId: testsRun.Id } });
+
+  testsRun.OverallStatus = 'canceled';
+  await testsRun.save();
+
+  if (testsRun.GroupRunId) {
+    await refreshGroupRunStatus(testsRun.GroupRunId);
   }
 
   return testsRun;
@@ -157,5 +182,6 @@ module.exports = {
   normalizeStatusReason,
   completeTestResult,
   refreshTestsRunStatus,
+  cancelTestsRun,
   recoverJobsOfRestartedHost
 };

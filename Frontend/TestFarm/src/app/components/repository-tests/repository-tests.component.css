@@ -70,30 +70,6 @@
   font-size: var(--tf-fs-sm);
 }
 
-/* ---- States --------------------------------------------------------------- */
-.empty-state-note {
-  color: var(--tf-text-disabled);
-  font-size: var(--tf-fs-xs);
-}
-
-.tests-error {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 1rem;
-}
-
-/* ---- Table ---------------------------------------------------------------- */
-/* The sorted column shows a chevron: down for ascending is the house reading
-   ("smallest on top"), flipped for descending. */
-.icon-sort.sorted ::ng-deep svg {
-  opacity: 1;
-}
-
-.icon-sort.descending {
-  transform: rotate(180deg);
-}
-
 /* Name, then what belongs to it (the kind of test, a warning); these move to a
    second line before the column grows. */
 .name-cell {
@@ -104,19 +80,6 @@
 /* Kind of test, shown only when it is not the usual one */
 .test-type {
   color: var(--tf-text-3);
-  font-family: var(--tf-font-mono);
-  font-size: var(--tf-fs-xs);
-  font-weight: 400;
-  white-space: nowrap;
-}
-
-.test-problem {
-  display: inline-flex;
-  color: var(--tf-run);
-  cursor: help;
-}
-
-.last-run {
   font-family: var(--tf-font-mono);
   font-size: var(--tf-fs-xs);
   font-weight: 400;
@@ -141,13 +104,4 @@
   flex-wrap: wrap;
   gap: 0.3rem;
   min-width: 96px;
-}
-
-/* Short values that read badly when broken over two lines (an owner, a type) */
-.nowrap {
-  white-space: nowrap;
-}
-
-.never-ran {
-  font-size: var(--tf-fs-sm);
 }

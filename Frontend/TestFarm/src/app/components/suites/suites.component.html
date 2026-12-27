@@ -14,6 +14,12 @@
   <div class="islands-grid">
       <div class="island island-large">
           <div class="toolbar">
+              <!-- Tests suites and benchmarks suites are two lists; they are never mixed -->
+              <div class="segmented" role="group" aria-label="Kind of suites">
+                  <button type="button" [attr.aria-pressed]="!isBenchmarks" (click)="selectKind('tests')">Tests</button>
+                  <button type="button" [attr.aria-pressed]="isBenchmarks" (click)="selectKind('benchmarks')">Benchmarks</button>
+              </div>
+
               <div class="toolbar-grow search-field">
                   <input class="search-input" type="text" placeholder="Search suites" aria-label="Search suites"
                       [(ngModel)]="searchTerm" (input)="onSearchChange()">
@@ -31,11 +37,11 @@
                   </div>
               </div>
 
-              <button class="btn btn-secondary" (click)="openImportDialog()">
+              <button class="btn btn-secondary" (click)="openImportDialog()" [title]="'Import the suites a repository keeps in ' + importFile">
                   <app-icon class="icon-btn" name="file-sync"></app-icon>
-                  Import from tests.testfarm
+                  Import
               </button>
-              <a class="btn btn-primary" routerLink="/suites/new">
+              <a class="btn btn-primary" routerLink="/suites/new" [queryParams]="isBenchmarks ? { kind: 'benchmarks' } : {}">
                   <app-icon class="icon-btn" name="add"></app-icon>
                   New suite
               </a>
@@ -46,15 +52,15 @@
               <span>Reading the suites…</span>
           </div>
 
-          <div class="notice notice-error list-error" *ngIf="error && !loading" role="alert">
+          <div class="notice notice-error with-action" *ngIf="error && !loading" role="alert">
               <span>{{ error }}</span>
               <button class="btn btn-secondary" (click)="fetchSuites()">Try again</button>
           </div>
 
           <div class="empty-state" *ngIf="!loading && !error && rows.length === 0">
               <app-icon name="inbox"></app-icon>
-              <span>No suite is defined here yet.</span>
-              <span class="empty-state-note">Define one with rules, or import the suites a repository keeps in tests.testfarm.</span>
+              <span>No {{ isBenchmarks ? 'benchmarks' : 'tests' }} suite is defined here yet.</span>
+              <span class="empty-state-note">Define one with rules, or import the suites a repository keeps in {{ importFile }}.</span>
           </div>
 
           <div class="data-table-wrap" *ngIf="!loading && !error && rows.length > 0">
@@ -71,7 +77,7 @@
                           </th>
                           <th class="column">Rules</th>
                           <th class="column-sortable fit-content" [attr.aria-sort]="ariaSort('tests')" (click)="sortBy('tests')">
-                              Tests
+                              {{ isBenchmarks ? 'Benchmarks' : 'Tests' }}
                               <app-icon class="icon-sort" [class.sorted]="sortColumn === 'tests'" [class.descending]="sortColumn === 'tests' && sortDirection === 'desc'" [name]="sortColumn === 'tests' ? 'chevron-down' : 'sort'"></app-icon>
                           </th>
                           <th class="column">Last run</th>
@@ -79,16 +85,20 @@
                               Changed
                               <app-icon class="icon-sort" [class.sorted]="sortColumn === 'updated'" [class.descending]="sortColumn === 'updated' && sortDirection === 'desc'" [name]="sortColumn === 'updated' ? 'chevron-down' : 'sort'"></app-icon>
                           </th>
-                          <th class="column fit-content actions"><span class="sr-only">Edit, duplicate and delete</span></th>
+                          <th class="column fit-content actions"><span class="sr-only">Run, edit, duplicate and delete</span></th>
                       </tr>
                   </thead>
                   <tbody>
                       <tr *ngFor="let row of filteredRows; trackBy: trackById">
                         <td class="cell">
                           <a class="row-link" [routerLink]="['/suites', row.suite.Id]" [title]="row.suite.Description || ''">{{ row.suite.Name }}</a>
+                          <!-- The groups that run the suite; while there are any it can not be deleted -->
+                          <a *ngIf="row.suite.Groups?.length" class="tag-chip suite-groups" routerLink="/groups" [title]="describeGroups(row.suite)">
+                            {{ row.suite.Groups!.length }} {{ row.suite.Groups!.length === 1 ? 'group' : 'groups' }}
+                          </a>
                         </td>
                         <td class="cell cell-muted nowrap">
-                          <a class="repository-link" [routerLink]="['/repositories', row.suite.RepositoryName]">{{ row.suite.RepositoryName }}</a>
+                          <a class="quiet-link" [routerLink]="['/repositories', row.suite.RepositoryName]">{{ row.suite.RepositoryName }}</a>
                         </td>
                         <td class="cell">
                           <!-- The rules as they are written; the rest, when there are many, behind "+N" -->
@@ -98,7 +108,7 @@
                           </div>
                         </td>
                         <td class="cell fit-content nowrap">
-                          <span class="spinner" *ngIf="row.matches.loading" role="status" aria-label="Counting the tests"></span>
+                          <span class="spinner" *ngIf="row.matches.loading" role="status" [attr.aria-label]="'Counting the ' + itemsWord"></span>
                           <span *ngIf="!row.matches.loading && row.matches.matched !== null" class="matches" [class.matches-none]="row.matches.matched === 0" [title]="describeMatches(row)">
                             {{ row.matches.matched }}
                             <app-icon *ngIf="row.matches.matched === 0" class="icon-md" name="warning-sm"></app-icon>
@@ -108,17 +118,21 @@
                         <td class="cell">
                           <div class="cell-inline" *ngIf="row.suite.LastRun as run; else neverRan">
                             <span class="test-status status-{{ run.OverallStatus }}">{{ run.OverallStatus }}</span>
-                            <a class="row-link last-run" [routerLink]="['/tests-run-results', run.Id]" [title]="run.Name + (run.Branch ? ' on ' + run.Branch : '')">{{ run.OverallCreationTimestamp | date:'dd/MM/yyyy HH:mm' }}</a>
+                            <a class="row-link last-run" [routerLink]="[isBenchmarks ? '/benchmarks-run-results' : '/tests-run-results', run.Id]" [title]="run.Name + (run.Branch ? ' on ' + run.Branch : '') + ', ' + (run.OverallCreationTimestamp | date:'dd/MM/yyyy HH:mm')">{{ run.OverallCreationTimestamp | date:'dd/MM HH:mm' }}</a>
                           </div>
                           <ng-template #neverRan><span class="cell-muted never-ran">Not run yet</span></ng-template>
                         </td>
-                        <td class="cell cell-muted nowrap" [title]="row.suite.UpdatedBy ? 'by ' + row.suite.UpdatedBy : ''">{{ row.suite.UpdateTimestamp | date:'dd/MM/yyyy HH:mm' }}</td>
+                        <!-- The day is enough to scan by; the time and who it was are on hover -->
+                        <td class="cell cell-muted nowrap" [title]="(row.suite.UpdateTimestamp | date:'dd/MM/yyyy HH:mm') + (row.suite.UpdatedBy ? ' by ' + row.suite.UpdatedBy : '')">{{ row.suite.UpdateTimestamp | date:'dd/MM/yyyy' }}</td>
                         <td class="cell actions">
                           <div class="cell-inline">
+                            <a class="row-action-link" data-tooltip="Run" aria-label="Run" [routerLink]="isBenchmarks ? '/benchmarks-runs/new' : '/runs/new'" [queryParams]="{ repository: row.suite.RepositoryName, suite: row.suite.Id }">
+                              <app-icon name="play"></app-icon>
+                            </a>
                             <a class="row-action-link" data-tooltip="Edit" aria-label="Edit" [routerLink]="['/suites', row.suite.Id]">
                               <app-icon name="edit-alt"></app-icon>
                             </a>
-                            <a class="row-action-link" data-tooltip="Duplicate" aria-label="Duplicate" routerLink="/suites/new" [queryParams]="{ copy: row.suite.Id }">
+                            <a class="row-action-link" data-tooltip="Duplicate" aria-label="Duplicate" routerLink="/suites/new" [queryParams]="isBenchmarks ? { copy: row.suite.Id, kind: 'benchmarks' } : { copy: row.suite.Id }">
                               <app-icon name="copy"></app-icon>
                             </a>
                             <a class="row-action-link" data-tooltip="Delete" aria-label="Delete" role="button" (click)="askDelete(row.suite)">
@@ -150,7 +164,7 @@
     <div class="dialog-content">
       <p class="dialog-lead">
         Delete <strong>{{ suite.Name }}</strong> of {{ suite.RepositoryName }}? Runs that were made with it stay as they are.
-        A run scheduled with this name afterwards looks for the suite in tests.testfarm.
+        A run scheduled with this name afterwards looks for the suite in {{ importFile }}.
       </p>
       <div *ngIf="deleteError" class="notice notice-error" role="alert">{{ deleteError }}</div>
     </div>
@@ -163,9 +177,9 @@
 
 <!-- Import from tests.testfarm -->
 <div class="confirmation-overlay" *ngIf="showImportDialog" (click)="closeImportDialog()">
-  <div class="confirmation-dialog wide" (click)="$event.stopPropagation()" role="dialog" aria-modal="true" aria-label="Import suites from tests.testfarm">
+  <div class="confirmation-dialog wide" (click)="$event.stopPropagation()" role="dialog" aria-modal="true" [attr.aria-label]="'Import suites from ' + importFile">
     <div class="confirmation-header">
-      <h3>Import from tests.testfarm</h3>
+      <h3>Import from {{ importFile }}</h3>
       <button class="close-button" (click)="closeImportDialog()" [disabled]="importing" aria-label="Close">
         <app-icon class="icon-action" name="close-sm"></app-icon>
       </button>
@@ -174,8 +188,8 @@
     <div class="dialog-content">
       <ng-container *ngIf="!importResult">
         <p class="dialog-lead">
-          Each suite of the file becomes a suite here, with one <span class="mono">PATH+</span> rule per test it lists, so it selects what it
-          selected before. A suite whose name is already defined here is left alone.
+          Each suite of the file becomes a {{ isBenchmarks ? 'benchmarks' : 'tests' }} suite here, with one <span class="mono">PATH+</span> rule per
+          {{ isBenchmarks ? 'benchmark' : 'test' }} it lists, so it selects what it selected before. A suite whose name is already defined here is left alone.
         </p>
 
         <div class="form-field">
@@ -186,7 +200,8 @@
           </select>
         </div>
 
-        <div class="form-field">
+        <!-- Benchmarks have no branch of their own: their file is read from the default branch -->
+        <div class="form-field" *ngIf="!isBenchmarks">
           <label class="form-label" for="importBranch">Branch</label>
           <input id="importBranch" type="text" class="form-input" [(ngModel)]="importBranch" [disabled]="importing" placeholder="The repository's default branch">
         </div>
@@ -194,7 +209,7 @@
 
       <ng-container *ngIf="importResult as result">
         <p class="dialog-lead">
-          Read tests.testfarm of <span class="mono">{{ result.repositoryName }}</span> on <span class="mono">{{ result.branch }}</span>.
+          Read {{ importFile }} of <span class="mono">{{ result.repositoryName }}</span> on <span class="mono">{{ result.branch }}</span>.
         </p>
         <div class="import-outcome" *ngIf="result.created.length > 0">
           <div class="form-label">Imported</div>

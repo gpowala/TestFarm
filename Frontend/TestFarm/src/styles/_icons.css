@@ -76,3 +76,13 @@ app-icon > svg {
   width: 22px;
   height: 22px;
 }
+
+/* A column whose order is set from the template: the sorted one shows a chevron,
+   down for ascending ("smallest on top"), flipped for descending. */
+.icon-sort.sorted > svg {
+  opacity: 1;
+}
+
+.icon-sort.descending {
+  transform: rotate(180deg);
+}

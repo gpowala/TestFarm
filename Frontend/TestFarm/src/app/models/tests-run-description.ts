@@ -1,3 +1,5 @@
+import { GroupRunReference } from './group';
+
 export interface TestsRunDescription {
     Id: number,
     Name: string,
@@ -8,6 +10,9 @@ export interface TestsRunDescription {
     Kind?: string,
     /** Set when the run is a rerun of tests picked from another run. */
     SourceTestsRunId?: number | null,
+    /** Set when the run is one of the runs of a group run; GroupRun then says which. */
+    GroupRunId?: number | null,
+    GroupRun?: GroupRunReference | null,
     /** Branch of the tests repository the run was scheduled for. */
     Branch?: string,
     /** Commit of that branch the run is pinned to; null for runs scheduled before commits were recorded. */

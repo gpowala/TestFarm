@@ -19,6 +19,10 @@ export interface TestsRunDetailsDescription {
   SuiteId?: number | null;
   /** 'suite', or 'temp' for a run of an ad-hoc list of tests - see tests-run-kind.ts. */
   Kind?: string;
+  /** Set when the run is one of the runs of a group run. */
+  GroupRunId?: number | null;
+  /** That group run; null when the run is not part of one. */
+  GroupRun?: { Id: number; Name: string; GroupId: number | null; GroupName: string; OverallStatus: string } | null;
   /** Set when this run is a rerun of tests picked from another run. */
   SourceTestsRunId?: number | null;
   /** The run this one is a rerun of; null when this is not a rerun or the source run no longer exists. */

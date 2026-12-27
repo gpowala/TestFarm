@@ -1,0 +1,146 @@
+<div>
+  <div class="breadcrumb-island">
+      <nav class="breadcrumb">
+          <div class="breadcrumb-item">
+              <a href="#">TestFarm</a>
+          </div>
+          <app-icon name="chevron-right" class="breadcrumb-separator"></app-icon>
+          <div class="breadcrumb-item active">
+              Group Runs
+          </div>
+      </nav>
+  </div>
+
+  <div class="islands-grid">
+      <div class="island island-large">
+          <div class="toolbar">
+              <div class="toolbar-grow search-field">
+                  <input class="search-input" type="text" placeholder="Search group runs" aria-label="Search group runs"
+                      [(ngModel)]="searchTerm" (input)="onSearchChange()">
+              </div>
+              <div class="tf-dropdown">
+                  <button class="tf-dropdown-trigger as-select" [class.active]="openFilter === 'timespan'" (click)="toggleFilter('timespan')">
+                      {{ timespanLabel }}
+                      <app-icon class="icon-sm" name="chevron-down-alt"></app-icon>
+                  </button>
+                  <div class="tf-menu" *ngIf="openFilter === 'timespan'">
+                      <button class="tf-menu-item" *ngFor="let preset of timespanPresets" (click)="selectTimespan(preset.key)">{{ preset.label }}</button>
+                  </div>
+              </div>
+              <div class="tf-dropdown">
+                  <button class="tf-dropdown-trigger as-select" [class.active]="openFilter === 'result'" (click)="toggleFilter('result')">
+                      {{ resultLabel }}
+                      <app-icon class="icon-sm" name="chevron-down-alt"></app-icon>
+                  </button>
+                  <div class="tf-menu" *ngIf="openFilter === 'result'">
+                      <button class="tf-menu-item" *ngFor="let preset of resultPresets" (click)="selectResult(preset.key)">{{ preset.label }}</button>
+                  </div>
+              </div>
+              <a class="btn btn-primary" routerLink="/group-runs/new">
+                  <app-icon class="icon-btn" name="play"></app-icon>
+                  New group run
+              </a>
+          </div>
+
+          <div class="empty-state" *ngIf="loading && groupRuns.length === 0" role="status">
+              <span class="spinner spinner-lg"></span>
+              <span>Reading the group runs…</span>
+          </div>
+
+          <div class="notice notice-error with-action" *ngIf="error && !loading" role="alert">
+              <span>{{ error }}</span>
+              <button class="btn btn-secondary" (click)="fetchGroupRuns()">Try again</button>
+          </div>
+
+          <div class="data-table-wrap" *ngIf="!error && filteredGroupRuns.length > 0">
+              <table class="data-table">
+                  <thead>
+                      <tr>
+                          <th class="column fit-content"><span class="sr-only">Show the runs</span></th>
+                          <th class="column-sortable fit-content" [attr.aria-sort]="ariaSort('id')" (click)="sortBy('id')">
+                              Id
+                              <app-icon class="icon-sort" [class.sorted]="sortColumn === 'id'" [class.descending]="sortColumn === 'id' && sortDirection === 'desc'" [name]="sortColumn === 'id' ? 'chevron-down' : 'sort'"></app-icon>
+                          </th>
+                          <th class="column-sortable" [attr.aria-sort]="ariaSort('name')" (click)="sortBy('name')">
+                              Name
+                              <app-icon class="icon-sort" [class.sorted]="sortColumn === 'name'" [class.descending]="sortColumn === 'name' && sortDirection === 'desc'" [name]="sortColumn === 'name' ? 'chevron-down' : 'sort'"></app-icon>
+                          </th>
+                          <th class="column">Status</th>
+                          <th class="column-sortable" [attr.aria-sort]="ariaSort('group')" (click)="sortBy('group')">
+                              Group
+                              <app-icon class="icon-sort" [class.sorted]="sortColumn === 'group'" [class.descending]="sortColumn === 'group' && sortDirection === 'desc'" [name]="sortColumn === 'group' ? 'chevron-down' : 'sort'"></app-icon>
+                          </th>
+                          <th class="column">Runs</th>
+                          <th class="column">Created</th>
+                          <th class="column">Finished</th>
+                      </tr>
+                  </thead>
+                  <tbody>
+                      <ng-container *ngFor="let groupRun of filteredGroupRuns; trackBy: trackById">
+                      <tr [class.row-open]="isOpen(groupRun)">
+                        <td class="cell">
+                          <button type="button" class="btn-toggle runs-toggle" [class.open]="isOpen(groupRun)" [attr.aria-expanded]="isOpen(groupRun)"
+                                  [attr.aria-label]="(isOpen(groupRun) ? 'Hide' : 'Show') + ' the runs of ' + groupRun.Name" (click)="toggle(groupRun)">
+                            <app-icon name="chevron-down"></app-icon>
+                          </button>
+                        </td>
+                        <td class="cell cell-muted mono">{{ groupRun.Id }}</td>
+                        <td class="cell">
+                          <a class="row-link" [routerLink]="['/group-runs', groupRun.Id]">{{ groupRun.Name }}</a>
+                        </td>
+                        <td class="cell">
+                          <span class="test-status status-{{ groupRun.OverallStatus }}">{{ groupRun.OverallStatus }}</span>
+                        </td>
+                        <td class="cell cell-muted">
+                          <a *ngIf="groupRun.GroupId; else plainGroup" class="quiet-link" [routerLink]="['/groups', groupRun.GroupId]" title="Open the group's definition">{{ groupRun.GroupName }}</a>
+                          <ng-template #plainGroup>{{ groupRun.GroupName }}</ng-template>
+                        </td>
+                        <td class="cell">
+                          <!-- What it consists of, by kind; and how far it is while it is under way -->
+                          <div class="cell-inline runs-cell">
+                            <span class="kind-count" *ngIf="count(groupRun, 'tests') as tests" [title]="describeCount(groupRun, 'tests')">
+                              <app-run-kind kind="tests"></app-run-kind>{{ tests }}
+                            </span>
+                            <span class="kind-count" *ngIf="count(groupRun, 'benchmarks') as benchmarks" [title]="describeCount(groupRun, 'benchmarks')">
+                              <app-run-kind kind="benchmarks"></app-run-kind>{{ benchmarks }}
+                            </span>
+                            <span class="runs-progress" *ngIf="isPending(groupRun)">{{ finished(groupRun) }} of {{ groupRun.Runs.length }} finished</span>
+                          </div>
+                        </td>
+                        <td class="cell cell-muted mono nowrap">{{ groupRun.OverallCreationTimestamp | date:'dd/MM/yyyy HH:mm' }}</td>
+                        <td class="cell cell-muted mono nowrap">{{ groupRun.OverallEndTimestamp ? (groupRun.OverallEndTimestamp | date:'dd/MM/yyyy HH:mm') : '' }}</td>
+                      </tr>
+
+                      <!-- Its runs: each an ordinary tests run or benchmarks run with its own page -->
+                      <tr class="row-detail" *ngIf="isOpen(groupRun)">
+                        <td colspan="8">
+                          <div class="row-detail-pad">
+                            <div class="members" role="list" [attr.aria-label]="'Runs of ' + groupRun.Name">
+                              <div class="member" role="listitem" *ngFor="let member of groupRun.Runs; trackBy: trackByMember">
+                                <app-run-kind [kind]="member.Kind"></app-run-kind>
+                                <a class="row-link member-suite" [routerLink]="memberRunLink(member)" [title]="member.Name">{{ member.SuiteName }}</a>
+                                <span class="test-status status-{{ member.OverallStatus }}">{{ member.OverallStatus }}</span>
+                                <span class="member-where">{{ member.RepositoryName }}</span>
+                                <span class="member-where mono" [title]="describeBranch(member)">{{ member.Branch || '' }}</span>
+                                <span class="member-where">{{ member.GridName }}</span>
+                              </div>
+                            </div>
+                          </div>
+                        </td>
+                      </tr>
+                      </ng-container>
+                  </tbody>
+              </table>
+          </div>
+
+          <div class="empty-state" *ngIf="!loading && !error && filteredGroupRuns.length === 0">
+              <app-icon name="comment"></app-icon>
+              <div *ngIf="groupRuns.length > 0">No group run matches "{{ searchTerm }}"</div>
+              <ng-container *ngIf="groupRuns.length === 0">
+                  <div>No group runs found</div>
+                  <span class="empty-state-note">A group run is made by running a <a class="row-link" routerLink="/groups">group</a>: one run per suite of the group, with one status for all of them.</span>
+              </ng-container>
+          </div>
+      </div>
+  </div>
+</div>

@@ -60,6 +60,13 @@
           </a>
         </span>
       </div>
+      <!-- A run of a group run names it: that page holds the runs of the other suites of the group -->
+      <div class="test-item" *ngIf="testsRunDetails?.GroupRun as groupRun">
+        <span class="test-name">Group run</span>
+        <span class="kv-value">
+          <a class="row-link" [routerLink]="['/group-runs', groupRun.Id]" [title]="'Run of the group ' + groupRun.GroupName + ' - ' + groupRun.OverallStatus">{{ groupRun.Name }}</a>
+        </span>
+      </div>
       <!-- A rerun names the run its tests were picked from; a run lists the reruns made from it -->
       <div class="test-item" *ngIf="testsRunDetails?.SourceTestsRunId as sourceRunId">
         <span class="test-name">Rerun of</span>

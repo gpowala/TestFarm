@@ -8,7 +8,8 @@ import { TagsApiHttpClientService } from '../../services/tags-api-http-cient-ser
 import { RepositoryDescription } from '../../models/repository-description';
 import { RepositoryBranch } from '../../models/repository-tests';
 import {
-  SUITE_RULE_TYPES, Suite, SuitePreviewResponse, SuiteRule, SuiteRuleType, describeSuiteRule, isIncludingRule
+  SUITE_RULE_TYPES, Suite, SuiteKind, SuitePreviewResponse, SuiteRule, SuiteRuleType, describeSuiteRule, isIncludingRule,
+  suiteItemsWord, suiteKindOf, suiteRuleTypesFor
 } from '../../models/suite';
 
 /** A rule while it is being edited: the value may still be empty. */
@@ -22,6 +23,7 @@ interface PreviewRequest {
   repositoryName: string;
   branch: string | null;
   rules: SuiteRule[];
+  kind: SuiteKind;
 }
 
 /** A preview that could not be made, with the reason. */
@@ -38,6 +40,9 @@ const PREVIEW_DELAY_MS = 400;
  *
  * Serves three addresses: /suites/new (a new suite), /suites/new?copy=<id> (a new suite starting as a copy)
  * and /suites/<id> (an existing suite; its repository can no longer be changed).
+ *
+ * A new suite is a tests suite unless the address says ?kind=benchmarks; an existing one is what it is. A
+ * benchmarks suite selects benchmarks instead of tests: by path only, and always on the default branch.
  */
 @Component({
   selector: 'app-suite-editor',
@@ -45,7 +50,10 @@ const PREVIEW_DELAY_MS = 400;
   styleUrls: ['./suite-editor.component.css']
 })
 export class SuiteEditorComponent implements OnInit, OnDestroy {
-  readonly ruleTypes = SUITE_RULE_TYPES;
+  /** What the suite selects: tests or benchmarks. Set once - by the address for a new suite, by the suite itself otherwise. */
+  kind: SuiteKind = 'tests';
+  /** The kinds of rule a suite of this kind can have. */
+  ruleTypes = SUITE_RULE_TYPES;
 
   /** Id of the suite being edited; null for a new one. */
   suiteId: number | null = null;
@@ -103,8 +111,8 @@ export class SuiteEditorComponent implements OnInit, OnDestroy {
       debounceTime(PREVIEW_DELAY_MS),
       switchMap((request): Observable<SuitePreviewResponse | PreviewFailure | null> => request === null
         ? of(null)
-        : this.suitesApi.previewSuite(request.repositoryName, request.branch, request.rules).pipe(
-            catchError(error => of({ failed: this.describeError(error, 'The tests the rules select could not be read.') }))))
+        : this.suitesApi.previewSuite(request.repositoryName, request.branch, request.rules, request.kind).pipe(
+            catchError(error => of({ failed: this.describeError(error, `The ${suiteItemsWord(request.kind, 2)} the rules select could not be read.`) }))))
     ).subscribe(result => {
       this.previewLoading = false;
       if (result === null) {
@@ -132,6 +140,7 @@ export class SuiteEditorComponent implements OnInit, OnDestroy {
 
     const idParameter = this.route.snapshot.paramMap.get('suiteId');
     const copyParameter = this.route.snapshot.queryParamMap.get('copy');
+    this.setKind(suiteKindOf(this.route.snapshot.queryParamMap.get('kind')));
 
     if (idParameter) {
       this.suiteId = Number(idParameter);
@@ -151,7 +160,26 @@ export class SuiteEditorComponent implements OnInit, OnDestroy {
   }
 
   get title(): string {
-    return this.isNew ? 'New suite' : (this.originalName || 'Suite');
+    return this.isNew ? (this.isBenchmarks ? 'New benchmarks suite' : 'New suite') : (this.originalName || 'Suite');
+  }
+
+  private setKind(kind: SuiteKind): void {
+    this.kind = kind;
+    this.ruleTypes = suiteRuleTypesFor(kind);
+  }
+
+  get isBenchmarks(): boolean {
+    return this.kind === 'benchmarks';
+  }
+
+  /** "test" / "tests" or "benchmark" / "benchmarks": what the suite selects. */
+  itemsWord(count: number): string {
+    return suiteItemsWord(this.kind, count);
+  }
+
+  /** Where the list of suites of this kind is. */
+  get listQuery(): { kind?: string } {
+    return this.isBenchmarks ? { kind: 'benchmarks' } : {};
   }
 
   // --- loading ----------------------------------------------------------------
@@ -163,6 +191,7 @@ export class SuiteEditorComponent implements OnInit, OnDestroy {
     this.subscriptions.add(this.suitesApi.getSuite(suiteId).subscribe({
       next: (suite: Suite) => {
         this.loading = false;
+        this.setKind(suiteKindOf(suite.Kind));
         this.originalName = asCopy ? '' : suite.Name;
         this.name = asCopy ? `Copy of ${suite.Name}` : suite.Name;
         this.repositoryName = suite.RepositoryName;
@@ -210,10 +239,13 @@ export class SuiteEditorComponent implements OnInit, OnDestroy {
       error: error => console.error('Error fetching repository branches:', error)
     }));
 
-    this.repositorySubscriptions.add(this.tagsApi.getRepositoryTags(repository).subscribe({
-      next: response => { this.tagSuggestions = response.tags.map(entry => entry.tag); },
-      error: error => console.error('Error fetching repository tags:', error)
-    }));
+    // Benchmarks carry no tags, so their suites have nothing to suggest - and no rule to suggest it for.
+    if (!this.isBenchmarks) {
+      this.repositorySubscriptions.add(this.tagsApi.getRepositoryTags(repository).subscribe({
+        next: response => { this.tagSuggestions = response.tags.map(entry => entry.tag); },
+        error: error => console.error('Error fetching repository tags:', error)
+      }));
+    }
 
     this.fetchPathSuggestions();
     this.requestPreview();
@@ -231,20 +263,30 @@ export class SuiteEditorComponent implements OnInit, OnDestroy {
       return;
     }
 
-    this.repositorySubscriptions.add(this.repositoriesApi.getRepositoryTests(repository, this.previewBranch).subscribe({
-      next: response => {
-        const folders = new Set<string>();
-        for (const test of response.tests) {
-          const segments = test.path.split('/');
-          for (let length = 1; length <= segments.length; length++) {
-            folders.add(segments.slice(0, length).join('/'));
-          }
+    const suggest = (paths: string[]) => {
+      const folders = new Set<string>();
+      for (const path of paths) {
+        const segments = path.split('/');
+        for (let length = 1; length <= segments.length; length++) {
+          folders.add(segments.slice(0, length).join('/'));
         }
-        this.pathSuggestions = Array.from(folders).sort();
-      },
-      // Suggestions are a convenience; the preview reports what is wrong with the repository.
-      error: error => console.error('Error fetching repository tests:', error)
-    }));
+      }
+      this.pathSuggestions = Array.from(folders).sort();
+    };
+
+    // Suggestions are a convenience; the preview reports what is wrong with the repository.
+    if (this.isBenchmarks) {
+      // Every benchmark of the repository is what the rule ALL selects.
+      this.repositorySubscriptions.add(this.suitesApi.previewSuite(repository, null, [{ type: 'ALL', value: null }], 'benchmarks').subscribe({
+        next: response => suggest(response.matched.map(benchmark => benchmark.path)),
+        error: error => console.error('Error fetching repository benchmarks:', error)
+      }));
+    } else {
+      this.repositorySubscriptions.add(this.repositoriesApi.getRepositoryTests(repository, this.previewBranch).subscribe({
+        next: response => suggest(response.tests.map(test => test.path)),
+        error: error => console.error('Error fetching repository tests:', error)
+      }));
+    }
   }
 
   // --- rules ------------------------------------------------------------------
@@ -308,7 +350,7 @@ export class SuiteEditorComponent implements OnInit, OnDestroy {
       return;
     }
 
-    this.previewRequests.next({ repositoryName: this.repositoryName, branch: this.previewBranch, rules });
+    this.previewRequests.next({ repositoryName: this.repositoryName, branch: this.isBenchmarks ? null : this.previewBranch, rules, kind: this.kind });
   }
 
   retryPreview(): void {
@@ -327,13 +369,13 @@ export class SuiteEditorComponent implements OnInit, OnDestroy {
       return 'Give the suite a name.';
     }
     if (!this.repositoryName) {
-      return 'Choose the repository whose tests the suite selects.';
+      return `Choose the repository whose ${this.itemsWord(2)} the suite selects.`;
     }
     if (this.incompleteRules > 0) {
       return this.incompleteRules === 1 ? 'One rule has no value yet.' : `${this.incompleteRules} rules have no value yet.`;
     }
     if (!this.hasIncludingRule) {
-      return 'Add a rule that includes tests (ALL, PATH+ or TAG+).';
+      return this.isBenchmarks ? 'Add a rule that includes benchmarks (ALL or PATH+).' : 'Add a rule that includes tests (ALL, PATH+ or TAG+).';
     }
     return null;
   }
@@ -353,13 +395,13 @@ export class SuiteEditorComponent implements OnInit, OnDestroy {
     };
 
     const request = this.suiteId === null
-      ? this.suitesApi.createSuite({ ...draft, RepositoryName: this.repositoryName, Kind: 'tests' })
+      ? this.suitesApi.createSuite({ ...draft, RepositoryName: this.repositoryName, Kind: this.kind })
       : this.suitesApi.updateSuite(this.suiteId, draft);
 
     this.subscriptions.add(request.subscribe({
       next: () => {
         this.saving = false;
-        this.router.navigate(['/suites']);
+        this.router.navigate(['/suites'], { queryParams: this.listQuery });
       },
       error: error => {
         console.error('Error saving suite:', error);
@@ -370,6 +412,6 @@ export class SuiteEditorComponent implements OnInit, OnDestroy {
   }
 
   cancel(): void {
-    this.router.navigate(['/suites']);
+    this.router.navigate(['/suites'], { queryParams: this.listQuery });
   }
 }

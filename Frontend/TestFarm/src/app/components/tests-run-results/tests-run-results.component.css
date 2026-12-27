@@ -49,13 +49,6 @@ tr:hover .tag-edit,
   outline: none;
 }
 
-.dialog-lead {
-  margin: 0 0 0.9rem;
-  color: var(--tf-text-2);
-  font-size: var(--tf-fs-sm);
-  line-height: 1.55;
-}
-
 .rerun-list {
   max-height: 200px;
   margin-bottom: 1.15rem;

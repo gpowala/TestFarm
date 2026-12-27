@@ -145,6 +145,58 @@ input[type="radio"] {
   margin-top: 0.35rem;
   color: var(--tf-text-3);
   font-size: var(--tf-fs-xs);
+  line-height: 1.5;
+}
+
+/* A select that takes the width of its field instead of its content */
+select.tf-select.wide {
+  width: 100%;
+}
+
+/* A textarea for a sentence or two of prose, not for a script */
+.form-textarea.prose {
+  height: auto;
+  min-height: 64px;
+  padding-top: 0.55rem;
+  padding-bottom: 0.55rem;
+  font-family: inherit;
+  font-size: var(--tf-fs-sm);
+  line-height: 1.5;
+}
+
+/* ---- Editor pages -------------------------------------------------------- */
+/* A page that defines one thing (a suite, a run, a group): the form on the left,
+   what it amounts to on the right; one column when there is no room for both. */
+.editor-grid {
+  display: grid;
+  grid-template-columns: minmax(380px, 5fr) minmax(360px, 6fr);
+  gap: 1.25rem;
+  align-items: start;
+}
+
+@media (max-width: 1100px) {
+  .editor-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.editor-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.6rem;
+  margin-top: 1.25rem;
+}
+
+/* Why the main action is not available yet, at the far end from it */
+.editor-actions-hint {
+  margin-right: auto;
+  color: var(--tf-text-3);
+  font-size: var(--tf-fs-xs);
+}
+
+.editor-grid .form-field + .notice {
+  margin-top: 1rem;
 }
 
 /* Input with a trailing icon button (show / hide secret) */
@@ -327,6 +379,14 @@ input[type="radio"] {
   color: var(--tf-text-3);
   font-size: var(--tf-fs-xs);
   line-height: 1.5;
+}
+
+/* The sentence a dialog opens with: what is about to happen */
+.dialog-lead {
+  margin: 0 0 1rem;
+  color: var(--tf-text-2);
+  font-size: var(--tf-fs-sm);
+  line-height: 1.55;
 }
 
 /* ---- Dialogs ------------------------------------------------------------- */

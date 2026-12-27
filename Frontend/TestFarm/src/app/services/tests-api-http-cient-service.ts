@@ -11,6 +11,7 @@ import { TestsRunDetailsDescription } from '../models/tests-run-details-descript
 import { TestStatisticsResponse } from '../models/test-statistics';
 import { SuiteStatisticsResponse } from '../models/suite-statistics';
 import { RebaselineProgressEvent } from '../models/rebaseline-progress-event';
+import { ScheduleTestsRunRequest, ScheduleTestsRunResponse } from '../models/schedule-run';
 
 @Injectable({
     providedIn: 'root'
@@ -64,6 +65,14 @@ export class TestsApiHttpClientService {
                 suiteName: suiteName
             }
         });
+    }
+
+    /**
+     * Schedules a tests run: a suite of a repository, or an ad-hoc list of its tests, on a branch and a grid.
+     * A request that can not be run as asked is refused with the reason (and `invalidTests` for a list).
+     */
+    scheduleTestsRun(request: ScheduleTestsRunRequest): Observable<ScheduleTestsRunResponse> {
+        return this.http.post<ScheduleTestsRunResponse>(`${environment.baseApiUrl}/schedule-tests-run`, request);
     }
 
     // Runs the tests behind the given results of one run again, as a new TEMP run linked to that run.

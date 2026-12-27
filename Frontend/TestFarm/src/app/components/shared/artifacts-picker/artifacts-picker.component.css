@@ -1,0 +1,55 @@
+/* A build to install: the artifact, which build of it, and the way out. */
+.artifact-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin-bottom: 0.7rem;
+  /* The rows lay themselves out by the width of this column, not of the window */
+  container-type: inline-size;
+}
+
+.artifact-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+select.tf-select.artifact-definition {
+  flex: 0 0 auto;
+  width: 38%;
+  min-width: 0;
+}
+
+select.tf-select.artifact-build {
+  flex: 1;
+  width: auto;
+  min-width: 0;
+  font-size: var(--tf-fs-xs);
+}
+
+.artifact-remove {
+  flex-shrink: 0;
+}
+
+/* Too narrow for both selects on a line: the build takes its own */
+@container (max-width: 470px) {
+  .artifact-rows {
+    gap: 0.8rem;
+  }
+
+  .artifact-row {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    row-gap: 0.35rem;
+  }
+
+  select.tf-select.artifact-definition {
+    width: 100%;
+  }
+
+  select.tf-select.artifact-build {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    width: 100%;
+  }
+}

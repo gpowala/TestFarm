@@ -6,7 +6,7 @@
           </div>
           <app-icon name="chevron-right" class="breadcrumb-separator"></app-icon>
           <div class="breadcrumb-item">
-              <a routerLink="/suites">Suites</a>
+              <a routerLink="/suites" [queryParams]="listQuery">Suites</a>
           </div>
           <app-icon name="chevron-right" class="breadcrumb-separator"></app-icon>
           <div class="breadcrumb-item active">
@@ -24,7 +24,7 @@
 
   <div class="island" *ngIf="loadError && !loading">
       <div class="notice notice-error" role="alert">{{ loadError }}</div>
-      <div class="editor-actions"><a class="btn btn-secondary" routerLink="/suites">Back to suites</a></div>
+      <div class="editor-actions"><a class="btn btn-secondary" routerLink="/suites" [queryParams]="listQuery">Back to suites</a></div>
   </div>
 
   <div class="editor-grid" *ngIf="!loading && !loadError">
@@ -33,7 +33,7 @@
           <div class="island-header">
               <h3 class="island-title">
                   <app-icon name="note" class="island-icon"></app-icon>
-                  Suite
+                  {{ isBenchmarks ? 'Benchmarks suite' : 'Suite' }}
               </h3>
           </div>
 
@@ -45,26 +45,27 @@
 
           <div class="form-field">
               <label class="form-label" for="suiteRepository">Repository <span class="required">*</span></label>
-              <select id="suiteRepository" class="tf-select wide-select" [(ngModel)]="repositoryName" (ngModelChange)="onRepositoryChange()" [disabled]="!isNew || saving">
+              <select id="suiteRepository" class="tf-select wide" [(ngModel)]="repositoryName" (ngModelChange)="onRepositoryChange()" [disabled]="!isNew || saving">
                   <option value="" disabled>Choose a repository</option>
                   <!-- The repository of an existing suite, even when the list of repositories has not arrived -->
                   <option *ngIf="repositoryName && repositories.length === 0" [value]="repositoryName">{{ repositoryName }}</option>
                   <option *ngFor="let repository of repositories" [value]="repository.Name">{{ repository.Name }}</option>
               </select>
-              <div class="field-hint" *ngIf="!isNew">A suite stays with its repository. For another repository, duplicate it.</div>
+              <div class="form-hint" *ngIf="!isNew">A suite stays with its repository. For another repository, duplicate it.</div>
           </div>
 
           <div class="form-field">
               <label class="form-label" for="suiteDescription">Description</label>
-              <textarea id="suiteDescription" class="form-textarea description" [(ngModel)]="description" maxlength="1000" rows="2" [disabled]="saving"
+              <textarea id="suiteDescription" class="form-textarea prose" [(ngModel)]="description" maxlength="1000" rows="2" [disabled]="saving"
                         placeholder="What the suite is for"></textarea>
           </div>
 
           <div class="form-field">
               <span class="form-label" id="rulesLabel">Rules <span class="required">*</span></span>
-              <div class="field-hint rules-hint">
-                  A test is in the suite when a rule that includes it applies and no rule that excepts it does.
+              <div class="form-hint rules-hint">
+                  A {{ itemsWord(1) }} is in the suite when a rule that includes it applies and no rule that excepts it does.
                   Includes add up; an exception always wins, whatever the order.
+                  <ng-container *ngIf="isBenchmarks">Benchmarks carry no tags, so they are selected by path.</ng-container>
               </div>
 
               <div class="rules" role="list" aria-labelledby="rulesLabel">
@@ -107,7 +108,7 @@
           <div *ngIf="saveError" class="notice notice-error" role="alert">{{ saveError }}</div>
 
           <div class="editor-actions">
-              <span class="save-hint" *ngIf="saveHint">{{ saveHint }}</span>
+              <span class="editor-actions-hint" *ngIf="saveHint">{{ saveHint }}</span>
               <button class="btn btn-secondary" (click)="cancel()" [disabled]="saving">Cancel</button>
               <button class="btn btn-primary" (click)="save()" [disabled]="!canSave">{{ saving ? 'Saving…' : (isNew ? 'Create suite' : 'Save changes') }}</button>
           </div>
@@ -118,9 +119,11 @@
           <div class="island-header">
               <h3 class="island-title">
                   <app-icon name="flask" class="island-icon"></app-icon>
-                  Selected tests
+                  Selected {{ itemsWord(2) }}
               </h3>
-              <select class="tf-select" [(ngModel)]="previewBranch" (ngModelChange)="onPreviewBranchChange()" [disabled]="!repositoryName" aria-label="Branch the rules are applied to">
+              <!-- Benchmarks have no branch of their own: they are always those of the default branch -->
+              <span class="island-note" *ngIf="isBenchmarks">on the default branch</span>
+              <select *ngIf="!isBenchmarks" class="tf-select" [(ngModel)]="previewBranch" (ngModelChange)="onPreviewBranchChange()" [disabled]="!repositoryName" aria-label="Branch the rules are applied to">
                   <option [ngValue]="null">Default branch</option>
                   <option *ngFor="let branch of branches" [ngValue]="branch.name">{{ branch.name }}</option>
               </select>
@@ -131,7 +134,7 @@
           </div>
 
           <div class="empty-state compact" *ngIf="repositoryName && !hasIncludingRule && !previewLoading">
-              Nothing is selected until a rule includes tests: ALL, PATH+ or TAG+.
+              Nothing is selected until a rule includes {{ itemsWord(2) }}: {{ isBenchmarks ? 'ALL or PATH+' : 'ALL, PATH+ or TAG+' }}.
           </div>
 
           <div class="empty-state" *ngIf="previewLoading" role="status">
@@ -139,35 +142,35 @@
               <span>Applying the rules…</span>
           </div>
 
-          <div class="notice notice-error preview-error" *ngIf="previewError && !previewLoading" role="alert">
+          <div class="notice notice-error with-action" *ngIf="previewError && !previewLoading" role="alert">
               <span>{{ previewError }}</span>
               <button class="btn btn-secondary" (click)="retryPreview()">Try again</button>
           </div>
 
           <ng-container *ngIf="preview && !previewLoading && !previewError && hasIncludingRule">
               <!-- The count is the answer; the list is the evidence -->
-              <div class="preview-summary" [class.preview-none]="preview.matched.length === 0">
-                  <span class="preview-count">{{ preview.matched.length }}</span>
+              <div class="tests-summary" [class.none]="preview.matched.length === 0">
+                  <span class="tests-summary-count">{{ preview.matched.length }}</span>
                   <span>
-                      of {{ preview.total }} {{ preview.total === 1 ? 'test' : 'tests' }} on
+                      of {{ preview.total }} {{ itemsWord(preview.total) }} on
                       <span class="mono">{{ preview.branch }}</span> at <span class="mono" [title]="'Commit ' + preview.revision">{{ preview.revision | slice:0:8 }}</span>
                   </span>
               </div>
 
               <div class="notice notice-log" *ngIf="preview.matched.length === 0">
-                  The rules select no test on this branch. A run of the suite on it would be refused.
+                  The rules select no {{ itemsWord(1) }} on this branch. A run of the suite on it would be refused.
               </div>
 
-              <div class="preview-list" *ngIf="preview.matched.length > 0">
-                  <div class="preview-item" *ngFor="let test of preview.matched">
-                      <div class="preview-main">
-                          <span class="preview-path mono">{{ test.path }}</span>
-                          <span class="test-problem" *ngIf="test.problems.length > 0" [title]="'This test can not be executed: ' + test.problems.join('; ')">
+              <div class="tests-list" *ngIf="preview.matched.length > 0">
+                  <div class="tests-list-item" *ngFor="let test of preview.matched">
+                      <div class="tests-list-main">
+                          <span class="tests-list-path">{{ test.path }}</span>
+                          <span class="test-problem" *ngIf="test.problems.length > 0" [title]="'This ' + itemsWord(1) + ' can not be executed: ' + test.problems.join('; ')">
                               <app-icon class="icon-md" name="warning-sm"></app-icon>
                           </span>
                           <span *ngFor="let tag of test.tags" class="tag-chip">{{ tag }}</span>
                       </div>
-                      <span class="preview-rule mono" title="The rule that includes this test">{{ test.includedBy }}</span>
+                      <span class="tests-list-note mono rule-note" [title]="'The rule that includes this ' + itemsWord(1)">{{ test.includedBy }}</span>
                   </div>
               </div>
 
@@ -175,13 +178,13 @@
                   <button type="button" class="btn-toggle excluded-toggle" [class.open]="showExcluded" [attr.aria-expanded]="showExcluded" (click)="showExcluded = !showExcluded">
                       {{ preview.excluded.length }} taken out by an exception <app-icon name="chevron-down"></app-icon>
                   </button>
-                  <div class="preview-list preview-excluded" *ngIf="showExcluded">
-                      <div class="preview-item" *ngFor="let test of preview.excluded">
-                          <div class="preview-main">
-                              <span class="preview-path mono">{{ test.path }}</span>
+                  <div class="tests-list struck excluded-list" *ngIf="showExcluded">
+                      <div class="tests-list-item" *ngFor="let test of preview.excluded">
+                          <div class="tests-list-main">
+                              <span class="tests-list-path">{{ test.path }}</span>
                               <span *ngFor="let tag of test.tags" class="tag-chip">{{ tag }}</span>
                           </div>
-                          <span class="preview-rule mono" title="The rule that takes this test out">{{ test.excludedBy }}</span>
+                          <span class="tests-list-note mono rule-note" [title]="'The rule that takes this ' + itemsWord(1) + ' out'">{{ test.excludedBy }}</span>
                       </div>
                   </div>
               </ng-container>

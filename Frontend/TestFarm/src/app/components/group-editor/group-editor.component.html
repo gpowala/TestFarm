@@ -1,0 +1,123 @@
+<div>
+  <div class="breadcrumb-island">
+      <nav class="breadcrumb">
+          <div class="breadcrumb-item">
+              <a href="#">TestFarm</a>
+          </div>
+          <app-icon name="chevron-right" class="breadcrumb-separator"></app-icon>
+          <div class="breadcrumb-item">
+              <a routerLink="/groups">Groups</a>
+          </div>
+          <app-icon name="chevron-right" class="breadcrumb-separator"></app-icon>
+          <div class="breadcrumb-item active">
+              {{ title }}
+          </div>
+      </nav>
+  </div>
+
+  <div class="island" *ngIf="loading" role="status">
+      <div class="empty-state">
+          <span class="spinner spinner-lg"></span>
+          <span>Reading the group…</span>
+      </div>
+  </div>
+
+  <div class="island" *ngIf="loadError && !loading">
+      <div class="notice notice-error" role="alert">{{ loadError }}</div>
+      <div class="editor-actions"><a class="btn btn-secondary" routerLink="/groups">Back to groups</a></div>
+  </div>
+
+  <div class="editor-grid" *ngIf="!loading && !loadError">
+      <!-- What the group is -->
+      <div class="island">
+          <div class="island-header">
+              <h3 class="island-title">
+                  <app-icon name="note" class="island-icon"></app-icon>
+                  Group
+              </h3>
+              <a *ngIf="!isNew" class="btn btn-secondary" routerLink="/group-runs/new" [queryParams]="{ group: groupId }">
+                  <app-icon class="icon-btn" name="play"></app-icon>
+                  Run
+              </a>
+          </div>
+
+          <div class="form-field">
+              <label class="form-label" for="groupName">Name <span class="required">*</span></label>
+              <input id="groupName" type="text" class="form-input" [(ngModel)]="name" maxlength="100" [disabled]="saving"
+                     placeholder="What the group is run by, for example nightly">
+          </div>
+
+          <div class="form-field">
+              <label class="form-label" for="groupDescription">Description</label>
+              <textarea id="groupDescription" class="form-textarea prose" [(ngModel)]="description" maxlength="1000" rows="2" [disabled]="saving"
+                        placeholder="What the group is for"></textarea>
+          </div>
+
+          <div class="form-field">
+              <span class="form-label" id="entriesLabel">Suites and their grids <span class="required">*</span></span>
+              <div class="form-hint entries-hint">
+                  A run of the group makes one run per line: the suite, executed by the hosts of the grid beside it.
+                  Tests suites and benchmarks suites can be mixed, the suites can be of different repositories, and one suite can be listed on several grids.
+              </div>
+
+              <div class="entries" role="list" aria-labelledby="entriesLabel">
+                  <div class="entry-row" role="listitem" *ngFor="let row of entries; let index = index" [class.entry-gone]="goneSuiteName(row)">
+                      <select class="tf-select entry-suite" [(ngModel)]="row.suiteId" (ngModelChange)="onEntryChange()" [disabled]="saving"
+                              [attr.aria-label]="'Suite of line ' + (index + 1)">
+                          <option [ngValue]="null" disabled>{{ suitesLoaded ? (suites.length > 0 ? 'Choose a suite' : 'No suite is defined yet') : 'Reading the suites…' }}</option>
+                          <!-- A suite the group still points at, although it was deleted -->
+                          <option *ngIf="goneSuiteName(row) as gone" [ngValue]="row.suiteId">{{ gone }} (deleted)</option>
+                          <optgroup *ngFor="let repository of suitesByRepository" [label]="repository.label">
+                              <option *ngFor="let suite of repository.suites" [ngValue]="suite.Id">{{ suite.Name }}</option>
+                          </optgroup>
+                      </select>
+
+                      <span class="entry-on" aria-hidden="true">on</span>
+
+                      <select class="tf-select entry-grid" [(ngModel)]="row.gridName" (ngModelChange)="onEntryChange()" [disabled]="saving"
+                              [attr.aria-label]="'Grid of line ' + (index + 1)">
+                          <option value="" disabled>{{ gridsLoaded ? (grids.length > 0 ? 'Choose a grid' : 'No grid has a host') : 'Reading the grids…' }}</option>
+                          <option *ngIf="gridIsUnknown(row)" [value]="row.gridName">{{ row.gridName }} (no host registered)</option>
+                          <option *ngFor="let grid of grids" [value]="grid.Name">{{ describeGrid(grid) }}</option>
+                      </select>
+
+                      <button type="button" class="icon-button entry-remove" (click)="removeEntry(index)" [disabled]="saving"
+                              [attr.aria-label]="'Remove line ' + (index + 1)" title="Remove line">
+                          <app-icon class="icon-action" name="close-sm"></app-icon>
+                      </button>
+                  </div>
+              </div>
+
+              <button type="button" class="btn btn-secondary add-entry" (click)="addEntry()" [disabled]="saving">
+                  <app-icon class="icon-btn" name="add"></app-icon>
+                  Add suite
+              </button>
+
+              <div class="form-hint" *ngIf="suitesLoaded && suites.length === 0">
+                  A group runs suites that are defined in the web. <a class="row-link" routerLink="/suites">Define or import one</a> first.
+              </div>
+          </div>
+
+          <div *ngIf="saveError" class="notice notice-error" role="alert">{{ saveError }}</div>
+
+          <div class="editor-actions">
+              <span class="editor-actions-hint" *ngIf="saveHint">{{ saveHint }}</span>
+              <button class="btn btn-secondary" (click)="cancel()" [disabled]="saving">Cancel</button>
+              <button class="btn btn-primary" (click)="save()" [disabled]="!canSave">{{ saving ? 'Saving…' : (isNew ? 'Create group' : 'Save changes') }}</button>
+          </div>
+      </div>
+
+      <!-- What a run of the group does right now -->
+      <div class="island">
+          <div class="island-header">
+              <h3 class="island-title">
+                  <app-icon name="flask" class="island-icon"></app-icon>
+                  A run of the group
+              </h3>
+              <span class="island-note">on the default branches</span>
+          </div>
+
+          <app-group-plan [entries]="planEntries" [suites]="suites" [suitesLoaded]="suitesLoaded" [grids]="grids"></app-group-plan>
+      </div>
+  </div>
+</div>

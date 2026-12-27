@@ -12,136 +12,140 @@ const { sendTestRunCompletionMessageToTeams } = require('./notifications');
 const { DEFAULT_BRANCH, BranchError, normalizeBranchName, redactRepositorySecrets, newCloneDir, removeDir, cloneBranchSparse } = require('./tests-repository');
 const { findOrCreateTest, findOrCreateChildTest } = require('./tests-identity');
 const { RUN_KIND_SUITE, RUN_KIND_TEMP, MAX_TESTS_IN_LIST, TestsListError, normalizeTestsList } = require('./tests-list');
-const { describeTestDescriptionProblems } = require('./test-description');
 const { completeTestResult, PENDING_TEST_STATUSES } = require('./tests-completion');
-const { readTests } = require('./repository-catalog');
-const { SUITE_KIND_TESTS, findSuite, resolveRulesOnTests } = require('./suites');
-
-cloneSparseRepository = (repository, localRepositoryDir) => {
-  if (!fs.existsSync(localRepositoryDir))
-    fs.mkdirSync(localRepositoryDir, { recursive: true });
-
-  let connectionString = `https://${repository.User}:${repository.Token}@${repository.Url.replace(/^https?:\/\//, '')}`;
-  execSync(`git_clone_sparse.bat "${connectionString}" "${localRepositoryDir}" "testfarm"`, { stdio: 'pipe' });
-}
-
-requireFileExists = (testsConfigPath) => {
-  if (!fs.existsSync(testsConfigPath))
-    throw Error(`${testsConfigPath} file not found in repository`);
-}
+const { refreshGroupRunStatus } = require('./group-runs');
+const { SUITE_KIND_TESTS, SUITE_KIND_BENCHMARKS, findSuite } = require('./suites');
+const { listBranches } = require('./repository-catalog');
+const { selectBenchmarksOfSuite, readBenchmarksOfFileSuite, createBenchmarksRun } = require('./benchmarks-scheduling');
+const { completeBenchmarkResult } = require('./benchmarks-completion');
+const {
+  ScheduleError, normalizeArtifactIds, requireArtifactsExist, findInvalidTests, selectTestsOfSuite, readTestsOfFileSuite, createTestsRun
+} = require('./tests-scheduling');
 
 requireRepositoryExists = (repository) => {
   if (repository == null)
     throw Error('Repository does not exist');
 }
 
+// Schedules a benchmarks run of a suite. SuiteName is looked up among the benchmarks suites defined in the
+// web (Suites) first: its rules are applied to the benchmarks of the repository. A name that is not defined
+// there is a suite of benchmarks.testfarm, as before.
+//
+// Benchmarks have no branch of their own in TestFarm: the run uses the default branch of the repository,
+// which is what the executors check out for a benchmark.
 router.post('/schedule-benchmarks-run', async (req, res) => {
   console.log('Scheduling benchmarks run:', req.body);
 
   // TODO: Rename TestRunName to BenchmarksRunName
-  const { RepositoryName, SuiteName, GridName, TestRunName, Artifacts, TeamsNotificationUrl } = req.body;
-  const localRepositoryDir = `${appSettings.storage.repositories}/${RepositoryName}`;  
-  
+  const { RepositoryName, SuiteName, Artifacts, TeamsNotificationUrl } = req.body;
+
+  // Refused before anything is cloned, as for a tests run: a run without a name can not be stored, jobs
+  // without a grid are taken by no host, and a host can not install an artifact that does not exist.
+  const TestRunName = typeof req.body.TestRunName === 'string' ? req.body.TestRunName.trim() : '';
+  const GridName = typeof req.body.GridName === 'string' ? req.body.GridName.trim() : '';
+
+  if (TestRunName === '') {
+    return res.status(400).json({ error: 'TestRunName is required: the name the run is listed under.' });
+  }
+
+  if (GridName === '') {
+    return res.status(400).json({ error: 'GridName is required: the grid whose hosts execute the run.' });
+  }
+
+  if (typeof SuiteName !== 'string' || SuiteName.trim() === '') {
+    return res.status(400).json({ error: 'Nothing to run: send SuiteName (a benchmarks suite).' });
+  }
+
+  let artifactIds;
   try {
-    let repository = await Repository.findOne({ where: { Name: RepositoryName } });
+    artifactIds = normalizeArtifactIds(Artifacts);
+  } catch (error) {
+    return res.status(400).json({ error: error.message });
+  }
+
+  let repository = null;
+  let localRepositoryDir = null;
+
+  try {
+    repository = await Repository.findOne({ where: { Name: RepositoryName } });
     requireRepositoryExists(repository);
 
-    cloneSparseRepository(repository, localRepositoryDir);
-    
-    const benchmarksConfigPath = `${localRepositoryDir}/benchmarks.testfarm`;
-    requireFileExists(benchmarksConfigPath);
+    await requireArtifactsExist(artifactIds);
 
-    const benchmarksConfig = JSON.parse(fs.readFileSync(benchmarksConfigPath, 'utf8'));
-    const requestedSuiteConfig = benchmarksConfig.suites.find(suite => suite.name === SuiteName);
-    const requestedBenchmarksPaths = requestedSuiteConfig ? requestedSuiteConfig.benchmarks : [];
+    const branch = (await listBranches(repository)).defaultBranch || DEFAULT_BRANCH;
 
-    let benchmarksRun = await BenchmarksRun.create({
+    // A clone of its own per request: two runs scheduled at the same moment must not share a folder.
+    localRepositoryDir = newCloneDir('schedule-benchmarks', repository);
+    cloneBranchSparse(repository, branch, localRepositoryDir);
+
+    const suite = await findSuite(RepositoryName, SUITE_KIND_BENCHMARKS, SuiteName);
+
+    let requestedBenchmarksPaths;
+    if (suite) {
+      requestedBenchmarksPaths = selectBenchmarksOfSuite(suite, localRepositoryDir);
+
+      if (requestedBenchmarksPaths.length === 0) {
+        return res.status(400).json({ error: `Suite "${suite.Name}" selects no benchmark on branch ${branch}; no run was created.` });
+      }
+    } else {
+      requestedBenchmarksPaths = readBenchmarksOfFileSuite(localRepositoryDir, SuiteName);
+    }
+
+    // Shared with the runs of a group (see benchmarks-scheduling.js): creates the run and a job per
+    // benchmark, and takes the run back when nothing could be queued.
+    const { benchmarksRun, failedRegistrations } = await createBenchmarksRun({
       RepositoryName: RepositoryName,
-      SuiteName: SuiteName,
+      SuiteName: suite ? suite.Name : SuiteName,
+      SuiteId: suite ? suite.Id : null,
       GridName: GridName,
       Name: TestRunName,
       TeamsNotificationUrl: TeamsNotificationUrl,
-      Artifacts: Artifacts,
-      OverallCreationTimestamp: new Date(),
-      OverallStatus: 'queued'
-    });
+      Artifacts: artifactIds.length > 0 ? artifactIds : null
+    }, requestedBenchmarksPaths, localRepositoryDir);
 
-    let queuedCount = 0;
-
-    await Promise.all(requestedBenchmarksPaths.map(async (benchmarkPath) => {
-      try {
-        const benchmarkConfigPath = `${localRepositoryDir}/${benchmarkPath}/benchmark.testfarm`;
-        requireFileExists(benchmarkConfigPath);
-
-        let benchmarkConfig = JSON.parse(fs.readFileSync(benchmarkConfigPath, 'utf8'));
-
-        let benchmark = await Benchmark.findOne({ where: {RepositoryName: RepositoryName, SuiteName: SuiteName, Path: benchmarkPath, Name: benchmarkConfig.name} })
-                     ?? await Benchmark.create({ RepositoryName: RepositoryName, SuiteName: SuiteName, Path: benchmarkPath,  Name: benchmarkConfig.name, Owner: benchmarkConfig.owner, CreationTimestamp: new Date() });
-
-        let result = await BenchmarkResult.create({ BenchmarksRunId: benchmarksRun.Id, BenchmarkId: benchmark.Id, Status: 'queued', ExecutionStartTimestamp: null, ExecutionEndTimestamp: null, ExecutionOutput: null, Results: null });
-
-        await MicroJobsQueue.create({ Type: 'bench', Status: 'queued', GridName: GridName, RunId: benchmarksRun.Id, ResultId: result.Id });
-        queuedCount++;
-      }
-      catch (error) {
-        // TODO: Should be in single transaction together with benchmarks run creation, if errors happen anywhere, we can't leave state inconsistent
-        console.error(`Failed to register benchmark: ${error}`);
-      }
-    }));
-
-    if (queuedCount === 0) {
-      await benchmarksRun.destroy();
-      return res.status(500).json({ error: 'Failed to queue any benchmarks for the scheduled run' });
+    if (!benchmarksRun) {
+      return res.status(500).json({ error: 'Failed to queue any benchmarks for the scheduled run', failedRegistrations });
     }
 
-    res.status(201).json(benchmarksRun);
+    res.status(201).json({ ...benchmarksRun.toJSON(), failedRegistrations });
   } catch (error) {
-    res.status(500).json({ error: `Internal Server Error: ${error}` });
+    if (error instanceof BranchError || error instanceof ScheduleError) {
+      return res.status(400).json({ error: error.message });
+    }
+    // A failed git command carries the clone URL (with the repository token) in its message.
+    res.status(500).json({ error: `Internal Server Error: ${redactRepositorySecrets(error, repository)}` });
   } finally {
-    if (fs.existsSync(localRepositoryDir))
-      fs.rmdirSync(localRepositoryDir, { recursive: true });
+    removeDir(localRepositoryDir);
   }
 });
-
-// Reads test.testfarm of the test at `testPath` of the clone. Throws with a message meant for whoever
-// scheduled the run when the test can not be registered at all.
-const readTestDescription = (localRepositoryDir, testPath) => {
-  const testDir = `${localRepositoryDir}/${testPath}`;
-
-  // The clone only has *.testfarm files, so a directory is there only when a description is in or below it.
-  if (!fs.existsSync(testDir) || !fs.statSync(testDir).isDirectory()) {
-    throw Error(`Test path does not exist: ${testPath}`);
-  }
-
-  const testConfigPath = `${testDir}/test.testfarm`;
-  if (!fs.existsSync(testConfigPath)) {
-    throw Error(`test.testfarm not found in ${testPath}`);
-  }
-
-  let testConfig;
-  try {
-    testConfig = JSON.parse(fs.readFileSync(testConfigPath, 'utf8'));
-  } catch (error) {
-    throw Error(`test.testfarm of ${testPath} is not valid JSON (${error.message})`);
-  }
-
-  // Without a name the test can not even be identified, so it can only be reported to the caller.
-  if (testConfig === null || typeof testConfig !== 'object' || typeof testConfig.name !== 'string' || !testConfig.name.trim()) {
-    throw Error('test.testfarm has no "name"');
-  }
-
-  return testConfig;
-};
 
 // Schedules a tests run. What to run is given in one of two ways:
 //   SuiteName  a suite of the repository. A suite defined in the web (Suites) is looked up first: its
 //              rules are applied to the tests of the requested branch. A name that is not defined there
 //              is a suite of tests.testfarm on that branch, as before.
 //   Tests      an ad-hoc list of test paths - a "TEMP" run, which has no suite.
+//
+// Besides that a run needs TestRunName (what it is listed under) and GridName (whose hosts execute it).
+// Branch (default: main), Artifacts (ids of the builds to install first) and TeamsNotificationUrl are
+// optional.
 router.post('/schedule-tests-run', async (req, res) => {
   console.log('Scheduling tests run:', req.body);
 
-  const { RepositoryName, SuiteName, GridName, TestRunName, Artifacts, TeamsNotificationUrl } = req.body;
+  const { RepositoryName, SuiteName, Artifacts, TeamsNotificationUrl } = req.body;
+
+  // Refused here, before anything is cloned. Without a name the run can not be stored; jobs without a grid
+  // are taken by no host, so the run would stay queued for ever; and a host that is told to install an
+  // artifact that does not exist aborts every test of the run.
+  const TestRunName = typeof req.body.TestRunName === 'string' ? req.body.TestRunName.trim() : '';
+  const GridName = typeof req.body.GridName === 'string' ? req.body.GridName.trim() : '';
+
+  if (TestRunName === '') {
+    return res.status(400).json({ error: 'TestRunName is required: the name the run is listed under.' });
+  }
+
+  if (GridName === '') {
+    return res.status(400).json({ error: 'GridName is required: the grid whose hosts execute the run.' });
+  }
 
   const hasSuite = typeof SuiteName === 'string' && SuiteName.trim() !== '';
   const hasTests = req.body.Tests !== undefined && req.body.Tests !== null;
@@ -156,15 +160,17 @@ router.post('/schedule-tests-run', async (req, res) => {
 
   // Branch is optional: callers that do not send it keep getting the default branch.
   let branch;
+  let artifactIds;
   let adHocTestsPaths = null;
   try {
+    artifactIds = normalizeArtifactIds(Artifacts);
     branch = normalizeBranchName(req.body.Branch);
 
     if (hasTests) {
       adHocTestsPaths = normalizeTestsList(req.body.Tests);
     }
   } catch (error) {
-    if (error instanceof BranchError || error instanceof TestsListError) {
+    if (error instanceof BranchError || error instanceof TestsListError || error instanceof ScheduleError) {
       return res.status(400).json({ error: error.message });
     }
     return res.status(500).json({ error: `Internal Server Error: ${error.message}` });
@@ -179,15 +185,15 @@ router.post('/schedule-tests-run', async (req, res) => {
     repository = await Repository.findOne({ where: { Name: RepositoryName } });
     requireRepositoryExists(repository);
 
+    await requireArtifactsExist(artifactIds);
+
     // The suite definition and the tests are read from the requested branch, and the commit that branch
     // points at right now is stored with the run so that every executor runs exactly these sources.
     localRepositoryDir = newCloneDir('schedule', repository);
     const revision = cloneBranchSparse(repository, branch, localRepositoryDir);
 
     let requestedTestsPaths;
-    let suiteId = null;
 
-    // Looked up before anything is cloned only to know which way to go; the rules are applied to the clone.
     const suite = isTempRun ? null : await findSuite(RepositoryName, SUITE_KIND_TESTS, SuiteName);
 
     if (isTempRun) {
@@ -196,17 +202,7 @@ router.post('/schedule-tests-run', async (req, res) => {
       // Somebody picked exactly these tests, so the list is all or nothing: a run that quietly leaves one
       // out, or carries it as an error from the start, is not the run that was asked for. A suite is
       // different - it belongs to the repository, and one broken entry must not block the rest.
-      const invalidTests = [];
-      for (const testPath of requestedTestsPaths) {
-        try {
-          const problems = describeTestDescriptionProblems(readTestDescription(localRepositoryDir, testPath));
-          if (problems.length > 0) {
-            invalidTests.push({ path: testPath, error: `test.testfarm is invalid: ${problems.join('; ')}` });
-          }
-        } catch (error) {
-          invalidTests.push({ path: testPath, error: error.message });
-        }
-      }
+      const invalidTests = findInvalidTests(localRepositoryDir, requestedTestsPaths);
 
       if (invalidTests.length > 0) {
         return res.status(400).json({
@@ -215,84 +211,36 @@ router.post('/schedule-tests-run', async (req, res) => {
         });
       }
     } else if (suite) {
-      // The rules select among the tests that exist on THIS branch, so the suite follows the branch: a
-      // test added under one of its paths on a feature branch runs with the suite there, and only there.
-      const { matched } = await resolveRulesOnTests(suite.Rules, RepositoryName, readTests(localRepositoryDir));
+      requestedTestsPaths = await selectTestsOfSuite(suite, localRepositoryDir);
 
-      if (matched.length === 0) {
+      if (requestedTestsPaths.length === 0) {
         return res.status(400).json({ error: `Suite "${suite.Name}" selects no test on branch ${branch}; no run was created.` });
       }
-
-      requestedTestsPaths = matched.map(entry => entry.test.path);
-      suiteId = suite.Id;
     } else {
-      const testsConfigPath = `${localRepositoryDir}/tests.testfarm`;
-      requireFileExists(testsConfigPath);
-
-      const testsConfig = JSON.parse(fs.readFileSync(testsConfigPath, 'utf8'));
-      const requestedSuiteConfig = testsConfig.suites.find(suite => suite.name === SuiteName);
-      requestedTestsPaths = requestedSuiteConfig ? requestedSuiteConfig.tests : [];
+      requestedTestsPaths = readTestsOfFileSuite(localRepositoryDir, SuiteName);
     }
 
-    let testsRun = await TestRun.create({
+    const { testsRun, failedRegistrations } = await createTestsRun({
       RepositoryName: RepositoryName,
       SuiteName: isTempRun ? null : (suite ? suite.Name : SuiteName),
-      SuiteId: suiteId,
+      SuiteId: suite ? suite.Id : null,
       Kind: isTempRun ? RUN_KIND_TEMP : RUN_KIND_SUITE,
       Branch: branch,
       Revision: revision,
       GridName: GridName,
       Name: TestRunName,
       TeamsNotificationUrl: TeamsNotificationUrl,
-      Artifacts: Artifacts,
-      OverallCreationTimestamp: new Date(),
-      OverallStatus: 'queued'
-    });
+      Artifacts: artifactIds.length > 0 ? artifactIds : null
+    }, requestedTestsPaths, localRepositoryDir);
 
-    let queuedCount = 0;
-    const failedRegistrations = [];
-
-    await Promise.all(requestedTestsPaths.map(async (testPath) => {
-      try {
-        let testConfig = readTestDescription(localRepositoryDir, testPath);
-
-        // One test per path of the repository, whatever suite it is scheduled with (see tests-identity.js).
-        // Its name, owner and type follow test.testfarm of the default branch only.
-        let test = await findOrCreateTest(RepositoryName, testPath, testConfig, { refreshDescription: branch === DEFAULT_BRANCH });
-
-        // A description no executor can run becomes a visible 'error' result with the reason, not a job:
-        // silently leaving the test out would let the run pass without it.
-        const problems = describeTestDescriptionProblems(testConfig);
-        if (problems.length > 0) {
-          const reason = `test.testfarm is invalid: ${problems.join('; ')}`;
-          await TestResult.create({ TestRunId: testsRun.Id, TestId: test.Id, Status: 'error', StatusReason: reason, ExecutionStartTimestamp: null, ExecutionEndTimestamp: new Date(), ExecutionOutput: null });
-          failedRegistrations.push({ path: testPath, error: reason });
-          return;
-        }
-
-        let result = await TestResult.create({ TestRunId: testsRun.Id, TestId: test.Id, Status: 'queued', ExecutionStartTimestamp: null, ExecutionEndTimestamp: null, ExecutionOutput: null });
-
-        await MicroJobsQueue.create({ Type: 'test', Status: 'queued', GridName: GridName, RunId: testsRun.Id, ResultId: result.Id });
-        queuedCount++;
-      }
-      catch (error) {
-        console.error(`Failed to register test: ${error}`);
-        failedRegistrations.push({ path: testPath, error: error.message });
-      }
-    }));
-
-    if (queuedCount === 0) {
-      // Nothing will ever execute, so nothing would ever complete the run. Results created for invalid
-      // descriptions go first: they reference the run.
-      await TestResult.destroy({ where: { TestRunId: testsRun.Id } });
-      await testsRun.destroy();
+    if (!testsRun) {
       return res.status(500).json({ error: 'Failed to queue any tests for the scheduled run', failedRegistrations });
     }
 
     res.status(201).json({ ...testsRun.toJSON(), failedRegistrations });
   } catch (error) {
-    if (error instanceof BranchError) {
-      return res.status(400).json({ error: error.message });
+    if (error instanceof BranchError || error instanceof ScheduleError) {
+      return res.status(400).json({ error: error.message, ...(error.details || {}) });
     }
     // A failed git command carries the clone URL (with the repository token) in its message.
     res.status(500).json({ error: `Internal Server Error: ${redactRepositorySecrets(error, repository)}` });
@@ -410,17 +358,7 @@ router.post('/rerun-tests', async (req, res) => {
       localRepositoryDir = newCloneDir('rerun', repository);
       revision = cloneBranchSparse(repository, branch, localRepositoryDir);
 
-      const invalidTests = [];
-      for (const test of tests) {
-        try {
-          const problems = describeTestDescriptionProblems(readTestDescription(localRepositoryDir, test.Path));
-          if (problems.length > 0) {
-            invalidTests.push({ path: test.Path, error: `test.testfarm is invalid: ${problems.join('; ')}` });
-          }
-        } catch (error) {
-          invalidTests.push({ path: test.Path, error: error.message });
-        }
-      }
+      const invalidTests = findInvalidTests(localRepositoryDir, tests.map(test => test.Path));
 
       if (invalidTests.length > 0) {
         return res.status(400).json({
@@ -580,7 +518,8 @@ router.get('/get-scheduled-benchmark', async (req, res) => {
         transaction: t
       });
 
-      if (!queuedBenchmark) {
+      // A benchmark of a cancelled run is not handed out: its job is gone, and nothing would end it.
+      if (!queuedBenchmark || queuedBenchmark.Status === 'canceled') {
         return null;
       }
 
@@ -655,6 +594,12 @@ router.get('/get-scheduled-benchmark', async (req, res) => {
     if (!result) {
       return res.status(404).json({ message: 'No queued benchmarks found for this grid' });
     }
+
+    // The first benchmark of a run of a group run starting is what makes the group run 'running'.
+    if (result.BenchmarksRun && result.BenchmarksRun.GroupRunId) {
+      await refreshGroupRunStatus(result.BenchmarksRun.GroupRunId);
+    }
+
     console.log(result);
     res.status(200).json(result);
   } catch (error) {
@@ -763,6 +708,13 @@ router.get('/get-scheduled-test', async (req, res) => {
       return res.status(404).json({ message: 'No queued tests found for this grid' });
     }
 
+    // The first test of a run that is part of a group run puts the group run under way. Only its status
+    // is at stake, so a failure here must not keep the test from the host.
+    if (outcome.test.TestRun && outcome.test.TestRun.GroupRunId) {
+      await refreshGroupRunStatus(outcome.test.TestRun.GroupRunId)
+        .catch(error => console.error('Error refreshing group run status:', error));
+    }
+
     res.status(200).json(outcome.test);
   } catch (error) {
     console.error('Error getting next test:', error);
@@ -780,36 +732,11 @@ router.post('/complete-benchmark', async (req, res) => {
       return res.status(404).json({ message: 'Test result not found' });
     }
     
-    benchmarkResult.Status = 'completed';
-    benchmarkResult.ExecutionEndTimestamp = new Date();
-    await benchmarkResult.save();
-    
-    await MicroJobsQueue.destroy({
-      where: {
-        Type: 'bench',
-        ResultId: BenchmarkResultId
-      }
-    });
+    // Shared with cancelling (see benchmarks-completion.js): stores the status, drops the queue job and
+    // settles the status of the run - and of the group run it may be part of. A result of a cancelled
+    // run is left as it is.
+    await completeBenchmarkResult(benchmarkResult);
 
-    // Check if all benchmarks in this BenchmarkRun are completed
-    const benchmarkRun = await BenchmarksRun.findByPk(benchmarkResult.BenchmarksRunId);
-    const pendingBenchmarks = await BenchmarkResult.count({
-      where: {
-        BenchmarksRunId: benchmarkResult.BenchmarksRunId,
-        Status: ['queued', 'running']
-      }
-    });
-
-    // If no more pending benchmarks, send notification
-    if (pendingBenchmarks === 0) {
-      benchmarkRun.OverallStatus = 'completed';
-      await benchmarkRun.save();
-
-      // if (benchmarkRun.TeamsNotificationUrl) {
-      //   sendTestRunCompletionMessageToTeams(benchmarkResult.BenchmarksRunId);
-      // }
-    }
-    
     res.status(200).json(benchmarkResult);
   } catch (error) {
     console.error('Error completing benchmark:', error);

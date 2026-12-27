@@ -5,17 +5,18 @@ const router = express.Router();
 
 const { UniqueConstraintError } = require('sequelize');
 
-const { sequelize, Repository, Suite, TestRun } = require('./database');
+const { sequelize, Repository, Suite, TestRun, BenchmarksRun } = require('./database');
 const { requireSession } = require('./auth-session');
 const {
   DEFAULT_BRANCH, BranchError, normalizeBranchName, redactRepositorySecrets, newCloneDir, removeDir, cloneBranchSparse
 } = require('./tests-repository');
-const { listBranches, listTests } = require('./repository-catalog');
+const { listBranches, listTests, listBenchmarks } = require('./repository-catalog');
 const { RULE_PATH_INCLUDE, SuiteRulesError, normalizeRules } = require('./suite-rules');
 const {
-  SUITE_KIND_TESTS, SuiteError, normalizeSuiteKind, normalizeSuiteName, normalizeSuiteDescription,
-  findSuite, resolveRulesOnTests, describeSuite
+  SUITE_KIND_TESTS, SUITE_KIND_BENCHMARKS, SuiteError, normalizeSuiteKind, requireRulesFitKind, normalizeSuiteName, normalizeSuiteDescription,
+  findSuite, resolveRulesOnTests, resolveRulesOnBenchmarks, describeSuite
 } = require('./suites');
+const { groupsUsingSuites } = require('./groups');
 
 // Reading suites is open, like the rest of what the web shows; defining them needs a login session.
 
@@ -40,28 +41,49 @@ async function branchOrDefault(repository, value) {
   return normalizeBranchName(value);
 }
 
-// The most recent run made with each of the given suites, by suite id.
-async function lastRunsOfSuites(suiteIds) {
+// What a suite of a kind selects from, on a branch: the tests or the benchmarks found there. Both come back
+// as { revision, items }, and `resolve` applies rules to them.
+//
+// Benchmarks have no branches of their own in TestFarm: a benchmarks run always uses the default branch of
+// its repository, so that is the only branch a benchmarks suite is ever applied to.
+async function contentsForKind(kind, repository, requestedBranch) {
+  if (kind === SUITE_KIND_BENCHMARKS) {
+    const branch = await branchOrDefault(repository, null);
+    const { revision, benchmarks } = await listBenchmarks(repository, branch);
+    return { branch, revision, items: benchmarks, resolve: async (rules) => resolveRulesOnBenchmarks(rules, benchmarks) };
+  }
+
+  const branch = await branchOrDefault(repository, requestedBranch);
+  const { revision, tests } = await listTests(repository, branch);
+  return { branch, revision, items: tests, resolve: (rules) => resolveRulesOnTests(rules, repository.Name, tests) };
+}
+
+// The most recent run made with each of the given suites, by suite id. Tests suites are run as tests
+// runs, benchmarks suites as benchmarks runs.
+async function lastRunsOfSuites(suiteIds, kind = SUITE_KIND_TESTS) {
+  const Run = kind === SUITE_KIND_BENCHMARKS ? BenchmarksRun : TestRun;
   const lastRunBySuiteId = new Map();
   if (suiteIds.length === 0) {
     return lastRunBySuiteId;
   }
 
-  const newest = await TestRun.findAll({
+  const newest = await Run.findAll({
     attributes: ['SuiteId', [sequelize.fn('MAX', sequelize.col('Id')), 'LastRunId']],
     where: { SuiteId: suiteIds },
     group: ['SuiteId'],
     raw: true
   });
 
-  const runs = newest.length === 0 ? [] : await TestRun.findAll({
+  const runs = newest.length === 0 ? [] : await Run.findAll({
     where: { Id: newest.map(row => row.LastRunId) },
-    attributes: ['Id', 'SuiteId', 'Name', 'Branch', 'OverallStatus', 'OverallCreationTimestamp']
+    attributes: kind === SUITE_KIND_BENCHMARKS
+      ? ['Id', 'SuiteId', 'Name', 'OverallStatus', 'OverallCreationTimestamp']
+      : ['Id', 'SuiteId', 'Name', 'Branch', 'OverallStatus', 'OverallCreationTimestamp']
   });
 
   for (const run of runs) {
     lastRunBySuiteId.set(run.SuiteId, {
-      Id: run.Id, Name: run.Name, Branch: run.Branch, OverallStatus: run.OverallStatus, OverallCreationTimestamp: run.OverallCreationTimestamp
+      Id: run.Id, Name: run.Name, Branch: run.Branch ?? null, OverallStatus: run.OverallStatus, OverallCreationTimestamp: run.OverallCreationTimestamp
     });
   }
 
@@ -77,16 +99,23 @@ router.get('/suites', async (req, res) => {
     }
 
     const suites = await Suite.findAll({ where, order: [['RepositoryName', 'ASC'], ['Name', 'ASC']] });
-    const lastRuns = await lastRunsOfSuites(suites.map(suite => suite.Id));
+    const lastRuns = await lastRunsOfSuites(suites.map(suite => suite.Id), where.Kind);
+    const groups = await groupsUsingSuites(suites.map(suite => suite.Id));
 
-    res.status(200).json(suites.map(suite => ({ ...describeSuite(suite), LastRun: lastRuns.get(suite.Id) ?? null })));
+    res.status(200).json(suites.map(suite => ({
+      ...describeSuite(suite),
+      LastRun: lastRuns.get(suite.Id) ?? null,
+      // The groups that run the suite: [{ Id, Name }].
+      Groups: groups.get(suite.Id) ?? []
+    })));
   } catch (error) {
     answerError(res, error, null, 'fetching suites');
   }
 });
 
-// How many tests each suite of a repository selects on a branch (the default branch when none is given).
-// One request per repository: the tests of the branch are read once and every suite is applied to them.
+// How many tests each suite of a repository selects on a branch (the default branch when none is given) -
+// or, with kind=benchmarks, how many benchmarks each benchmarks suite selects on the default branch.
+// One request per repository: the branch is read once and every suite is applied to what it holds.
 router.get('/suites-matches', async (req, res) => {
   const { repository: repositoryName } = req.query;
 
@@ -101,18 +130,18 @@ router.get('/suites-matches', async (req, res) => {
       return res.status(404).json({ error: `Repository "${repositoryName}" does not exist.` });
     }
 
-    const branch = await branchOrDefault(repository, req.query.branch);
-    const { revision, tests } = await listTests(repository, branch);
+    const kind = normalizeSuiteKind(req.query.kind);
+    const { branch, revision, items, resolve } = await contentsForKind(kind, repository, req.query.branch);
 
-    const suites = await Suite.findAll({ where: { RepositoryName: repository.Name, Kind: SUITE_KIND_TESTS, IsDeleted: false } });
+    const suites = await Suite.findAll({ where: { RepositoryName: repository.Name, Kind: kind, IsDeleted: false } });
 
     const matches = [];
     for (const suite of suites) {
-      const { matched } = await resolveRulesOnTests(suite.Rules, repository.Name, tests);
+      const { matched } = await resolve(suite.Rules);
       matches.push({ Id: suite.Id, Matched: matched.length });
     }
 
-    res.status(200).json({ repositoryName: repository.Name, branch, revision, total: tests.length, suites: matches });
+    res.status(200).json({ repositoryName: repository.Name, branch, revision, total: items.length, suites: matches });
   } catch (error) {
     answerError(res, error, repository, 'counting the tests of suites');
   }
@@ -143,16 +172,17 @@ router.post('/suite-preview', async (req, res) => {
 
   let repository = null;
   try {
+    const kind = normalizeSuiteKind(req.body.Kind);
     const rules = normalizeRules(req.body.Rules);
+    requireRulesFitKind(kind, rules);
 
     repository = await Repository.findOne({ where: { Name: RepositoryName } });
     if (!repository) {
       return res.status(404).json({ error: `Repository "${RepositoryName}" does not exist.` });
     }
 
-    const branch = await branchOrDefault(repository, req.body.Branch);
-    const { revision, tests } = await listTests(repository, branch);
-    const { matched, excluded } = await resolveRulesOnTests(rules, repository.Name, tests);
+    const { branch, revision, items, resolve } = await contentsForKind(kind, repository, req.body.Branch);
+    const { matched, excluded } = await resolve(rules);
 
     const describe = ({ test, includedBy, excludedBy }) => ({
       path: test.path, name: test.name, tags: test.tags, problems: test.problems, includedBy, ...(excludedBy ? { excludedBy } : {})
@@ -162,7 +192,7 @@ router.post('/suite-preview', async (req, res) => {
       repositoryName: repository.Name,
       branch,
       revision,
-      total: tests.length,
+      total: items.length,
       matched: matched.map(describe),
       excluded: excluded.map(describe)
     });
@@ -177,6 +207,7 @@ router.post('/suites', requireSession, async (req, res) => {
     const name = normalizeSuiteName(req.body.Name);
     const description = normalizeSuiteDescription(req.body.Description);
     const rules = normalizeRules(req.body.Rules);
+    requireRulesFitKind(kind, rules);
 
     const repository = req.body.RepositoryName ? await Repository.findOne({ where: { Name: req.body.RepositoryName } }) : null;
     if (!repository) {
@@ -211,6 +242,7 @@ router.put('/suites/:suiteId', requireSession, async (req, res) => {
     const name = normalizeSuiteName(req.body.Name);
     const description = normalizeSuiteDescription(req.body.Description);
     const rules = normalizeRules(req.body.Rules);
+    requireRulesFitKind(suite.Kind, rules);
 
     const sameName = await findSuite(suite.RepositoryName, suite.Kind, name);
     if (sameName && sameName.Id !== suite.Id) {
@@ -238,6 +270,15 @@ router.delete('/suites/:suiteId', requireSession, async (req, res) => {
       return res.status(404).json({ error: 'This suite does not exist.' });
     }
 
+    // A group that runs the suite would be left with an entry that can not be run.
+    const groups = (await groupsUsingSuites([suite.Id])).get(suite.Id) || [];
+    if (groups.length > 0) {
+      return res.status(409).json({
+        error: `Suite "${suite.Name}" is part of ${groups.length === 1 ? 'group' : 'groups'} ${groups.map(group => `"${group.Name}"`).join(', ')}. Take it out of ${groups.length === 1 ? 'that group' : 'those groups'} first.`,
+        groups
+      });
+    }
+
     suite.IsDeleted = true;
     suite.UpdatedBy = req.user.username;
     suite.UpdateTimestamp = new Date();
@@ -253,6 +294,8 @@ router.delete('/suites/:suiteId', requireSession, async (req, res) => {
 // each becomes a suite with one PATH+ rule per test it lists, so it selects exactly what it selected in
 // the file. A suite whose name is already defined in the web is left alone - importing twice changes
 // nothing, and a suite somebody already edited here is not overwritten.
+//
+// With Kind 'benchmarks' the same is done for benchmarks.testfarm of the default branch.
 router.post('/suites-import', requireSession, async (req, res) => {
   const { RepositoryName } = req.body;
 
@@ -268,21 +311,25 @@ router.post('/suites-import', requireSession, async (req, res) => {
       return res.status(404).json({ error: `Repository "${RepositoryName}" does not exist.` });
     }
 
-    const branch = await branchOrDefault(repository, req.body.Branch);
+    const kind = normalizeSuiteKind(req.body.Kind);
+    const ofBenchmarks = kind === SUITE_KIND_BENCHMARKS;
+    const fileName = ofBenchmarks ? 'benchmarks.testfarm' : 'tests.testfarm';
+
+    const branch = await branchOrDefault(repository, ofBenchmarks ? null : req.body.Branch);
 
     cloneDir = newCloneDir('import', repository);
     cloneBranchSparse(repository, branch, cloneDir);
 
-    const configPath = `${cloneDir}/tests.testfarm`;
+    const configPath = `${cloneDir}/${fileName}`;
     if (!fs.existsSync(configPath)) {
-      return res.status(400).json({ error: `Branch ${branch} of "${repository.Name}" has no tests.testfarm, so there is nothing to import.` });
+      return res.status(400).json({ error: `Branch ${branch} of "${repository.Name}" has no ${fileName}, so there is nothing to import.` });
     }
 
     let config;
     try {
       config = JSON.parse(fs.readFileSync(configPath, 'utf8'));
     } catch (error) {
-      return res.status(400).json({ error: `tests.testfarm on branch ${branch} is not valid JSON (${error.message}).` });
+      return res.status(400).json({ error: `${fileName} on branch ${branch} is not valid JSON (${error.message}).` });
     }
 
     const fileSuites = config && Array.isArray(config.suites) ? config.suites : [];
@@ -295,14 +342,15 @@ router.post('/suites-import', requireSession, async (req, res) => {
       try {
         const name = normalizeSuiteName(fileSuite ? fileSuite.name : null);
 
-        if (await findSuite(repository.Name, SUITE_KIND_TESTS, name)) {
+        if (await findSuite(repository.Name, kind, name)) {
           skipped.push({ name, reason: 'A suite with this name is already defined in the web.' });
           continue;
         }
 
-        const paths = Array.isArray(fileSuite.tests) ? fileSuite.tests : [];
+        const listed = ofBenchmarks ? fileSuite.benchmarks : fileSuite.tests;
+        const paths = Array.isArray(listed) ? listed : [];
         if (paths.length === 0) {
-          skipped.push({ name, reason: 'It lists no tests.' });
+          skipped.push({ name, reason: `It lists no ${ofBenchmarks ? 'benchmarks' : 'tests'}.` });
           continue;
         }
 
@@ -310,8 +358,8 @@ router.post('/suites-import', requireSession, async (req, res) => {
 
         const now = new Date();
         const suite = await Suite.create({
-          RepositoryName: repository.Name, Kind: SUITE_KIND_TESTS, Name: name,
-          Description: `Imported from tests.testfarm (branch ${branch}).`, Rules: rules, IsDeleted: false,
+          RepositoryName: repository.Name, Kind: kind, Name: name,
+          Description: `Imported from ${fileName} (branch ${branch}).`, Rules: rules, IsDeleted: false,
           CreatedBy: req.user.username, CreationTimestamp: now, UpdatedBy: req.user.username, UpdateTimestamp: now
         });
 

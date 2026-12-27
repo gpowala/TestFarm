@@ -1,8 +1,138 @@
-<div class="groups-container">
-    <div class="groups-header">
-        Groups
+<div>
+  <div class="breadcrumb-island">
+      <nav class="breadcrumb">
+          <div class="breadcrumb-item">
+              <a href="#">TestFarm</a>
+          </div>
+          <app-icon name="chevron-right" class="breadcrumb-separator"></app-icon>
+          <div class="breadcrumb-item active">
+              Groups
+          </div>
+      </nav>
+  </div>
+
+  <div class="islands-grid">
+      <div class="island island-large">
+          <div class="toolbar">
+              <div class="toolbar-grow search-field">
+                  <input class="search-input" type="text" placeholder="Search groups" aria-label="Search groups"
+                      [(ngModel)]="searchTerm" (input)="onSearchChange()">
+              </div>
+              <a class="btn btn-primary" routerLink="/groups/new">
+                  <app-icon class="icon-btn" name="add"></app-icon>
+                  New group
+              </a>
+          </div>
+
+          <div class="empty-state" *ngIf="loading" role="status">
+              <span class="spinner spinner-lg"></span>
+              <span>Reading the groups…</span>
+          </div>
+
+          <div class="notice notice-error with-action" *ngIf="error && !loading" role="alert">
+              <span>{{ error }}</span>
+              <button class="btn btn-secondary" (click)="fetchGroups()">Try again</button>
+          </div>
+
+          <div class="empty-state" *ngIf="!loading && !error && groups.length === 0">
+              <app-icon name="inbox"></app-icon>
+              <span>No group is defined yet.</span>
+              <span class="empty-state-note">A group runs several suites together, each on the grid that executes it, and reports one result.</span>
+          </div>
+
+          <div class="data-table-wrap" *ngIf="!loading && !error && groups.length > 0">
+              <table class="data-table">
+                  <thead>
+                      <tr>
+                          <th class="column-sortable" [attr.aria-sort]="ariaSort('name')" (click)="sortBy('name')">
+                              Name
+                              <app-icon class="icon-sort" [class.sorted]="sortColumn === 'name'" [class.descending]="sortColumn === 'name' && sortDirection === 'desc'" [name]="sortColumn === 'name' ? 'chevron-down' : 'sort'"></app-icon>
+                          </th>
+                          <th class="column-sortable" [attr.aria-sort]="ariaSort('suites')" (click)="sortBy('suites')">
+                              Suites and their grids
+                              <app-icon class="icon-sort" [class.sorted]="sortColumn === 'suites'" [class.descending]="sortColumn === 'suites' && sortDirection === 'desc'" [name]="sortColumn === 'suites' ? 'chevron-down' : 'sort'"></app-icon>
+                          </th>
+                          <th class="column">Last run</th>
+                          <th class="column-sortable" [attr.aria-sort]="ariaSort('updated')" (click)="sortBy('updated')">
+                              Changed
+                              <app-icon class="icon-sort" [class.sorted]="sortColumn === 'updated'" [class.descending]="sortColumn === 'updated' && sortDirection === 'desc'" [name]="sortColumn === 'updated' ? 'chevron-down' : 'sort'"></app-icon>
+                          </th>
+                          <th class="column fit-content actions"><span class="sr-only">Run, edit, duplicate and delete</span></th>
+                      </tr>
+                  </thead>
+                  <tbody>
+                      <tr *ngFor="let group of filteredGroups; trackBy: trackById">
+                        <td class="cell">
+                          <a class="row-link" [routerLink]="['/groups', group.Id]" [title]="group.Description || ''">{{ group.Name }}</a>
+                        </td>
+                        <td class="cell">
+                          <!-- Each entry as it reads: the suite, and the grid that executes it -->
+                          <div class="entries-cell">
+                            <span *ngFor="let entry of group.Entries | slice:0:entriesShown" class="entry-chip" [class.entry-problem]="entry.Problem" [title]="describeEntry(entry)">
+                              <span class="entry-suite">
+                                <app-run-kind *ngIf="entry.Kind" [kind]="entry.Kind"></app-run-kind>
+                                {{ entry.SuiteName ?? 'Suite #' + entry.SuiteId }}
+                              </span>
+                              <span class="entry-grid">{{ entry.GridName }}</span>
+                            </span>
+                            <span *ngIf="group.Entries.length > entriesShown" class="entry-more" [title]="describeAllEntries(group)">+{{ group.Entries.length - entriesShown }}</span>
+                          </div>
+                        </td>
+                        <td class="cell">
+                          <div class="cell-inline" *ngIf="group.LastRun as run; else neverRan">
+                            <span class="test-status status-{{ run.OverallStatus }}">{{ run.OverallStatus }}</span>
+                            <a class="row-link last-run" [routerLink]="['/group-runs', run.Id]" [title]="run.Name">{{ run.OverallCreationTimestamp | date:'dd/MM/yyyy HH:mm' }}</a>
+                          </div>
+                          <ng-template #neverRan><span class="cell-muted never-ran">Not run yet</span></ng-template>
+                        </td>
+                        <td class="cell cell-muted nowrap" [title]="group.UpdatedBy ? 'by ' + group.UpdatedBy : ''">{{ group.UpdateTimestamp | date:'dd/MM/yyyy HH:mm' }}</td>
+                        <td class="cell actions">
+                          <div class="cell-inline">
+                            <a class="row-action-link" data-tooltip="Run" aria-label="Run" routerLink="/group-runs/new" [queryParams]="{ group: group.Id }">
+                              <app-icon name="play"></app-icon>
+                            </a>
+                            <a class="row-action-link" data-tooltip="Edit" aria-label="Edit" [routerLink]="['/groups', group.Id]">
+                              <app-icon name="edit-alt"></app-icon>
+                            </a>
+                            <a class="row-action-link" data-tooltip="Duplicate" aria-label="Duplicate" routerLink="/groups/new" [queryParams]="{ copy: group.Id }">
+                              <app-icon name="copy"></app-icon>
+                            </a>
+                            <a class="row-action-link" data-tooltip="Delete" aria-label="Delete" role="button" (click)="askDelete(group)">
+                              <app-icon name="delete"></app-icon>
+                            </a>
+                          </div>
+                        </td>
+                      </tr>
+                  </tbody>
+              </table>
+
+              <div class="empty-state compact" *ngIf="filteredGroups.length === 0">
+                  No group matches "{{ searchTerm }}".
+              </div>
+          </div>
+      </div>
+  </div>
+</div>
+
+<!-- Delete confirmation -->
+<div class="confirmation-overlay" *ngIf="groupToDelete as group" (click)="cancelDelete()">
+  <div class="confirmation-dialog" (click)="$event.stopPropagation()" role="alertdialog" aria-modal="true" aria-label="Delete group">
+    <div class="confirmation-header">
+      <h3>Delete group</h3>
+      <button class="close-button" (click)="cancelDelete()" [disabled]="deleting" aria-label="Close">
+        <app-icon class="icon-action" name="close-sm"></app-icon>
+      </button>
     </div>
-    <div class="groups-content">
-        <p>groups works!</p>
+    <div class="dialog-content">
+      <p class="dialog-lead">
+        Delete <strong>{{ group.Name }}</strong>? Its runs stay as they are, and its suites are not touched.
+        A caller that runs the group by name afterwards is refused.
+      </p>
+      <div *ngIf="deleteError" class="notice notice-error" role="alert">{{ deleteError }}</div>
     </div>
+    <div class="confirmation-actions">
+      <button class="btn btn-secondary btn-modal" (click)="cancelDelete()" [disabled]="deleting">Cancel</button>
+      <button class="btn btn-danger btn-modal" (click)="confirmDelete()" [disabled]="deleting">{{ deleting ? 'Deleting…' : 'Delete group' }}</button>
+    </div>
+  </div>
 </div>

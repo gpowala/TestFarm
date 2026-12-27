@@ -110,7 +110,8 @@ async function resolveBranchHead(repository, branch) {
   return found.revision;
 }
 
-function findTestDescriptionFiles(rootDir, currentDir = rootDir, results = []) {
+// Every file called `fileName` (test.testfarm, benchmark.testfarm) below a directory.
+function findDescriptionFiles(fileName, currentDir, results = []) {
   for (const entry of fs.readdirSync(currentDir, { withFileTypes: true })) {
     if (entry.name === '.git') {
       continue;
@@ -118,8 +119,8 @@ function findTestDescriptionFiles(rootDir, currentDir = rootDir, results = []) {
 
     const entryPath = path.join(currentDir, entry.name);
     if (entry.isDirectory()) {
-      findTestDescriptionFiles(rootDir, entryPath, results);
-    } else if (entry.isFile() && entry.name === 'test.testfarm') {
+      findDescriptionFiles(fileName, entryPath, results);
+    } else if (entry.isFile() && entry.name === fileName) {
       results.push(entryPath);
     }
   }
@@ -133,7 +134,7 @@ function findTestDescriptionFiles(rootDir, currentDir = rootDir, results = []) {
 function readTests(cloneDir) {
   const tests = [];
 
-  for (const descriptionFile of findTestDescriptionFiles(cloneDir)) {
+  for (const descriptionFile of findDescriptionFiles('test.testfarm', cloneDir)) {
     const testPath = path.relative(cloneDir, path.dirname(descriptionFile)).replace(/\\/g, '/');
 
     let description = null;
@@ -162,29 +163,67 @@ function readTests(cloneDir) {
   return tests;
 }
 
+// Every benchmark of a clone: its path in the repository and what its benchmark.testfarm says. Listed even
+// when the description can not be read, with its `problems`, as a test is.
+function readBenchmarks(cloneDir) {
+  const benchmarks = [];
+
+  for (const descriptionFile of findDescriptionFiles('benchmark.testfarm', cloneDir)) {
+    const benchmarkPath = path.relative(cloneDir, path.dirname(descriptionFile)).replace(/\\/g, '/');
+
+    let description = null;
+    const problems = [];
+    try {
+      description = JSON.parse(fs.readFileSync(descriptionFile, 'utf8'));
+    } catch (error) {
+      problems.push(`the file is not valid JSON (${error.message})`);
+    }
+
+    const text = (value) => (typeof value === 'string' && value.trim() !== '' ? value : null);
+    const valid = description !== null && typeof description === 'object' && !Array.isArray(description);
+
+    // Without a name a benchmark can not be registered.
+    if (problems.length === 0 && (!valid || text(description.name) === null)) {
+      problems.push('"name" is missing or empty');
+    }
+
+    benchmarks.push({
+      path: benchmarkPath,
+      name: valid ? text(description.name) : null,
+      description: valid ? text(description.description) : null,
+      owner: valid ? text(description.owner) : null,
+      problems
+    });
+  }
+
+  benchmarks.sort((a, b) => a.path.localeCompare(b.path));
+  return benchmarks;
+}
+
 function cacheKey(repository, revision) {
   // The URL is part of the key: a repository that is pointed somewhere else is another repository.
   return `${repository.Id}|${repository.Url}|${revision}`;
 }
 
-function remember(key, tests) {
+function remember(key, contents) {
   cachedLists.delete(key);
-  cachedLists.set(key, tests);
+  cachedLists.set(key, contents);
 
   while (cachedLists.size > MAX_CACHED_LISTS) {
     cachedLists.delete(cachedLists.keys().next().value);
   }
 }
 
-// The tests of a branch, as { revision, tests }. `tests` is shared with the cache: treat it as read-only.
-async function listTests(repository, branch) {
+// What a branch holds, as { revision, tests, benchmarks } - both lists come from the same clone, so they
+// are read and kept together. The lists are shared with the cache: treat them as read-only.
+async function listContents(repository, branch) {
   const head = await resolveBranchHead(repository, branch);
   const key = cacheKey(repository, head);
 
   if (cachedLists.has(key)) {
-    const tests = cachedLists.get(key);
-    remember(key, tests); // most recently used
-    return { revision: head, tests };
+    const contents = cachedLists.get(key);
+    remember(key, contents); // most recently used
+    return { revision: head, ...contents };
   }
 
   if (pendingLists.has(key)) {
@@ -197,9 +236,9 @@ async function listTests(repository, branch) {
       // The branch may have moved between the ls-remote above and this clone; what was read belongs to
       // the commit the clone is at, so that is the commit it is stored and reported under.
       const revision = cloneBranchSparse(repository, branch, cloneDir);
-      const tests = readTests(cloneDir);
-      remember(cacheKey(repository, revision), tests);
-      return { revision, tests };
+      const contents = { tests: readTests(cloneDir), benchmarks: readBenchmarks(cloneDir) };
+      remember(cacheKey(repository, revision), contents);
+      return { revision, ...contents };
     } finally {
       removeDir(cloneDir);
     }
@@ -211,6 +250,18 @@ async function listTests(repository, branch) {
   } finally {
     pendingLists.delete(key);
   }
+}
+
+// The tests of a branch, as { revision, tests }.
+async function listTests(repository, branch) {
+  const { revision, tests } = await listContents(repository, branch);
+  return { revision, tests };
+}
+
+// The benchmarks of a branch, as { revision, benchmarks }.
+async function listBenchmarks(repository, branch) {
+  const { revision, benchmarks } = await listContents(repository, branch);
+  return { revision, benchmarks };
 }
 
 // Adds `testId` to each listed test: the id of its Tests row, or null for a test TestFarm has not
@@ -292,7 +343,9 @@ module.exports = {
   parseBranches,
   resolveBranchHead,
   listTests,
+  listBenchmarks,
   readTests,
+  readBenchmarks,
   withTestIds,
   withLastResults
 };

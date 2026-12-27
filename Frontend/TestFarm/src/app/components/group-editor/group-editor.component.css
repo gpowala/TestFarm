@@ -1,0 +1,76 @@
+/* Islands, form fields, the two-column editor layout, buttons and states are
+   shared styles (src/styles/). Page-unique: the lines of a group. */
+
+.entries-hint {
+  margin: 0 0 0.7rem;
+}
+
+.entries {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  /* The lines lay themselves out by the width of this column, not of the window */
+  container-type: inline-size;
+}
+
+/* A line: the suite, "on", the grid that executes it, and the way out */
+.entry-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+select.tf-select.entry-suite {
+  flex: 1 1 0;
+  width: auto;
+  min-width: 0;
+}
+
+select.tf-select.entry-grid {
+  flex: 1 1 0;
+  width: auto;
+  min-width: 0;
+}
+
+.entry-on {
+  flex-shrink: 0;
+  color: var(--tf-text-3);
+  font-size: var(--tf-fs-sm);
+}
+
+.entry-remove {
+  flex-shrink: 0;
+}
+
+/* A line whose suite was deleted: it has to be taken out before the group is saved */
+.entry-gone select.tf-select.entry-suite {
+  border-color: var(--tf-run);
+  color: var(--tf-run);
+}
+
+/* Too narrow for both selects on a line: the grid takes its own */
+@container (max-width: 360px) {
+  .entries {
+    gap: 0.8rem;
+  }
+
+  .entry-row {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    row-gap: 0.35rem;
+  }
+
+  .entry-on {
+    display: none;
+  }
+
+  select.tf-select.entry-grid {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    width: 100%;
+  }
+}
+
+.add-entry {
+  margin-top: 0.7rem;
+}

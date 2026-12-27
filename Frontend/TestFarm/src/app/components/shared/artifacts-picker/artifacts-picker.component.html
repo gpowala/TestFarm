@@ -1,0 +1,30 @@
+<div class="artifact-rows" *ngIf="rows.length > 0">
+  <div class="artifact-row" *ngFor="let row of rows; let index = index">
+    <select class="tf-select artifact-definition" [(ngModel)]="row.definitionId" (ngModelChange)="onDefinitionChange(row)" [disabled]="disabled"
+            [attr.aria-label]="'Artifact ' + (index + 1)">
+      <option [ngValue]="null" disabled>Choose an artifact</option>
+      <option *ngFor="let definition of definitionsFor(row)" [ngValue]="definition.Id">{{ definition.Name }}</option>
+    </select>
+
+    <select class="tf-select artifact-build mono" [(ngModel)]="row.artifactId" (ngModelChange)="onBuildChange()"
+            [disabled]="disabled || row.builds.length === 0" [attr.aria-label]="'Build of artifact ' + (index + 1)">
+      <option [ngValue]="null" disabled>{{ buildPlaceholder(row) }}</option>
+      <option *ngFor="let build of row.builds; let first = first" [ngValue]="build.Id">{{ build.BuildName }} on {{ build.Branch }}, {{ build.CreationTimestamp | date:'dd/MM/yyyy HH:mm' }}{{ first ? ' (latest)' : '' }}</option>
+    </select>
+
+    <button type="button" class="icon-button artifact-remove" (click)="removeRow(index)" [disabled]="disabled"
+            [attr.aria-label]="'Remove artifact ' + (index + 1)" title="Remove artifact">
+      <app-icon class="icon-action" name="close-sm"></app-icon>
+    </button>
+  </div>
+</div>
+
+<button type="button" class="btn btn-secondary" (click)="addRow()" [disabled]="!canAddRow" *ngIf="!definitionsError && (!definitionsLoaded || definitions.length > 0)">
+  <app-icon class="icon-btn" name="add"></app-icon>
+  Add artifact
+</button>
+
+<div class="form-hint" *ngIf="definitionsLoaded && !definitionsError && definitions.length === 0">
+  No artifact is defined yet. <a class="row-link" routerLink="/artifacts">Artifacts</a>
+</div>
+<div class="form-error" *ngIf="definitionsError" role="alert">{{ definitionsError }}</div>

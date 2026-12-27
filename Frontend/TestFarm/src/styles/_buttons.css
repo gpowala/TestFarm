@@ -210,3 +210,45 @@
   opacity: 0.4;
   cursor: not-allowed;
 }
+
+/* ---- Segmented switch ------------------------------------------------------
+   Two or three views of the same list, one of which is shown (Tests | Benchmarks).
+   Each segment is a <button> with aria-pressed. */
+.segmented {
+  display: inline-flex;
+  flex-shrink: 0;
+  gap: 2px;
+  height: var(--tf-control-h);
+  padding: 3px;
+  background: var(--tf-surface-2);
+  border: 1px solid var(--tf-border-strong);
+  border-radius: var(--tf-radius-md);
+}
+
+.segmented button {
+  padding: 0 0.8rem;
+  background: transparent;
+  border: 0;
+  border-radius: calc(var(--tf-radius-md) - 3px);
+  color: var(--tf-text-2);
+  font-size: var(--tf-fs-sm);
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.segmented button:hover {
+  color: var(--tf-text);
+}
+
+.segmented button[aria-pressed="true"] {
+  background: var(--tf-accent-soft);
+  color: var(--tf-accent);
+  font-weight: 600;
+}
+
+.segmented button:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px var(--tf-accent-ring);
+}

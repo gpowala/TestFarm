@@ -1,0 +1,68 @@
+/* Toolbar, table, status pills, the well of an opened row and states are shared
+   styles (src/styles/). Page-unique: what a group run consists of. */
+
+.runs-toggle {
+  width: 26px;
+  padding: 0;
+  justify-content: center;
+}
+
+/* An opened group run reads as the heading of the runs under it */
+.row-open .row-link {
+  font-weight: 600;
+}
+
+/* How many runs of a kind: the kind's picture and the number */
+.runs-cell {
+  gap: 0.75rem;
+}
+
+.kind-count {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  color: var(--tf-text-2);
+  font-family: var(--tf-font-mono);
+  font-size: var(--tf-fs-xs);
+  cursor: help;
+}
+
+.runs-progress {
+  color: var(--tf-text-3);
+  font-size: var(--tf-fs-xs);
+  white-space: nowrap;
+}
+
+/* The runs of an opened group run: one line each, columns shared by all lines.
+   Set in so the suites stand under the name of the group run they belong to. */
+.members {
+  display: grid;
+  grid-template-columns: 32px minmax(120px, 2fr) 96px minmax(100px, 1.5fr) minmax(80px, 1.5fr) minmax(80px, 1fr);
+  column-gap: 1rem;
+  padding-left: 3.35rem;
+  row-gap: 0.55rem;
+  align-items: center;
+}
+
+.member {
+  display: contents;
+}
+
+.member-suite {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--tf-fs-sm);
+}
+
+.member-where {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--tf-text-3);
+  font-size: var(--tf-fs-xs);
+}
+
+.member .test-status {
+  justify-self: start;
+}

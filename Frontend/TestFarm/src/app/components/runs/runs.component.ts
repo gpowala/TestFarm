@@ -7,6 +7,7 @@ import { catchError, of, tap } from 'rxjs';
 class TestsRunDescriptionRow {
   active: boolean = false;
   checked: boolean = false;
+  hovering: boolean = false;
 
   constructor(public testsRun: TestsRunDescription) {}
 }
@@ -110,54 +111,27 @@ export class RunsComponent implements OnInit {
     ).subscribe();
   }
 
-  renderAllRows(): void {
-    // Use setTimeout to ensure DOM has been updated
-    setTimeout(() => {
-      // Get all table rows and update their styles based on current state
-      const tableRows = document.querySelectorAll('#testsRunsTable tbody tr');
-      tableRows.forEach((rowElement, index) => {
-        if (index < this.filteredTestsRunsRows.length) {
-          const row = this.filteredTestsRunsRows[index];
-          this.updateRowClass(rowElement as HTMLElement, row, false);
-        }
-      });
-    }, 0);
-  }
+  // --- reviewed rows ----------------------------------------------------------
 
-  updateRowClass(element: HTMLElement, row: TestsRunDescriptionRow, isHovering: boolean): void {
-    if (row.checked && row.active) {
-      element.className = isHovering ? 'row-checked-and-active-hovering' : 'row-checked-and-active';
-    } else if (row.checked && !row.active) {
-      element.className = isHovering ? 'row-checked-hovering' : 'row-checked';
-    } else if (!row.checked && row.active) {
-      element.className = isHovering ? 'row-active-hovering' : 'row-active';
-    } else {
-      element.className = isHovering ? 'row-inactive-hovering' : 'row-inactive';
-    }
+  /** Clicking a row marks it reviewed (checked) and current (active); the class also carries the hover. */
+  rowClass(row: TestsRunDescriptionRow): string {
+    const state = row.checked && row.active ? 'row-checked-and-active'
+      : row.checked ? 'row-checked'
+      : row.active ? 'row-active'
+      : 'row-inactive';
+    return row.hovering ? `${state}-hovering` : state;
   }
 
   markRowReviewed(row: TestsRunDescriptionRow, event: MouseEvent): void {
     row.checked = true;
 
-    this.filteredTestsRunsRows.forEach(row => row.active = false);
+    this.testsRunsRows.forEach(row => row.active = false);
     row.active = true;
-
-    this.renderAllRows();
   }
 
   removeRowFromReviewed(row: TestsRunDescriptionRow, event: MouseEvent): void {
     row.checked = false;
-    this.filteredTestsRunsRows.forEach(row => row.active = false);
-
-    this.renderAllRows();
-  }
-
-  onRowMouseOver(row: TestsRunDescriptionRow, event: MouseEvent): void {
-    this.updateRowClass(event.currentTarget as HTMLElement, row, true);
-  }
-
-  onRowMouseOut(row: TestsRunDescriptionRow, event: MouseEvent): void {
-    this.updateRowClass(event.currentTarget as HTMLElement, row, false);
+    this.testsRunsRows.forEach(row => row.active = false);
   }
 
   sortTable(column: string): void {
@@ -212,8 +186,6 @@ export class RunsComponent implements OnInit {
     });
 
     this.updateSortIndicators(column, direction);
-
-    this.renderAllRows();
   }
 
   updateSortIndicators(activeColumn: string, direction: 'asc' | 'desc'): void {
@@ -266,6 +238,9 @@ export class RunsComponent implements OnInit {
         const searchableContent = [
           testsRun.Id?.toString() || '',
           testsRun.Name || '',
+          // A run of a group run is also found by the group run and the group it is marked with
+          testsRun.GroupRun?.Name || '',
+          testsRun.GroupRun?.GroupName || '',
           testsRun.RepositoryName || '',
           describeRunSuite(testsRun.SuiteName, testsRun.Kind),
           testsRun.Branch || '',
@@ -275,8 +250,6 @@ export class RunsComponent implements OnInit {
         return searchableContent.includes(this.searchTerm);
       });
     }
-
-    this.renderAllRows();
   }
 
   increaseLimit() {

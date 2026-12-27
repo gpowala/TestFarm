@@ -1,0 +1,18 @@
+/* Islands, key/value rows, the table, status pills, the share bar and dialogs are
+   shared styles (src/styles/). Page-unique: the failing numbers. */
+
+.number-fail {
+  color: var(--tf-fail);
+  font-weight: 600;
+}
+
+/* Under the share of a run: what kept it from being whole */
+.member-failing {
+  margin-top: 0.2rem;
+  color: var(--tf-fail);
+  font-size: var(--tf-fs-xs);
+}
+
+.dialog-lead + .notice {
+  margin-top: 0.9rem;
+}

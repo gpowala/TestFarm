@@ -6,7 +6,7 @@
 const { Suite } = require('./database');
 const { withTestIds } = require('./repository-catalog');
 const { withTags } = require('./tests-tags');
-const { resolveSuite } = require('./suite-rules');
+const { RULE_TAG_INCLUDE, RULE_TAG_EXCLUDE, describeRule, resolveSuite } = require('./suite-rules');
 
 const SUITE_KIND_TESTS = 'tests';
 const SUITE_KIND_BENCHMARKS = 'benchmarks';
@@ -17,19 +17,29 @@ const MAX_SUITE_DESCRIPTION_LENGTH = 1000;
 // Raised for input the caller can fix; routers translate it to HTTP 400.
 class SuiteError extends Error {}
 
+// The kind of a suite: 'tests' (the default) or 'benchmarks'. The two are never mixed in one suite, and
+// each kind has its own names: a tests suite and a benchmarks suite of one repository can share a name.
 function normalizeSuiteKind(value) {
   const kind = value === undefined || value === null || value === '' ? SUITE_KIND_TESTS : String(value).trim().toLowerCase();
 
-  if (kind === SUITE_KIND_BENCHMARKS) {
-    // The table and the API carry the kind from the start, so benchmark suites need no second design;
-    // benchmarks themselves are not ready for them (they are still identified by their suite name).
-    throw new SuiteError('Benchmark suites can not be defined in the web yet.');
-  }
-  if (kind !== SUITE_KIND_TESTS) {
-    throw new SuiteError(`"${value}" is not a kind of suite. Use "${SUITE_KIND_TESTS}".`);
+  if (kind !== SUITE_KIND_TESTS && kind !== SUITE_KIND_BENCHMARKS) {
+    throw new SuiteError(`"${value}" is not a kind of suite. Use "${SUITE_KIND_TESTS}" or "${SUITE_KIND_BENCHMARKS}".`);
   }
 
   return kind;
+}
+
+// Refuses rules a suite of the given kind can not have. Benchmarks carry no tags, so a rule that selects
+// by tag would silently select nothing - or take nothing out.
+function requireRulesFitKind(kind, rules) {
+  if (kind !== SUITE_KIND_BENCHMARKS) {
+    return;
+  }
+
+  const byTag = rules.find(rule => rule.type === RULE_TAG_INCLUDE || rule.type === RULE_TAG_EXCLUDE);
+  if (byTag) {
+    throw new SuiteError(`A benchmarks suite can not select by tag (${describeRule(byTag)}): benchmarks carry no tags. Use ALL, PATH+ and PATH-.`);
+  }
 }
 
 function normalizeSuiteName(value) {
@@ -82,6 +92,13 @@ async function resolveRulesOnTests(rules, repositoryName, tests) {
   return resolveSuite(rules, tagged);
 }
 
+// Applies rules to the benchmarks found on a branch ([{ path, ... }], as repository-catalog lists them).
+// Benchmarks carry no tags, so only ALL and the path rules can select among them. The result has the shape
+// resolveSuite gives, with each benchmark under `test`.
+function resolveRulesOnBenchmarks(rules, benchmarks) {
+  return resolveSuite(rules, benchmarks.map(benchmark => ({ ...benchmark, tags: [] })));
+}
+
 // How a suite is sent to a caller.
 function describeSuite(suite) {
   return {
@@ -103,9 +120,11 @@ module.exports = {
   SUITE_KIND_BENCHMARKS,
   SuiteError,
   normalizeSuiteKind,
+  requireRulesFitKind,
   normalizeSuiteName,
   normalizeSuiteDescription,
   findSuite,
   resolveRulesOnTests,
+  resolveRulesOnBenchmarks,
   describeSuite
 };

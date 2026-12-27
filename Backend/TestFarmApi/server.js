@@ -3,7 +3,7 @@ const { appSettings } = require('./appsettings');
 const express = require('express');
 const cookieParser = require('cookie-parser');
 const { Sequelize } = require('sequelize');
-const { sequelize, MicroJobsQueue, Grid, Host, TestRun, Test, TestResult, TestResultDiff, Repository, BenchmarksRun, BenchmarkResult, Benchmark, Artifact, User } = require('./database');
+const { sequelize, MicroJobsQueue, Grid, Host, TestRun, Test, TestResult, TestResultDiff, Repository, BenchmarksRun, BenchmarkResult, Benchmark, Artifact, User, GroupRun } = require('./database');
 const gridsRouter = require('./grids-router');
 const repositoriesRouter = require('./reporitories-router');
 const testsRunsRouter = require('./tests-router');
@@ -11,6 +11,9 @@ const artifactsRouter = require('./artifacts-router');
 const rebaselineRouter = require('./rebaseline-router');
 const tagsRouter = require('./tags-router');
 const suitesRouter = require('./suites-router');
+const groupsRouter = require('./groups-router');
+const { groupRunsOfRuns } = require('./group-runs');
+const { cancelTestsRun } = require('./tests-completion');
 const { tagsOfTests } = require('./tests-tags');
 const authRouter = require('./auth-router');
 const swaggerJsdoc = require('swagger-jsdoc');
@@ -338,6 +341,7 @@ app.get('/tests-runs', async (req, res) => {
         'SuiteId',
         'Kind',
         'SourceTestsRunId',
+        'GroupRunId',
         'Branch',
         'Revision',
         'GridName',
@@ -350,7 +354,11 @@ app.get('/tests-runs', async (req, res) => {
       limit: limit ? parseInt(limit) : 500
     });
 
-    res.status(200).json(testRuns);
+    // A run that is part of a group run carries what the list needs to mark it as such: the group run's
+    // name and its one status.
+    const groupRunsById = await groupRunsOfRuns(testRuns);
+
+    res.status(200).json(testRuns.map(run => ({ ...run.toJSON(), GroupRun: groupRunsById.get(run.GroupRunId) || null })));
   } catch (error) {
     console.error('Error fetching test runs:', error);
     res.status(500).send('Error fetching test runs');
@@ -387,6 +395,8 @@ app.get('/benchmarks-runs', async (req, res) => {
         'Id', 
         'RepositoryName',
         'SuiteName',
+        'SuiteId',
+        'GroupRunId',
         'GridName',
         'Name',
         'OverallCreationTimestamp',
@@ -397,7 +407,10 @@ app.get('/benchmarks-runs', async (req, res) => {
       limit: limit ? parseInt(limit) : 500
     });
 
-    res.status(200).json(benchmarksRuns);
+    // As for tests runs: a run that is part of a group run carries the group run's name and status.
+    const groupRunsById = await groupRunsOfRuns(benchmarksRuns);
+
+    res.status(200).json(benchmarksRuns.map(run => ({ ...run.toJSON(), GroupRun: groupRunsById.get(run.GroupRunId) || null })));
   } catch (error) {
     console.error('Error fetching benchmarks runs:', error);
     res.status(500).send('Error fetching benchmarks runs');
@@ -420,6 +433,8 @@ app.get('/benchmarks-run-details/:benchmarksRunId', async (req, res) => {
 
     const totalBenchmarks = benchmarksResults.length;
     const completedBenchmarks = benchmarksResults.filter(r => r.Status.toLowerCase() === 'completed').length;
+    // Benchmarks of a run that was cancelled as part of its group run.
+    const canceledBenchmarks = benchmarksResults.filter(r => r.Status.toLowerCase() === 'canceled').length;
     const queuedBenchmarks = benchmarksResults.filter(r => r.Status.toLowerCase() === 'queued').length;
     const runningBenchmarks = benchmarksResults.filter(r => r.Status.toLowerCase() === 'running').length;
 
@@ -454,12 +469,21 @@ app.get('/benchmarks-run-details/:benchmarksRunId', async (req, res) => {
       where: { Id: { [Sequelize.Op.in]: benchmarksRun.Artifacts || [] } }
     });
 
+    // A run that is part of a group run names it.
+    const groupRun = benchmarksRun.GroupRunId
+      ? (await groupRunsOfRuns([benchmarksRun])).get(benchmarksRun.GroupRunId) || null
+      : null;
+
     const formattedDetails = {
       Id: benchmarksRun.Id,
       Name: benchmarksRun.Name,
       Artifacts: artifacts,
       RepositoryName: benchmarksRun.RepositoryName,
       SuiteName: benchmarksRun.SuiteName,
+      // Set when the suite is defined in the web; null for a suite of benchmarks.testfarm.
+      SuiteId: benchmarksRun.SuiteId,
+      GroupRunId: benchmarksRun.GroupRunId,
+      GroupRun: groupRun,
       GridName: benchmarksRun.GridName,
       OverallCreationTimestamp: benchmarksRun.OverallCreationTimestamp,
       OverallStatus: benchmarksRun.OverallStatus,
@@ -471,7 +495,8 @@ app.get('/benchmarks-run-details/:benchmarksRunId', async (req, res) => {
       TotalBenchmarks: totalBenchmarks,
       CompletedBenchmarks: completedBenchmarks,
       QueuedBenchmarks: queuedBenchmarks,
-      RunningBenchmarks: runningBenchmarks
+      RunningBenchmarks: runningBenchmarks,
+      CanceledBenchmarks: canceledBenchmarks
     };
 
     res.status(200).json(formattedDetails);
@@ -503,12 +528,14 @@ app.get('/benchmarks-run-results/:benchmarksRunId', async (req, res) => {
       order: [['ExecutionStartTimestamp', 'ASC']]
     });
 
+    // A benchmark belongs to no suite any more (it is identified by repository and path); the suite of
+    // a result is the suite its run - found above - was scheduled with.
     const formattedResults = benchmarksResults.map(result => ({
       Id: result.Id,
       BenchmarkId: result.BenchmarkId,
       BenchmarkName: result.Benchmark.Name,
       BenchmarkRepositoryName: result.Benchmark.RepositoryName,
-      BenchmarkSuiteName: result.Benchmark.SuiteName,
+      BenchmarkSuiteName: benchmarksRun ? benchmarksRun.SuiteName : null,
       BenchmarkPath: result.Benchmark.Path,
       BenchmarkOwner: result.Benchmark.Owner,
       Status: result.Status,
@@ -674,24 +701,8 @@ app.get('/cancel-tests-run/:testsRunId', async (req, res) => {
       return res.status(404).json({ message: 'Test run not found' });
     }
 
-    // Cancel all tests in this test run
-    await TestResult.update({ Status: 'canceled' }, {
-      where: {
-        TestRunId: testsRun.Id,
-        Status: ['queued', 'running']
-      }
-    });
-
-    // Optionally, you can also remove any queued jobs related to this test run
-    await MicroJobsQueue.destroy({
-      where: {
-        Type: 'test',
-        RunId: testsRun.Id
-      }
-    });
-
-    testsRun.OverallStatus = 'canceled';
-    await testsRun.save();
+    // Its unfinished tests, its queued jobs - and, for a run of a group run, the status of that.
+    await cancelTestsRun(testsRun);
 
     res.status(200).json({ message: 'Test run canceled successfully' });
   } catch (error) {
@@ -763,10 +774,17 @@ app.get('/tests-run-details/:testsRunId', async (req, res) => {
       order: [['Id', 'ASC']]
     });
 
+    // A run that is part of a group run names it.
+    const groupRun = testsRun.GroupRunId
+      ? await GroupRun.findByPk(testsRun.GroupRunId, { attributes: ['Id', 'Name', 'GroupId', 'GroupName', 'OverallStatus'] })
+      : null;
+
     const formattedDetails = {
       Id: testsRun.Id,
       RepositoryName: testsRun.RepositoryName,
       SuiteName: testsRun.SuiteName,
+      GroupRunId: testsRun.GroupRunId,
+      GroupRun: groupRun ? { Id: groupRun.Id, Name: groupRun.Name, GroupId: groupRun.GroupId, GroupName: groupRun.GroupName, OverallStatus: groupRun.OverallStatus } : null,
       // Set when the suite is defined in the web; null for a suite of tests.testfarm and for a TEMP run.
       SuiteId: testsRun.SuiteId,
       // 'suite', or 'temp' for an ad-hoc list of tests (SuiteName is then null and the run shows as TEMP).
@@ -1115,6 +1133,7 @@ app.use('/', artifactsRouter);
 app.use('/', rebaselineRouter);
 app.use('/', tagsRouter);
 app.use('/', suitesRouter);
+app.use('/', groupsRouter);
 app.use('/api/auth', authRouter);
 
 app.listen(port, async () => {

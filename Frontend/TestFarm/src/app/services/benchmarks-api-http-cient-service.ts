@@ -12,12 +12,18 @@ import { BenchmarkResultDescription } from '../models/benchmark-result-descripti
 import { BenchmarkResultDetailsDescription } from '../models/benchmark-result-details-description';
 import { BenchmarksRunDescription } from '../models/benchmarks-run-description';
 import { BenchmarksRunDetailsDescription } from '../models/benchmarks-run-details-description';
+import { ScheduleBenchmarksRunRequest, ScheduleBenchmarksRunResponse } from '../models/schedule-run';
 
 @Injectable({
     providedIn: 'root'
   })
 export class BenchmarksApiHttpClientService {
     constructor(private http: HttpClient) { }
+
+    /** Schedules a benchmarks run of a suite on a grid. Refused with the reason when it can not be run as asked. */
+    scheduleBenchmarksRun(request: ScheduleBenchmarksRunRequest): Observable<ScheduleBenchmarksRunResponse> {
+        return this.http.post<ScheduleBenchmarksRunResponse>(`${environment.baseApiUrl}/schedule-benchmarks-run`, request);
+    }
 
     getBenchmarksRunDetails(benchmarksRunId: string): Observable<BenchmarksRunDetailsDescription> {
         return this.http.get<BenchmarksRunDetailsDescription>(`${environment.baseApiUrl}/benchmarks-run-details/${benchmarksRunId}`);

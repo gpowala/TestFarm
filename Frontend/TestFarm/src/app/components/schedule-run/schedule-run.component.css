@@ -1,0 +1,75 @@
+/* Islands, form fields, the two-column editor layout, the tests list, buttons,
+   chips and states are shared styles (src/styles/). Page-unique: the pairing of
+   repository and branch, the suite select inside its choice, and the pick list. */
+
+/* Repository and branch are one thought: "these tests, at this state" */
+.field-pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.75rem;
+  margin-bottom: 1.15rem;
+}
+
+.field-pair .form-field {
+  margin-bottom: 0;
+  min-width: 0;
+}
+
+/* The body of a choice takes the row, so the suite select under it can be wide */
+.choice-body {
+  flex: 1;
+  min-width: 0;
+}
+
+.suite-select {
+  margin-top: 0.6rem;
+}
+
+.choice-body .choice-hint + .choice-hint {
+  margin-top: 0.5rem;
+}
+
+.left-out-paths {
+  overflow-wrap: anywhere;
+}
+
+/* Above the list: pick all that are listed, narrow the list, show the picked */
+.pick-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  margin-bottom: 0.6rem;
+  /* The checkbox stands over the checkboxes of the list */
+  padding-left: calc(0.85rem + 1px);
+}
+
+.pick-search {
+  flex: 1;
+  min-width: 0;
+}
+
+.pick-item {
+  cursor: pointer;
+}
+
+.pick-item:hover {
+  background: var(--tf-surface-2);
+}
+
+.pick-item .tests-list-main input {
+  flex-shrink: 0;
+  margin-right: 0.2rem;
+}
+
+/* A test that can not run is listed, so that it is not looked for in vain */
+.pick-disabled {
+  cursor: default;
+}
+
+.pick-disabled:hover {
+  background: none;
+}
+
+.pick-disabled .tests-list-path {
+  color: var(--tf-text-3);
+}

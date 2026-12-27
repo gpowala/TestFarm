@@ -1,0 +1,194 @@
+<div>
+  <div class="breadcrumb-island">
+      <nav class="breadcrumb">
+          <div class="breadcrumb-item">
+              <a href="#">TestFarm</a>
+          </div>
+          <app-icon name="chevron-right" class="breadcrumb-separator"></app-icon>
+          <div class="breadcrumb-item">
+              <a routerLink="/group-runs">Group Runs</a>
+          </div>
+          <app-icon name="chevron-right" class="breadcrumb-separator"></app-icon>
+          <div class="breadcrumb-item active">
+              {{ groupRun?.Name || 'Group run #' + groupRunId }}
+          </div>
+      </nav>
+  </div>
+
+  <div class="island" *ngIf="loading && !groupRun" role="status">
+      <div class="empty-state">
+          <span class="spinner spinner-lg"></span>
+          <span>Reading the group run…</span>
+      </div>
+  </div>
+
+  <div class="island" *ngIf="error && !groupRun">
+      <div class="notice notice-error with-action" role="alert">
+          <span>{{ error }}</span>
+          <button class="btn btn-secondary" (click)="retry()">Try again</button>
+      </div>
+  </div>
+
+  <div class="islands-grid" *ngIf="groupRun as run">
+      <div class="island">
+          <div class="island-header">
+              <h3 class="island-title">
+                  <app-icon name="file-edit" class="island-icon"></app-icon>
+                  Group run
+              </h3>
+              <button *ngIf="isPending" class="btn btn-danger" (click)="askCancel()">
+                  <app-icon class="icon-btn" name="stop"></app-icon>
+                  Cancel
+              </button>
+          </div>
+          <div class="test-item">
+              <span class="test-name">Status</span>
+              <span class="kv-value"><span class="test-status status-{{ run.OverallStatus }}">{{ run.OverallStatus }}</span></span>
+          </div>
+          <div class="test-item">
+              <span class="test-name">Group</span>
+              <span class="kv-value">
+                  <a *ngIf="run.GroupId; else plainGroup" class="row-link" [routerLink]="['/groups', run.GroupId]" title="Open the group's definition">{{ run.GroupName }}</a>
+                  <ng-template #plainGroup>{{ run.GroupName }}</ng-template>
+              </span>
+          </div>
+          <div class="test-item">
+              <span class="test-name">Artifacts</span>
+              <span class="kv-value" [title]="artifactNames">{{ artifactNames || 'None' }}</span>
+          </div>
+          <div class="test-item">
+              <span class="test-name">Scheduled</span>
+              <span class="kv-value mono">{{ run.OverallCreationTimestamp | date:'dd/MM/yyyy HH:mm:ss' }}</span>
+          </div>
+          <div class="test-item">
+              <span class="test-name">Finished</span>
+              <span class="kv-value mono">{{ run.OverallEndTimestamp ? (run.OverallEndTimestamp | date:'dd/MM/yyyy HH:mm:ss') : 'N/A' }}</span>
+          </div>
+      </div>
+
+      <!-- The group run in numbers: how far it is, how its tests ended and how many benchmarks completed -->
+      <div class="island">
+          <div class="island-header">
+              <h3 class="island-title">
+                  <app-icon name="filter" class="island-icon"></app-icon>
+                  Progress
+              </h3>
+          </div>
+          <div class="test-item">
+              <span class="test-name">Runs finished</span>
+              <span class="kv-value mono">{{ finishedRuns }} <span class="kv-note">of {{ run.Runs.length }}</span></span>
+          </div>
+          <ng-container *ngIf="hasTestsRuns">
+          <div class="test-item">
+              <span class="test-name">Tests</span>
+              <span class="kv-value mono">{{ totalTests }}</span>
+          </div>
+          <div class="test-item">
+              <span class="test-name">Passed</span>
+              <span class="kv-value mono">{{ passedTests }}</span>
+          </div>
+          <div class="test-item">
+              <span class="test-name">Failed</span>
+              <span class="kv-value mono" [class.number-fail]="failedTests > 0">{{ failedTests }}</span>
+          </div>
+          <div class="test-item">
+              <span class="test-name">Errors</span>
+              <span class="kv-value mono" [class.number-fail]="errorTests > 0">{{ errorTests }}</span>
+          </div>
+          </ng-container>
+          <!-- Benchmarks have no verdict: they complete -->
+          <div class="test-item" *ngIf="hasBenchmarksRuns">
+              <span class="test-name">Benchmarks completed</span>
+              <span class="kv-value mono">{{ completedBenchmarks }} <span class="kv-note">of {{ totalBenchmarks }}</span></span>
+          </div>
+          <div class="test-item" *ngIf="pending > 0">
+              <span class="test-name">Still to finish</span>
+              <span class="kv-value mono">{{ pending }}</span>
+          </div>
+      </div>
+
+      <div class="island island-large">
+          <div class="island-header">
+              <h3 class="island-title">
+                  <app-icon name="flask" class="island-icon"></app-icon>
+                  Runs of the suites
+              </h3>
+              <span class="island-note" *ngIf="isPending" role="status">Updates every few seconds</span>
+          </div>
+
+          <div class="data-table-wrap">
+              <table class="data-table">
+                  <thead>
+                      <tr>
+                          <th class="column fit-content">Id</th>
+                          <th class="column">Suite</th>
+                          <th class="column">Status</th>
+                          <th class="column" title="Tests that passed, or benchmarks that completed">Passed / completed</th>
+                          <th class="column">Repository</th>
+                          <th class="column">Tests branch</th>
+                          <th class="column">Grid</th>
+                      </tr>
+                  </thead>
+                  <tbody>
+                      <tr *ngFor="let member of run.Runs; trackBy: trackByRun">
+                          <td class="cell cell-muted mono">{{ member.Id }}</td>
+                          <td class="cell">
+                              <!-- A tests run or a benchmarks run: the picture says which, the link leads to its page -->
+                              <div class="cell-inline">
+                                  <app-run-kind [kind]="member.Kind"></app-run-kind>
+                                  <a class="row-link" [routerLink]="memberRunLink(member)" [title]="member.Name">{{ member.SuiteName }}</a>
+                              </div>
+                          </td>
+                          <td class="cell">
+                              <span class="test-status status-{{ member.OverallStatus }}">{{ member.OverallStatus }}</span>
+                          </td>
+                          <td class="cell">
+                              <div class="progress-bar-container" *ngIf="total(member) > 0; else nothing" [title]="describeShare(member)">
+                                  <div class="progress-bar-label">
+                                      <span class="progress-bar-count">{{ done(member) }}<span class="of">/{{ total(member) }}</span></span>
+                                      <span class="progress-bar-share">{{ share(member) }}%</span>
+                                  </div>
+                                  <div class="progress-bar-track">
+                                      <span class="progress-bar-fill" *ngIf="done(member) > 0" [style.width.%]="share(member)"></span>
+                                  </div>
+                              </div>
+                              <ng-template #nothing><span class="progress-bar-none" title="The run has nothing in it">N/A</span></ng-template>
+                              <div class="member-failing" *ngIf="(member.FailedTests || 0) + (member.ErrorTests || 0) > 0">
+                                  <ng-container *ngIf="member.FailedTests">{{ member.FailedTests }} failed</ng-container><ng-container *ngIf="member.FailedTests && member.ErrorTests">, </ng-container><ng-container *ngIf="member.ErrorTests">{{ member.ErrorTests }} {{ member.ErrorTests === 1 ? 'error' : 'errors' }}</ng-container>
+                              </div>
+                          </td>
+                          <td class="cell cell-muted">{{ member.RepositoryName }}</td>
+                          <td class="cell cell-muted mono">
+                              <div class="cell-clip" [title]="describeBranch(member)">{{ member.Branch || '' }}</div>
+                          </td>
+                          <td class="cell cell-muted">{{ member.GridName }}</td>
+                      </tr>
+                  </tbody>
+              </table>
+          </div>
+      </div>
+  </div>
+</div>
+
+<!-- Cancel confirmation -->
+<div class="confirmation-overlay" *ngIf="showCancelDialog" (click)="closeCancelDialog()">
+  <div class="confirmation-dialog" (click)="$event.stopPropagation()" role="alertdialog" aria-modal="true" aria-label="Cancel group run">
+    <div class="confirmation-header">
+      <h3>Cancel group run</h3>
+      <button class="close-button" (click)="closeCancelDialog()" [disabled]="canceling" aria-label="Close">
+        <app-icon class="icon-action" name="close-sm"></app-icon>
+      </button>
+    </div>
+    <div class="dialog-content">
+      <p class="dialog-lead">
+        Cancel <strong>{{ groupRun?.Name }}</strong>? Every run of it that has not finished is cancelled; runs that have finished keep their result.
+        Nobody is notified.
+      </p>
+      <div *ngIf="cancelError" class="notice notice-error" role="alert">{{ cancelError }}</div>
+    </div>
+    <div class="confirmation-actions">
+      <button class="btn btn-secondary btn-modal" (click)="closeCancelDialog()" [disabled]="canceling">Keep running</button>
+      <button class="btn btn-danger btn-modal" (click)="confirmCancel()" [disabled]="canceling">{{ canceling ? 'Canceling…' : 'Cancel group run' }}</button>
+    </div>
+  </div>
+</div>

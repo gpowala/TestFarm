@@ -421,3 +421,52 @@ th.num {
   font-family: var(--tf-font-mono);
   font-size: var(--tf-fs-xs);
 }
+
+/* ---- Cell contents shared by the lists ------------------------------------ */
+/* Short values that read badly when broken over two lines (an owner, a date) */
+.nowrap {
+  white-space: nowrap;
+}
+
+/* When something last ran: a link to that run, as data */
+.last-run {
+  font-family: var(--tf-font-mono);
+  font-size: var(--tf-fs-xs);
+  font-weight: 400;
+  white-space: nowrap;
+}
+
+.never-ran {
+  font-size: var(--tf-fs-sm);
+}
+
+/* A link that reads as plain text until it is pointed at (a repository beside the name of its suite) */
+.quiet-link {
+  color: inherit;
+  text-decoration: none;
+}
+
+.quiet-link:hover {
+  color: var(--tf-accent);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* How many tests something selects; zero is a warning, because nothing would run */
+.matches {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-family: var(--tf-font-mono);
+  font-weight: 600;
+  cursor: help;
+}
+
+.matches-none {
+  color: var(--tf-run);
+}
+
+.matches-unknown {
+  font-size: var(--tf-fs-sm);
+  cursor: help;
+}

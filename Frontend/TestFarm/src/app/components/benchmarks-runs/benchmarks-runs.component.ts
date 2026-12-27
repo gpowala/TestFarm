@@ -6,6 +6,7 @@ import { catchError, of, tap } from 'rxjs';
 class BenchmarksRunDescriptionRow {
   active: boolean = false;
   checked: boolean = false;
+  hovering: boolean = false;
 
   constructor(public benchmarksRun: BenchmarksRunDescription) {}
 }
@@ -109,54 +110,25 @@ export class BenchmarksRunsComponent implements OnInit {
     ).subscribe();
   }
 
-  renderAllRows(): void {
-    // Use setTimeout to ensure DOM has been updated
-    setTimeout(() => {
-      // Get all table rows and update their styles based on current state
-      const tableRows = document.querySelectorAll('#benchmarksRunsTable tbody tr');
-      tableRows.forEach((rowElement, index) => {
-        if (index < this.filteredBenchmarksRunsRows.length) {
-          const row = this.filteredBenchmarksRunsRows[index];
-          this.updateRowClass(rowElement as HTMLElement, row, false);
-        }
-      });
-    }, 0);
-  }
-
-  updateRowClass(element: HTMLElement, row: BenchmarksRunDescriptionRow, isHovering: boolean): void {
-    if (row.checked && row.active) {
-      element.className = isHovering ? 'row-checked-and-active-hovering' : 'row-checked-and-active';
-    } else if (row.checked && !row.active) {
-      element.className = isHovering ? 'row-checked-hovering' : 'row-checked';
-    } else if (!row.checked && row.active) {
-      element.className = isHovering ? 'row-active-hovering' : 'row-active';
-    } else {
-      element.className = isHovering ? 'row-inactive-hovering' : 'row-inactive';
-    }
+  /** Clicking a row marks it reviewed (checked) and current (active); the class also carries the hover. */
+  rowClass(row: BenchmarksRunDescriptionRow): string {
+    const state = row.checked && row.active ? 'row-checked-and-active'
+      : row.checked ? 'row-checked'
+      : row.active ? 'row-active'
+      : 'row-inactive';
+    return row.hovering ? `${state}-hovering` : state;
   }
 
   markRowReviewed(row: BenchmarksRunDescriptionRow, event: MouseEvent): void {
     row.checked = true;
 
-    this.filteredBenchmarksRunsRows.forEach(row => row.active = false);
+    this.benchmarksRunsRows.forEach(row => row.active = false);
     row.active = true;
-
-    this.renderAllRows();
   }
 
   removeRowFromReviewed(row: BenchmarksRunDescriptionRow, event: MouseEvent): void {
     row.checked = false;
-    this.filteredBenchmarksRunsRows.forEach(row => row.active = false);
-
-    this.renderAllRows();
-  }
-
-  onRowMouseOver(row: BenchmarksRunDescriptionRow, event: MouseEvent): void {
-    this.updateRowClass(event.currentTarget as HTMLElement, row, true);
-  }
-
-  onRowMouseOut(row: BenchmarksRunDescriptionRow, event: MouseEvent): void {
-    this.updateRowClass(event.currentTarget as HTMLElement, row, false);
+    this.benchmarksRunsRows.forEach(row => row.active = false);
   }
 
   sortTable(column: string): void {
@@ -206,8 +178,6 @@ export class BenchmarksRunsComponent implements OnInit {
     });
 
     this.updateSortIndicators(column, direction);
-
-    this.renderAllRows();
   }
 
   updateSortIndicators(activeColumn: string, direction: 'asc' | 'desc'): void {
@@ -252,6 +222,9 @@ export class BenchmarksRunsComponent implements OnInit {
         const searchableContent = [
           benchmarksRun.Id?.toString() || '',
           benchmarksRun.Name || '',
+          // A run of a group run is also found by the group run and the group it is marked with
+          benchmarksRun.GroupRun?.Name || '',
+          benchmarksRun.GroupRun?.GroupName || '',
           benchmarksRun.RepositoryName || '',
           benchmarksRun.SuiteName || '',
           benchmarksRun.GridName || ''
@@ -260,8 +233,6 @@ export class BenchmarksRunsComponent implements OnInit {
         return searchableContent.includes(this.searchTerm);
       });
     }
-
-    this.renderAllRows();
   }
 
   increaseLimit() {

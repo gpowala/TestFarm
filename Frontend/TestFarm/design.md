@@ -157,6 +157,80 @@ right, which re-applies the rules to a branch 400 ms after the last change and
 leads with the count. A suite that selects nothing shows its zero in the
 warning tint with a warning icon, because a run of it would be refused.
 
+A page that defines one thing is an `.editor-grid` (`_forms.css`): the form in
+the left island, what it amounts to in the right one, and `.editor-actions` at
+the foot of the form with the reason the main action is unavailable in
+`.editor-actions-hint`. A list of tests inside an island is a `.tests-list` of
+`.tests-list-item`s (path in `.tests-list-path`, a quiet explanation in
+`.tests-list-note`) under a `.tests-summary` that leads with the count
+(`_islands.css`). The suite editor and the scheduling page are both built this
+way.
+
+A tests run is scheduled on "New run" (`ScheduleRunComponent`, `/runs/new`),
+reached from Tests Runs, from a suite's Run action and from "Run selected" in a
+repository's tests view. Query parameters preset it (`repository`, `branch`,
+`suite`, `grid`); picked tests arrive as navigation state. What to run is a
+`.choice`: a suite (the right island lists what it selects on the branch) or
+individual tests (the right island is the list to pick from, a test that can
+not be executed is listed but disabled). The run name follows the form until
+it is typed by hand. Builds to install are chosen with
+`<app-artifacts-picker (selectedChange) (incompleteChange)>`, one row per
+artifact definition with its latest build preselected.
+
+Groups live under "Groups" in the sidebar. A group is suites with the grid
+that executes each - tests suites and benchmarks suites side by side; in the
+list (`GroupsComponent`) an entry is an `.entry-chip` of two halves - the
+suite, and joined to it the grid in monospace - because neither means anything
+without the other. Wherever the two kinds stand together, `<app-run-kind
+[kind]>` says which a line is, with the picture the kind has in the sidebar
+(add `[labelled]="true"` to write the word beside it). The editor
+(`GroupEditorComponent`, `/groups/new`, `/groups/:id`) and the page that runs a
+group (`ScheduleGroupRunComponent`, `/group-runs/new?group=`) are
+`.editor-grid`s whose right island is `<app-group-plan [entries] [suites]
+[grids] [branches]>`: one line per run the group would make, with the number of
+tests or benchmarks its suite selects on its branch and its grid (hollow when
+no host is registered there). A line that could not run - the suite is gone, or
+selects nothing - says why in the warning tint, and the page blocks the run. A
+branch is chosen per repository for tests only; benchmarks suites always run on
+the default branch.
+
+The sidebar has two sections, parted by a line (`.nav-section-start` on the
+first item of the second): what is defined - artifacts, grids, repositories,
+suites, groups - and what was run - Tests Runs, Benchmarks Runs, Group Runs.
+
+Group runs have their own list (`GroupRunsComponent`, `/group-runs`): one line
+per group run with its one status, its group and how many runs of each kind it
+consists of; the line opens (`.row-detail`) to those runs, each linked to its
+own page. The name leads to the group run's page (`GroupRunComponent`,
+`/group-runs/:id`), which shows the runs with their share of passed tests - or,
+for a benchmarks run, of completed benchmarks - refreshes every ten seconds
+while the group run is under way, and is where it is cancelled.
+
+The runs of a group run are ordinary runs and stay in Tests Runs and Benchmarks
+Runs. There each is marked with `<app-group-run-chip [groupRun]>`: the group's
+name on the accent tint, leading to the group run. It is the one accent-coloured
+chip in those lists; do not use the tint for anything else there. A run that is
+part of a group run also names it in its details ("Group run"); a suite that a
+group runs says so beside its name in Suites.
+
+Small pieces shared by the lists live in the shared styles: `.nowrap`,
+`.last-run`, `.never-ran`, `.quiet-link`, `.matches` (a number of tests; zero in
+the warning tint), `.notice.with-action` (a notice with "Try again" at its
+end), `.problem-list` inside a notice, `.empty-state-note`, `.island-note`,
+`.dialog-lead`. A column sorted from the template marks its `.icon-sort` with
+`.sorted` and `.descending`.
+
+Suites come in two kinds that are never mixed: tests suites and benchmarks
+suites. The Suites page shows one kind at a time, chosen with a `.segmented`
+switch (`_buttons.css`: buttons with `aria-pressed`) and kept in the address
+(`?kind=benchmarks`). The same editor serves both; for a benchmarks suite it
+offers no rules by tag (benchmarks carry none), has no branch select
+(benchmarks run on the default branch only) and says "benchmarks" wherever it
+said "tests" - `suiteItemsWord()` and `suiteRuleTypesFor()` in
+`models/suite.ts` carry the wording. A benchmarks run is scheduled on its own
+page (`ScheduleBenchmarksRunComponent`, `/benchmarks-runs/new`): the same
+`.editor-grid` as "New run", without a branch and without picking one by one.
+
 Tags on tests (`TestTags`) are shown as `.tag-chip`s: in their own column on
 the repository page, after the name on a run's results page. They are edited
 only through `<app-tags-dialog [repositoryName] [tests] [branch]>`, which makes

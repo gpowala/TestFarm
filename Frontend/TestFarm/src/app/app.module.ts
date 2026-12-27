@@ -27,6 +27,16 @@ import { RepositoriesComponent } from './components/repositories/repositories.co
 import { RepositoryTestsComponent } from './components/repository-tests/repository-tests.component';
 import { SuitesComponent } from './components/suites/suites.component';
 import { SuiteEditorComponent } from './components/suite-editor/suite-editor.component';
+import { ScheduleRunComponent } from './components/schedule-run/schedule-run.component';
+import { ArtifactsPickerComponent } from './components/shared/artifacts-picker/artifacts-picker.component';
+import { GroupPlanComponent } from './components/shared/group-plan/group-plan.component';
+import { GroupEditorComponent } from './components/group-editor/group-editor.component';
+import { ScheduleGroupRunComponent } from './components/schedule-group-run/schedule-group-run.component';
+import { GroupRunComponent } from './components/group-run/group-run.component';
+import { GroupRunsComponent } from './components/group-runs/group-runs.component';
+import { RunKindComponent } from './components/shared/run-kind/run-kind.component';
+import { GroupRunChipComponent } from './components/shared/group-run-chip/group-run-chip.component';
+import { ScheduleBenchmarksRunComponent } from './components/schedule-benchmarks-run/schedule-benchmarks-run.component';
 import { MatDialogModule } from '@angular/material/dialog';
 import { MatInputModule } from '@angular/material/input';
 import { MatFormFieldModule } from '@angular/material/form-field';
@@ -70,6 +80,16 @@ import { StatusDonutComponent } from './charts/status-donut.component';
     RepositoryTestsComponent,
     SuitesComponent,
     SuiteEditorComponent,
+    ScheduleRunComponent,
+    ArtifactsPickerComponent,
+    GroupPlanComponent,
+    GroupEditorComponent,
+    ScheduleGroupRunComponent,
+    GroupRunComponent,
+    GroupRunsComponent,
+    RunKindComponent,
+    GroupRunChipComponent,
+    ScheduleBenchmarksRunComponent,
     AddArtifactDialogComponent,
     EditArtifactDefinitionDialogComponent,
     AddArtifactDefinitionDialogComponent,

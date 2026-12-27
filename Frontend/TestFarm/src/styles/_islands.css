@@ -234,6 +234,12 @@
   padding: 1.25rem 1rem;
 }
 
+/* A second, quieter line under the message of an empty state */
+.empty-state-note {
+  color: var(--tf-text-disabled);
+  font-size: var(--tf-fs-xs);
+}
+
 .empty-state app-icon {
   width: 36px;
   height: 36px;
@@ -268,6 +274,14 @@
   font-weight: 500;
 }
 
+/* A notice with a way out at its end ("Try again") */
+.notice.with-action {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
 .notice-error {
   background: var(--tf-fail-soft);
   color: var(--tf-fail);
@@ -286,4 +300,112 @@
   font-size: var(--tf-fs-xs);
   font-weight: 400;
   line-height: 1.6;
+}
+
+/* ---- A list of tests inside an island ------------------------------------ */
+/* "4 of 8 tests on main": the count is the answer, the list below it the evidence */
+.tests-summary {
+  display: flex;
+  align-items: baseline;
+  gap: 0.6rem;
+  margin-bottom: 0.9rem;
+  color: var(--tf-text-2);
+  font-size: var(--tf-fs-sm);
+}
+
+.tests-summary-count {
+  color: var(--tf-text);
+  font-size: var(--tf-fs-xl);
+  font-weight: 650;
+  letter-spacing: -0.025em;
+  line-height: 1;
+}
+
+.tests-summary.none .tests-summary-count {
+  color: var(--tf-run);
+}
+
+.tests-summary + .notice {
+  margin-bottom: 0.9rem;
+}
+
+.tests-list {
+  max-height: 460px;
+  overflow-y: auto;
+  border: 1px solid var(--tf-border);
+  border-radius: var(--tf-radius-md);
+  background: var(--tf-surface-inset);
+  scrollbar-width: thin;
+}
+
+.tests-list-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.45rem 0.85rem;
+  border-bottom: 1px solid var(--tf-border);
+}
+
+.tests-list-item:last-child {
+  border-bottom: none;
+}
+
+.tests-list-main {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.3rem 0.45rem;
+  min-width: 0;
+}
+
+.tests-list-path {
+  color: var(--tf-text);
+  font-family: var(--tf-font-mono);
+  font-size: var(--tf-fs-xs);
+  overflow-wrap: anywhere;
+}
+
+/* What explains the row - the rule responsible, the test's name - quiet at its end */
+.tests-list-note {
+  flex-shrink: 0;
+  max-width: 45%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--tf-text-3);
+  font-size: var(--tf-fs-xs);
+}
+
+/* Tests that are listed because they are NOT part of it */
+.tests-list.struck .tests-list-path {
+  color: var(--tf-text-3);
+  text-decoration: line-through;
+}
+
+/* The warning beside a test whose description can not be executed */
+.test-problem {
+  display: inline-flex;
+  color: var(--tf-run);
+  cursor: help;
+}
+
+/* A list of what went wrong inside a notice: the thing, then why */
+.problem-list {
+  margin: 0.5rem 0 0;
+  padding-left: 1.1rem;
+  font-size: var(--tf-fs-xs);
+  font-weight: 400;
+  line-height: 1.7;
+}
+
+.problem-reason {
+  margin-left: 0.4rem;
+  opacity: 0.85;
+}
+
+/* A quiet word beside the title of an island */
+.island-note {
+  color: var(--tf-text-3);
+  font-size: var(--tf-fs-xs);
 }
