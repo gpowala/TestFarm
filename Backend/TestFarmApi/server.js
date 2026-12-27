@@ -12,6 +12,12 @@ const rebaselineRouter = require('./rebaseline-router');
 const tagsRouter = require('./tags-router');
 const suitesRouter = require('./suites-router');
 const groupsRouter = require('./groups-router');
+const runsRouter = require('./runs-router');
+const notesRouter = require('./notes-router');
+const workItemsRouter = require('./work-items-router');
+const { runPriorityOf } = require('./run-priority');
+const { NOTE_SUBJECT_TEST, NOTE_SUBJECT_TEST_RESULT, currentNotesOf, withArtifactNotes } = require('./notes');
+const { workItemsOfTests } = require('./work-items');
 const { groupRunsOfRuns } = require('./group-runs');
 const { cancelTestsRun } = require('./tests-completion');
 const { tagsOfTests } = require('./tests-tags');
@@ -345,6 +351,7 @@ app.get('/tests-runs', async (req, res) => {
         'Branch',
         'Revision',
         'GridName',
+        'Priority',
         'Name',
         'OverallCreationTimestamp',
         'OverallStatus'
@@ -358,7 +365,7 @@ app.get('/tests-runs', async (req, res) => {
     // name and its one status.
     const groupRunsById = await groupRunsOfRuns(testRuns);
 
-    res.status(200).json(testRuns.map(run => ({ ...run.toJSON(), GroupRun: groupRunsById.get(run.GroupRunId) || null })));
+    res.status(200).json(testRuns.map(run => ({ ...run.toJSON(), Priority: runPriorityOf(run.Priority), GroupRun: groupRunsById.get(run.GroupRunId) || null })));
   } catch (error) {
     console.error('Error fetching test runs:', error);
     res.status(500).send('Error fetching test runs');
@@ -398,6 +405,7 @@ app.get('/benchmarks-runs', async (req, res) => {
         'SuiteId',
         'GroupRunId',
         'GridName',
+        'Priority',
         'Name',
         'OverallCreationTimestamp',
         'OverallStatus'
@@ -410,7 +418,7 @@ app.get('/benchmarks-runs', async (req, res) => {
     // As for tests runs: a run that is part of a group run carries the group run's name and status.
     const groupRunsById = await groupRunsOfRuns(benchmarksRuns);
 
-    res.status(200).json(benchmarksRuns.map(run => ({ ...run.toJSON(), GroupRun: groupRunsById.get(run.GroupRunId) || null })));
+    res.status(200).json(benchmarksRuns.map(run => ({ ...run.toJSON(), Priority: runPriorityOf(run.Priority), GroupRun: groupRunsById.get(run.GroupRunId) || null })));
   } catch (error) {
     console.error('Error fetching benchmarks runs:', error);
     res.status(500).send('Error fetching benchmarks runs');
@@ -433,7 +441,7 @@ app.get('/benchmarks-run-details/:benchmarksRunId', async (req, res) => {
 
     const totalBenchmarks = benchmarksResults.length;
     const completedBenchmarks = benchmarksResults.filter(r => r.Status.toLowerCase() === 'completed').length;
-    // Benchmarks of a run that was cancelled as part of its group run.
+    // Benchmarks of a run that was cancelled, on its own or as part of its group run.
     const canceledBenchmarks = benchmarksResults.filter(r => r.Status.toLowerCase() === 'canceled').length;
     const queuedBenchmarks = benchmarksResults.filter(r => r.Status.toLowerCase() === 'queued').length;
     const runningBenchmarks = benchmarksResults.filter(r => r.Status.toLowerCase() === 'running').length;
@@ -477,7 +485,8 @@ app.get('/benchmarks-run-details/:benchmarksRunId', async (req, res) => {
     const formattedDetails = {
       Id: benchmarksRun.Id,
       Name: benchmarksRun.Name,
-      Artifacts: artifacts,
+      // Each build with the note people wrote on it.
+      Artifacts: await withArtifactNotes(artifacts),
       RepositoryName: benchmarksRun.RepositoryName,
       SuiteName: benchmarksRun.SuiteName,
       // Set when the suite is defined in the web; null for a suite of benchmarks.testfarm.
@@ -485,6 +494,8 @@ app.get('/benchmarks-run-details/:benchmarksRunId', async (req, res) => {
       GroupRunId: benchmarksRun.GroupRunId,
       GroupRun: groupRun,
       GridName: benchmarksRun.GridName,
+      // 'normal' or 'high': changed with PUT /benchmarks-run-priority/:id while the run has not ended.
+      Priority: runPriorityOf(benchmarksRun.Priority),
       OverallCreationTimestamp: benchmarksRun.OverallCreationTimestamp,
       OverallStatus: benchmarksRun.OverallStatus,
 
@@ -642,7 +653,7 @@ app.get('/tests-run-results/:testsRunId', async (req, res) => {
 
     const testsResults = await TestResult.findAll({
       where: { TestRunId: testsRunId },
-      attributes: ['Id', 'TestId', 'Status', 'StatusReason', 'Hostname', 'ExecutionOutput', 'ExecutionStartTimestamp', 'ExecutionEndTimestamp'],
+      attributes: ['Id', 'TestId', 'Status', 'StatusReason', 'FailureHash', 'Hostname', 'ExecutionOutput', 'ExecutionStartTimestamp', 'ExecutionEndTimestamp'],
       include: [
         {
           model: Test,
@@ -662,10 +673,20 @@ app.get('/tests-run-results/:testsRunId', async (req, res) => {
     // Tags belong to tests of the repository; a child test has none (its runner is what a suite selects).
     const tagsByTestId = await tagsOfTests(testsResults.filter(result => !result.Test.ParentTestId).map(result => result.TestId));
 
+    // What people attached: a note on this result, a note on the test (the same in every run), and the
+    // work items the test is linked to.
+    const testIds = testsResults.map(result => result.TestId);
+    const resultNotes = await currentNotesOf(NOTE_SUBJECT_TEST_RESULT, testsResults.map(result => result.Id));
+    const testNotes = await currentNotesOf(NOTE_SUBJECT_TEST, testIds);
+    const workItemsByTestId = await workItemsOfTests(testIds);
+
     const formattedResults = testsResults.map(result => ({
       Id: result.Id,
       TestId: result.TestId,
       TestTags: tagsByTestId.get(result.TestId) ?? [],
+      TestNote: testNotes.get(result.TestId) || null,
+      TestWorkItems: workItemsByTestId.get(result.TestId) ?? [],
+      Note: resultNotes.get(result.Id) || null,
       TestName: result.Test.Name,
       TestRepositoryName: result.Test.RepositoryName,
       // A test no longer belongs to a suite (it is identified by repository and path); the suite of a
@@ -677,6 +698,8 @@ app.get('/tests-run-results/:testsRunId', async (req, res) => {
       TestType: result.Test.Type,
       Status: result.Status,
       StatusReason: result.StatusReason,
+      // What went wrong as one value (see failure-hash.js); null for a result that did not fail.
+      FailureHash: result.FailureHash,
       Hostname: result.Hostname,
       ExecutionStartTimestamp: result.ExecutionStartTimestamp,
       ExecutionEndTimestamp: result.ExecutionEndTimestamp,
@@ -797,10 +820,13 @@ app.get('/tests-run-details/:testsRunId', async (req, res) => {
       Revision: testsRun.Revision,
       Name: testsRun.Name,
       GridName: testsRun.GridName,
+      // 'normal' or 'high': changed with PUT /tests-run-priority/:id while the run has not ended.
+      Priority: runPriorityOf(testsRun.Priority),
       TeamsNotificationUrl: testsRun.TeamsNotificationUrl,
       OverallCreationTimestamp: testsRun.OverallCreationTimestamp,
       OverallStatus: testsRun.OverallStatus,
-      Artifacts: artifacts,
+      // Each build with the note people wrote on it.
+      Artifacts: await withArtifactNotes(artifacts),
 
       OverallExecutionStartTimestamp: overallStart,
       OverallExecutionEndTimestamp: overallEnd,
@@ -863,16 +889,24 @@ app.get('/tests-run-details/:testsRunId', async (req, res) => {
  *                     type: string
  *                   Status:
  *                     type: string
- *                   ExecutionTime:
+ *                   FailureHash:
+ *                     type: string
+ *                     nullable: true
+ *                     description: The same for results that failed in the same way
+ *                   ExecutionStartTimestamp:
  *                     type: string
  *                     format: date-time
- *                   ExecutionOutput:
+ *                   ExecutionEndTimestamp:
  *                     type: string
+ *                     format: date-time
  *       404:
  *         description: Test not found
  *       500:
  *         description: Internal server error
  */
+// Every result of a test, the newest first. An entry carries what a list of results is searched and
+// compared by - not the output of the test, which is fetched for one entry at a time
+// (/test-result-output/:testResultId): a history of a few hundred outputs is megabytes nobody reads.
 app.get('/test-history/:testId', async (req, res) => {
   try {
     const testId = parseInt(req.params.testId);
@@ -884,14 +918,17 @@ app.get('/test-history/:testId', async (req, res) => {
 
     const testHistory = await TestResult.findAll({
       where: { TestId: testId },
-      attributes: ['Id', 'TestRunId', 'Status', 'StatusReason', 'ExecutionOutput', 'ExecutionStartTimestamp', 'ExecutionEndTimestamp'],
+      attributes: ['Id', 'TestRunId', 'Status', 'StatusReason', 'FailureHash', 'Hostname', 'ExecutionStartTimestamp', 'ExecutionEndTimestamp'],
       include: [{
         model: TestRun,
         as: 'TestRun',
-        attributes: ['Name', 'SuiteName', 'Kind', 'Branch', 'Revision']
+        attributes: ['Name', 'SuiteName', 'Kind', 'Branch', 'Revision', 'OverallCreationTimestamp']
       }],
-      order: [['ExecutionStartTimestamp', 'DESC']]
+      // By id rather than by start time: a result that has not started yet has none, and belongs on top.
+      order: [['Id', 'DESC']]
     });
+
+    const resultNotes = await currentNotesOf(NOTE_SUBJECT_TEST_RESULT, testHistory.map(result => result.Id));
 
     const formattedHistory = testHistory.map(result => ({
       Id: result.Id,
@@ -902,17 +939,75 @@ app.get('/test-history/:testId', async (req, res) => {
       TestRunKind: result.TestRun.Kind,
       TestRunBranch: result.TestRun.Branch,
       TestRunRevision: result.TestRun.Revision,
+      TestRunCreationTimestamp: result.TestRun.OverallCreationTimestamp,
       Status: result.Status,
       StatusReason: result.StatusReason,
+      // The same for results that failed in the same way (see failure-hash.js); null when it did not fail.
+      FailureHash: result.FailureHash,
+      Hostname: result.Hostname,
       ExecutionStartTimestamp: result.ExecutionStartTimestamp,
       ExecutionEndTimestamp: result.ExecutionEndTimestamp,
-      ExecutionOutput: result.ExecutionOutput
+      // The note people wrote on this result; null when it has none.
+      Note: resultNotes.get(result.Id) || null
     }));
 
     res.status(200).json(formattedHistory);
   } catch (error) {
     console.error('Error fetching test history:', error);
     res.status(500).send('Error fetching test history');
+  }
+});
+
+// The output of one test result, as it is stored: gzip, base64 (null when the test wrote none).
+app.get('/test-result-output/:testResultId', async (req, res) => {
+  try {
+    const testResultId = parseInt(req.params.testResultId);
+
+    const testResult = Number.isInteger(testResultId)
+      ? await TestResult.findByPk(testResultId, { attributes: ['Id', 'ExecutionOutput'] })
+      : null;
+    if (!testResult) {
+      return res.status(404).json({ message: 'Test result not found' });
+    }
+
+    res.status(200).json({ Id: testResult.Id, ExecutionOutput: testResult.ExecutionOutput });
+  } catch (error) {
+    console.error('Error fetching the output of a test result:', error);
+    res.status(500).send('Error fetching the output of a test result');
+  }
+});
+
+// What a test is, apart from its results: what the page of its history is headed with.
+app.get('/test-details/:testId', async (req, res) => {
+  try {
+    const testId = parseInt(req.params.testId);
+
+    const test = Number.isInteger(testId) ? await Test.findByPk(testId) : null;
+    if (!test) {
+      return res.status(404).json({ message: 'Test not found' });
+    }
+
+    // A child test (a unit test, a Playwright case) is named with the runner it belongs to.
+    const parent = test.ParentTestId
+      ? await Test.findByPk(test.ParentTestId, { attributes: ['Id', 'Name', 'Path', 'RepositoryName'] })
+      : null;
+
+    res.status(200).json({
+      Id: test.Id,
+      Name: test.Name,
+      Path: test.Path,
+      RepositoryName: test.RepositoryName || (parent ? parent.RepositoryName : null),
+      Owner: test.Owner,
+      Type: test.Type,
+      ParentTestId: test.ParentTestId,
+      ParentTest: parent ? { Id: parent.Id, Name: parent.Name, Path: parent.Path } : null,
+      Tags: (await tagsOfTests([test.Id])).get(test.Id) ?? [],
+      Note: (await currentNotesOf(NOTE_SUBJECT_TEST, [test.Id])).get(test.Id) || null,
+      WorkItems: (await workItemsOfTests([test.Id])).get(test.Id) ?? []
+    });
+  } catch (error) {
+    console.error('Error fetching test details:', error);
+    res.status(500).send('Error fetching test details');
   }
 });
 
@@ -1134,6 +1229,9 @@ app.use('/', rebaselineRouter);
 app.use('/', tagsRouter);
 app.use('/', suitesRouter);
 app.use('/', groupsRouter);
+app.use('/', runsRouter);
+app.use('/', notesRouter);
+app.use('/', workItemsRouter);
 app.use('/api/auth', authRouter);
 
 app.listen(port, async () => {

@@ -87,6 +87,17 @@
           </div>
         </div>
 
+        <!-- Commit Message Field: optional, what the commit the build was made from says -->
+        <div class="form-field">
+          <label class="form-label" for="commitMessage">Commit Message</label>
+          <textarea
+            id="commitMessage"
+            class="form-textarea prose"
+            formControlName="commitMessage"
+            rows="3"
+            placeholder="Message of the commit the build was made from"></textarea>
+        </div>
+
         <!-- Work Item URL Field -->
         <div class="form-field">
           <label class="form-label" for="workItemUrl">Work Item URL <span class="required">*</span></label>

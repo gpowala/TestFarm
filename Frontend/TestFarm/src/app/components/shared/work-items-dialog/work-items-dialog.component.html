@@ -1,0 +1,75 @@
+<div class="confirmation-overlay" *ngIf="request as open" (click)="close()">
+  <div class="confirmation-dialog wide" (click)="$event.stopPropagation()" role="dialog" aria-modal="true"
+       [attr.aria-label]="'Work items of ' + open.test.name">
+    <div class="confirmation-header">
+      <div class="work-items-heading">
+        <h3><app-icon class="icon-action" name="link"></app-icon> Work items of {{ open.test.name }}</h3>
+        <div class="dialog-subtitle mono" *ngIf="open.test.detail">{{ open.test.detail }}</div>
+      </div>
+      <button class="close-button" (click)="close()" aria-label="Close">
+        <app-icon class="icon-action" name="close-sm"></app-icon>
+      </button>
+    </div>
+
+    <div class="dialog-content">
+      <!-- What the test is linked to -->
+      <div class="form-field">
+        <span class="form-label">Linked to this test</span>
+
+        <ul class="work-items" *ngIf="rows.length > 0; else noLinks">
+          <li *ngFor="let row of rows" class="work-item" [class.is-removing]="row.removing">
+            <div class="work-item-main">
+              <div class="work-item-head">
+                <span class="tag-chip" *ngIf="row.item?.type">{{ row.item?.type }}</span>
+                <span class="work-item-label mono">{{ row.link.Label }}</span>
+                <span class="work-item-state" *ngIf="row.item?.state">{{ row.item?.state }}</span>
+                <span class="work-item-tracker">{{ row.link.PluginName || row.link.PluginId }}</span>
+              </div>
+              <div class="work-item-title">{{ row.item?.title || row.link.Title || 'Work item ' + row.link.Label }}</div>
+              <div class="work-item-note" *ngIf="row.loading"><span class="spinner"></span> Asking {{ row.link.PluginName || 'the tracker' }}…</div>
+              <div class="work-item-note is-error" *ngIf="row.error">{{ row.error }}</div>
+              <div class="work-item-note" *ngIf="row.item?.assignedTo">Assigned to {{ row.item?.assignedTo }}</div>
+              <a class="row-link work-item-open" *ngIf="row.item?.url as url" [href]="url" target="_blank" rel="noopener noreferrer">
+                Open in {{ row.link.PluginName || 'the tracker' }}
+                <app-icon name="open-window"></app-icon>
+              </a>
+            </div>
+            <button type="button" class="icon-button" [disabled]="row.removing" (click)="remove(row)"
+                    [attr.aria-label]="'Remove the link to ' + row.link.Label" title="Remove this link">
+              <app-icon name="close"></app-icon>
+            </button>
+          </li>
+        </ul>
+        <ng-template #noLinks><span class="work-items-none">Not linked to any work item yet.</span></ng-template>
+      </div>
+
+      <!-- Linking another one -->
+      <div class="form-field" *ngIf="trackers.length > 0; else noTracker">
+        <label class="form-label" for="workItemReference">Link {{ tracker?.itemNoun === 'issue' ? 'an' : 'a' }} {{ tracker?.itemNoun || 'work item' }}</label>
+        <div class="work-item-add">
+          <select *ngIf="trackers.length > 1" class="filter-select tf-select" aria-label="Tracker" [(ngModel)]="trackerId" [disabled]="adding">
+            <option *ngFor="let option of trackers" [value]="option.id">{{ option.name }}</option>
+          </select>
+          <input #referenceField id="workItemReference" type="text" class="form-input work-item-reference" autocomplete="off"
+                 [(ngModel)]="reference" [disabled]="adding" (keydown)="onReferenceKeyDown($event)" (input)="error = ''"
+                 [placeholder]="tracker?.referenceHint || 'Id or address'">
+          <button type="button" class="btn btn-primary" (click)="add()" [disabled]="adding || !reference.trim()">
+            {{ adding ? 'Looking it up…' : 'Link' }}
+          </button>
+        </div>
+        <div class="form-hint" *ngIf="tracker as current">It is looked up in {{ current.name }} first, so a wrong number is caught here.</div>
+      </div>
+      <ng-template #noTracker>
+        <div class="notice notice-log">
+          No work item tracker is switched on, so nothing can be linked. One is connected under Integrations, at the bottom of the menu.
+        </div>
+      </ng-template>
+
+      <div *ngIf="error" class="notice notice-error" role="alert">{{ error }}</div>
+    </div>
+
+    <div class="confirmation-actions">
+      <button class="btn btn-primary btn-modal" (click)="close()">Done</button>
+    </div>
+  </div>
+</div>

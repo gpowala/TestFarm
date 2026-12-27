@@ -6,6 +6,8 @@ const { appSettings } = require('./appsettings');
 const { DEFAULT_BRANCH, BranchError, normalizeBranchName, redactRepositorySecrets } = require('./tests-repository');
 const { listBranches, listTests, withLastResults } = require('./repository-catalog');
 const { withTags } = require('./tests-tags');
+const { NOTE_SUBJECT_TEST, currentNotesOf } = require('./notes');
+const { workItemsOfTests } = require('./work-items');
 const express = require('express');
 const router = express.Router();
 
@@ -269,7 +271,17 @@ router.post('/add-repository', async (req, res) => {
       }
 
       const { revision, tests } = await listTests(repository, branch);
-      const listed = await withTags(await withLastResults(repository.Name, tests));
+      const tagged = await withTags(await withLastResults(repository.Name, tests));
+
+      // What people attached to the tests TestFarm knows: a note and links to work items.
+      const knownIds = tagged.map(test => test.testId).filter(id => id !== null && id !== undefined);
+      const notes = await currentNotesOf(NOTE_SUBJECT_TEST, knownIds);
+      const workItems = await workItemsOfTests(knownIds);
+      const listed = tagged.map(test => ({
+        ...test,
+        note: notes.get(test.testId) || null,
+        workItems: workItems.get(test.testId) ?? []
+      }));
 
       res.status(200).json({
         repositoryName: repository.Name,

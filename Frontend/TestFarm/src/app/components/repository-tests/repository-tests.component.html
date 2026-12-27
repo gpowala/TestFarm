@@ -146,6 +146,13 @@
                               <app-icon class="icon-md" name="warning-sm"></app-icon>
                               <span class="sr-only">{{ describeProblems(row.test) }}</span>
                             </span>
+                            <!-- A note and work items go on a test TestFarm knows (one that was scheduled or tagged) -->
+                            <ng-container *ngIf="row.test.testId !== null">
+                              <app-note-mark subjectType="test" [subjectId]="row.test.testId" [subjectTitle]="displayName(row.test)"
+                                             [subjectDetail]="row.test.path" [(note)]="row.test.note"></app-note-mark>
+                              <app-work-item-chips [testId]="row.test.testId" [testName]="displayName(row.test)" [testDetail]="row.test.path"
+                                                   [(items)]="row.test.workItems"></app-work-item-chips>
+                            </ng-container>
                           </div>
                         </td>
                         <td class="cell cell-muted nowrap">{{ row.test.owner }}</td>
@@ -182,7 +189,10 @@
                       </tr>
                       <tr *ngIf="row.showHistory && row.test.testId !== null" class="row-detail">
                         <td colspan="7">
-                          <app-test-history [testId]="row.test.testId"></app-test-history>
+                          <!-- Kept at the width of the table's frame: the history scrolls on its own when it is wider -->
+                          <div class="row-detail-sticky">
+                            <app-test-history [testId]="row.test.testId"></app-test-history>
+                          </div>
                         </td>
                       </tr>
                       </ng-container>

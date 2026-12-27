@@ -11,9 +11,9 @@ import { BenchmarksRunDetailsDescription } from 'src/app/models/benchmarks-run-d
 import { Chart } from 'chart.js';
 import { BenchmarkResultDetailsDescription } from 'src/app/models/benchmark-result-details-description';
 import { BenchmarkResultMeasurements, ProcessDetailedMetrics, ProcessedIterationMetrics, ProcessedCombinedMetrics, calculateCombinedStepsMetrics, calculateCombinedStepsMetricsPerIteration } from 'src/app/models/benchmark-result-measurements';
-import { Artifact } from 'src/app/models/artifact';
 import { CrosshairGroup, StatusSegment, TimeSeries, createCrosshairGroup, createTimeSeriesChart, readChartTheme, seriesColor, setTimeSeriesVisibility } from 'src/app/charts';
 import { ThemeService } from 'src/app/services/theme.service';
+import { RunPriority, isRunActive } from 'src/app/models/run-priority';
 
 /**
  * One small-multiple chart per process metric. Adding a chart is adding a line
@@ -96,6 +96,14 @@ export class BenchmarksRunResultsComponent implements OnInit, AfterViewInit, OnD
   /** Benchmarks by state, for the ring in the Results island (first one is the headline). */
   statusSegments: StatusSegment[] = [];
   readonly benchmarkCharts = BENCHMARK_CHARTS;
+
+  /** Why the last change of priority did not happen. */
+  priorityError: string = '';
+
+  showConfirmationDialog: boolean = false;
+  confirmationMessage: string = '';
+  /** Why the run could not be cancelled. */
+  cancelError: string = '';
   private themeSubscription: Subscription | null = null;
 
   public iterationsViewPresets: { [key: string]: string } = {
@@ -247,11 +255,19 @@ export class BenchmarksRunResultsComponent implements OnInit, AfterViewInit, OnD
         (data: BenchmarksRunDetailsDescription) => {
           this.benchmarksRunDetails = data;
           console.log('Fetched benchmarks run details:', this.benchmarksRunDetails);
-          this.statusSegments = [
-            { label: 'Completed', status: 'pass', value: data.CompletedBenchmarks },
-            { label: 'Running', status: 'run', value: data.RunningBenchmarks },
-            { label: 'Queued', status: 'queue', value: data.QueuedBenchmarks }
-          ];
+          const canceledBenchmarks = data.CanceledBenchmarks ?? 0;
+          this.statusSegments = canceledBenchmarks > 0
+            // A cancelled run has nothing waiting or executing any more: what did not complete was
+            // cancelled, and the ring says so instead of showing an empty rest.
+            ? [
+                { label: 'Completed', status: 'pass', value: data.CompletedBenchmarks },
+                { label: 'Canceled', status: 'queue', value: canceledBenchmarks }
+              ]
+            : [
+                { label: 'Completed', status: 'pass', value: data.CompletedBenchmarks },
+                { label: 'Running', status: 'run', value: data.RunningBenchmarks },
+                { label: 'Queued', status: 'queue', value: data.QueuedBenchmarks }
+              ];
         },
         (error: any) => {
           console.error('Error fetching tests run details data:', error);
@@ -606,7 +622,58 @@ export class BenchmarksRunResultsComponent implements OnInit, AfterViewInit, OnD
     this.cdr.detectChanges();
   }
 
-  getArtifactNames(artifacts: Artifact[]): string {
-    return artifacts.map(artifact => artifact.BuildName).join(', ');
+  /** The "!" beside the run's name changed the priority. */
+  onPriorityChanged(priority: RunPriority): void {
+    this.priorityError = '';
+    if (this.benchmarksRunDetails) {
+      this.benchmarksRunDetails = { ...this.benchmarksRunDetails, Priority: priority };
+    }
+  }
+
+  /** The backend refused the change - usually because the run ended in the meantime: show it as it is now. */
+  onPriorityRefused(reason: string): void {
+    this.priorityError = reason;
+    this.fetchBenchmarksRunDetails();
+  }
+
+  /** A run can be cancelled while it still has benchmarks waiting or executing. */
+  enableCancelButton(): boolean {
+    return !!this.benchmarksRunId && isRunActive(this.benchmarksRunDetails?.OverallStatus);
+  }
+
+  cancelBenchmarksRun(): void {
+    if (this.enableCancelButton()) {
+      this.cancelError = '';
+      this.confirmationMessage = 'Are you sure you want to cancel this benchmarks run?';
+      this.showConfirmationDialog = true;
+    }
+  }
+
+  confirmCancel(): void {
+    this.showConfirmationDialog = false;
+    if (!this.benchmarksRunId || !this.enableCancelButton()) {
+      return;
+    }
+
+    this.benchmarksApiHttpClientService.cancelBenchmarksRun(this.benchmarksRunId).subscribe({
+      next: () => this.reloadRun(),
+      error: (error) => {
+        this.cancelError = error?.error?.message || 'The benchmarks run could not be cancelled.';
+        // The usual reason is that the run ended in the meantime: show it as it is now.
+        this.reloadRun();
+      }
+    });
+  }
+
+  dismissConfirmation(): void {
+    this.showConfirmationDialog = false;
+    this.confirmationMessage = '';
+  }
+
+  /** Reads the run again after it changed; charts of the rows that are replaced are let go first. */
+  private reloadRun(): void {
+    this.benchmarksResultsRows.forEach(row => row.destroyAllCharts());
+    this.fetchBenchmarksRunDetails();
+    this.fetchBenchmarksRunResults();
   }
 }

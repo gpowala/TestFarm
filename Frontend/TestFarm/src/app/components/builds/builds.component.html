@@ -67,8 +67,12 @@
                               <span *ngFor="let tag of row.artifact.Tags" class="tag-chip">{{tag}}</span>
                             </div>
                         </td>
-                        <td class="cell mono">
-                           {{ row.artifact.LatestBuild?.BuildName || 'N/A' }}
+                        <td class="cell">
+                          <div class="cell-inline">
+                            <span class="mono">{{ row.artifact.LatestBuild?.BuildName || 'N/A' }}</span>
+                            <!-- What the latest build is about: the subject of its commit, the whole message on hover -->
+                            <span class="commit-subject" *ngIf="row.artifact.LatestBuild?.CommitMessage as message" [title]="message">{{ subjectOf(message) }}</span>
+                          </div>
                         </td>
                         <td class="cell actions">
                             <div class="tf-dropdown">

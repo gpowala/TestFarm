@@ -24,17 +24,21 @@
       </div>
       <div class="test-item">
         <span class="test-name">Name</span>
-        <span class="kv-value">{{ testsRunDetails?.Name }}</span>
+        <span class="kv-value">
+          {{ testsRunDetails?.Name }}
+          <!-- The run's priority, as in the list of runs: grey for normal, red for high, one click changes it -->
+          <app-run-priority-toggle *ngIf="testsRunDetails as details" kind="tests" [runId]="details.Id" [status]="details.OverallStatus"
+                                   [priority]="details.Priority" (priorityChange)="onPriorityChanged($event)"
+                                   (refused)="onPriorityRefused($event)"></app-run-priority-toggle>
+        </span>
       </div>
+      <div class="form-error" *ngIf="priorityError" role="alert">{{ priorityError }}</div>
       <div class="test-item">
         <span class="test-name">Artifacts</span>
-        <ng-container *ngIf="getArtifactNames(testsRunDetails?.Artifacts ?? []) as artifactNames">
-          <span class="kv-value" [title]="artifactNames">
-            {{ artifactNames.length > 30
-              ? (artifactNames | slice: 0:30) + '...'
-              : artifactNames }}
-          </span>
-        </ng-container>
+        <!-- Each build leads to its artifact; pointing at it shows where it was built from and its commit message -->
+        <span class="kv-value">
+          <app-artifact-links [artifacts]="testsRunDetails?.Artifacts"></app-artifact-links>
+        </span>
       </div>
       <div class="test-item">
         <span class="test-name">Repository</span>
@@ -290,10 +294,17 @@
                             <span *ngFor="let tag of row.result.TestTags" class="tag-chip">{{ tag }}</span>
                             <!-- Edits the tags where they are shown; it wraps with them, so the table does not
                                  grow by another action icon. Tags go on tests of the repository, not on child tests. -->
-                            <button *ngIf="!row.result.TestParentTestId" type="button" class="tag-edit" title="Tags"
+                            <button *ngIf="!row.result.TestParentTestId" type="button" class="inline-action" title="Tags"
                                     [attr.aria-label]="'Tags of ' + row.result.TestName" (click)="openTagsDialog([row]); $event.stopPropagation()">
                               <app-icon name="tag"></app-icon>
                             </button>
+                            <!-- The note on the TEST - the same in every run - and the work items it is linked to -->
+                            <app-note-mark subjectType="test" [subjectId]="row.result.TestId" [subjectTitle]="row.result.TestName"
+                                           [subjectDetail]="row.result.TestPath" [note]="row.result.TestNote"
+                                           (noteChange)="onTestNoteChanged(row.result.TestId, $event)"></app-note-mark>
+                            <app-work-item-chips [testId]="row.result.TestId" [testName]="row.result.TestName" [testDetail]="row.result.TestPath"
+                                                 [items]="row.result.TestWorkItems"
+                                                 (itemsChange)="onTestWorkItemsChanged(row.result.TestId, $event)"></app-work-item-chips>
                           </div>
                         </td>
                         <td *ngIf="columnVisibility.status" class="cell">
@@ -302,7 +313,10 @@
                             <span class="test-status status-{{ row.result.Status }}"
                                   [class.has-reason]="row.result.StatusReason"
                                   [attr.title]="row.result.StatusReason || null">{{ row.result.Status }}</span>
-
+                            <!-- The note on this RESULT: what is known about this one failure -->
+                            <app-note-mark subjectType="test-result" [subjectId]="row.result.Id" [subjectTitle]="row.result.TestName"
+                                           [subjectDetail]="'Result in ' + (testsRunDetails?.Name || 'this run')"
+                                           [(note)]="row.result.Note"></app-note-mark>
                           </div>
                         </td>
 
@@ -391,7 +405,10 @@
                 </tr>
                 <tr *ngIf="row.showHistory" class="row-detail">
                         <td colspan="8">
-                            <app-test-history [testId]="row.result.TestId"></app-test-history>
+                            <!-- Kept at the width of the table's frame: the history scrolls on its own when it is wider -->
+                            <div class="row-detail-sticky">
+                              <app-test-history [testId]="row.result.TestId" [currentResultId]="row.result.Id"></app-test-history>
+                            </div>
                         </td>
                     </tr>
                     </ng-container>

@@ -1,0 +1,50 @@
+/* The page of a test's history: an island that says which test, and the history itself (the shared
+   component). Unique to the page: the head. */
+
+.history-page {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+}
+
+.history-page-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 0.6rem;
+}
+
+.history-page-title h1 {
+  margin: 0;
+  color: var(--tf-text);
+  font-size: var(--tf-fs-lg);
+  font-weight: 650;
+  letter-spacing: -0.02em;
+  overflow-wrap: anywhere;
+}
+
+.history-page-facts {
+  margin-top: 0.9rem;
+}
+
+.history-page-note {
+  margin-top: 0.9rem;
+  padding: 0.7rem 0.9rem;
+  border-left: 3px solid var(--tf-accent);
+  border-radius: 0 var(--tf-radius-md) var(--tf-radius-md) 0;
+  background: var(--tf-accent-soft);
+}
+
+.history-page-note-text {
+  color: var(--tf-text);
+  font-size: var(--tf-fs-sm);
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.history-page-note-meta {
+  margin-top: 0.25rem;
+  color: var(--tf-text-3);
+  font-size: var(--tf-fs-xs);
+}

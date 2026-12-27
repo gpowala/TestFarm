@@ -4,6 +4,7 @@ import { RepositoryDescription } from '../../models/repository-description';
 import { ConfirmationMessageDescription } from '../../models/confirmation-message-description';
 import { ArtifactsApiHttpClientService } from 'src/app/services/artifacts-api-http-cient-service';
 import { ArtifactDefinition } from 'src/app/models/artifact-definition';
+import { commitSubject } from 'src/app/models/artifact';
 import { catchError, of, tap } from 'rxjs';
 
 class ArtifactDefinitionRow {
@@ -110,6 +111,11 @@ export class BuildsComponent implements OnInit {
 
   onRowMouseOut(row: ArtifactDefinitionRow, event: MouseEvent): void {
     this.updateRowClass(event.currentTarget as HTMLElement, row, false);
+  }
+
+  /** First line of a commit message: what the list has room for. */
+  subjectOf(message: string | null | undefined): string {
+    return commitSubject(message);
   }
 
   sortTable(column: string): void {

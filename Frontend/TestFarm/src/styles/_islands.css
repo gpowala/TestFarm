@@ -50,6 +50,8 @@
   padding: 0.5rem 0;
   border-bottom: 1px solid var(--tf-border);
   font-size: var(--tf-fs-sm);
+  /* What hangs under a value (the card of a build, see app-artifact-links) is placed against its row */
+  position: relative;
 }
 
 .test-item:last-child {

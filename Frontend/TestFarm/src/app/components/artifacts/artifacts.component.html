@@ -82,6 +82,9 @@
                               Revision
                               <app-icon class="icon-sort" name="sort"></app-icon>
                           </th>
+                          <th class="column">
+                              Commit
+                          </th>
                           <th class="column-sortable" data-sort="createdAt"
                           (click)="sortTable('createdAt')">
                               Created At
@@ -93,9 +96,10 @@
                       </tr>
                   </thead>
                   <tbody>
-                      <tr id="artifact" *ngFor="let row of filteredArtifactsRows"
-                        (mouseover)="onRowMouseOver(row, $event)"
-                        (mouseout)="onRowMouseOut(row, $event)"
+                    <ng-container *ngFor="let row of filteredArtifactsRows; trackBy: trackByRow">
+                      <tr [attr.id]="rowId(row)" [ngClass]="rowClass(row)"
+                        (mouseover)="row.hovering = true"
+                        (mouseout)="row.hovering = false"
                         (click)="markRowReviewed(row, $event)"
                         (dblclick)="removeRowFromReviewed(row, $event)">
                         <td class="cell cell-muted mono">
@@ -107,9 +111,20 @@
                           </a>
                         </td>
                         <td class="cell">
-                          <a href="{{row.artifact.BuildPageUrl}}" class="row-link">
-                            {{row.artifact.BuildName}}
-                          </a>
+                          <div class="cell-inline">
+                            <a href="{{row.artifact.BuildPageUrl}}" class="row-link nowrap">
+                              {{row.artifact.BuildName}}
+                            </a>
+                            <!-- What people know about this build: "do not use", "release candidate" -->
+                            <app-note-mark subjectType="artifact" [subjectId]="row.artifact.Id" [subjectTitle]="row.artifact.BuildName"
+                                           [subjectDetail]="row.artifact.Repository + ' ' + row.artifact.Branch"
+                                           [(note)]="row.artifact.Note"></app-note-mark>
+                            <!-- The whole commit message, the links and the tags of the artifact, under its row -->
+                            <button class="btn-toggle" [class.open]="row.open" [attr.aria-expanded]="row.open" (click)="toggleDetails(row, $event)">
+                              Details
+                              <app-icon name="chevron-down"></app-icon>
+                            </button>
+                          </div>
                         </td>
                         <td class="cell cell-muted">
                           {{row.artifact.Repository}}
@@ -117,8 +132,14 @@
                         <td class="cell mono">
                           {{row.artifact.Branch}}
                         </td>
+                        <!-- The start of the commit id is enough to recognise it; all of it is on hover and in the details -->
                         <td class="cell cell-muted mono">
-                          {{row.artifact.Revision}}
+                          <span [title]="row.artifact.Revision">{{ row.artifact.Revision | slice:0:10 }}</span>
+                        </td>
+                        <!-- What the build is about: the subject of its commit, the whole message on hover and in the details -->
+                        <td class="cell commit-cell">
+                          <span class="commit-subject" *ngIf="row.artifact.CommitMessage as message; else noCommit" [title]="message">{{ subjectOf(message) }}</span>
+                          <ng-template #noCommit><span class="cell-muted">&ndash;</span></ng-template>
                         </td>
                         <td class="cell cell-muted mono fit-content">
                           {{row.artifact.CreationTimestamp | date:'dd/MM/yyyy HH:mm'}}
@@ -128,7 +149,60 @@
                               <span *ngFor="let tag of row.artifact.Tags" class="tag-chip">{{tag}}</span>
                             </div>
                         </td> -->
-                    </tr>
+                      </tr>
+
+                      <!-- The details of an artifact. A link from a run's details (?artifact=<id>) arrives with them open. -->
+                      <tr class="row-detail" *ngIf="row.open">
+                        <td colspan="8">
+                          <div class="row-detail-sticky">
+                            <dl class="facts artifact-facts">
+                              <div class="fact fact-wide" *ngIf="row.artifact.Note as note">
+                                <dt>Note</dt>
+                                <dd class="commit-message">{{ note.Text }}</dd>
+                                <dd class="artifact-none">{{ note.CreatedBy || 'Somebody' }}, {{ note.CreationTimestamp | date:'dd/MM/yyyy HH:mm' }}</dd>
+                              </div>
+                              <div class="fact fact-wide">
+                                <dt>Commit message</dt>
+                                <dd class="commit-message" *ngIf="row.artifact.CommitMessage as message; else noMessage">{{ message }}</dd>
+                                <ng-template #noMessage><dd class="artifact-none">None was registered with this build.</dd></ng-template>
+                              </div>
+                              <div class="fact">
+                                <dt>Repository</dt>
+                                <dd>{{ row.artifact.Repository }}</dd>
+                              </div>
+                              <div class="fact">
+                                <dt>Branch</dt>
+                                <dd class="mono">{{ row.artifact.Branch }}</dd>
+                              </div>
+                              <div class="fact">
+                                <dt>Revision</dt>
+                                <dd class="mono">{{ row.artifact.Revision }}</dd>
+                              </div>
+                              <div class="fact">
+                                <dt>Build page</dt>
+                                <dd>
+                                  <a *ngIf="row.artifact.BuildPageUrl as url; else noBuildPage" class="row-link" [href]="url" target="_blank" rel="noopener">Build {{ row.artifact.BuildId }}</a>
+                                  <ng-template #noBuildPage><span class="artifact-none">None</span></ng-template>
+                                </dd>
+                              </div>
+                              <div class="fact">
+                                <dt>Work item</dt>
+                                <dd>
+                                  <a *ngIf="row.artifact.WorkItemUrl as url; else noWorkItem" class="row-link" [href]="url" target="_blank" rel="noopener">{{ url }}</a>
+                                  <ng-template #noWorkItem><span class="artifact-none">None</span></ng-template>
+                                </dd>
+                              </div>
+                              <div class="fact" *ngIf="row.artifact.Tags?.length">
+                                <dt>Tags</dt>
+                                <dd class="cell-inline wrap">
+                                  <span *ngFor="let tag of row.artifact.Tags" class="tag-chip">{{ tag }}</span>
+                                </dd>
+                              </div>
+                            </dl>
+                          </div>
+                        </td>
+                      </tr>
+                    </ng-container>
                   </tbody>
               </table>
           </div>

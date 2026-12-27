@@ -1,4 +1,5 @@
 import { GroupRunReference } from './group';
+import { RunPriority } from './run-priority';
 
 export interface TestsRunDescription {
     Id: number,
@@ -18,6 +19,8 @@ export interface TestsRunDescription {
     /** Commit of that branch the run is pinned to; null for runs scheduled before commits were recorded. */
     Revision?: string | null,
     GridName?: string,
+    /** Which of the runs waiting for a grid goes first; missing from a backend that predates priorities. */
+    Priority?: RunPriority,
     OverallCreationTimestamp: string,
     OverallStatus: string
 }

@@ -1,4 +1,5 @@
 import { GroupRunReference } from './group';
+import { RunPriority } from './run-priority';
 
 export interface BenchmarksRunDescription {
     Id: number,
@@ -9,6 +10,8 @@ export interface BenchmarksRunDescription {
     GroupRunId?: number | null,
     GroupRun?: GroupRunReference | null,
     GridName?: string,
+    /** Which of the runs waiting for a grid goes first; missing from a backend that predates priorities. */
+    Priority?: RunPriority,
     OverallCreationTimestamp: string,
     OverallStatus: string
 }

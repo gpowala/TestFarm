@@ -105,6 +105,18 @@
                         <span class="login-indicator" *ngIf="currentUser"></span>
                     </button>
                 </li>
+                <li class="nav-item">
+                    <button class="toggle-btn" (click)="openIntegrations()" data-tooltip="Integrations" aria-label="Integrations">
+                        <!-- A plug: what TestFarm is connected to -->
+                        <svg xmlns="http://www.w3.org/2000/svg" class="nav-icon" style="stroke-width:2" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" width="22" height="22" viewBox="0 0 24 24">
+                            <path d="M9 2v5"></path>
+                            <path d="M15 2v5"></path>
+                            <path d="M6 7h12v4a6 6 0 0 1-12 0z"></path>
+                            <path d="M12 17v5"></path>
+                        </svg>
+                        <span class="nav-text">Integrations</span>
+                    </button>
+                </li>
                 <!-- <li class="nav-item" *ngIf="!currentUser">
                     <button class="nav-link" (click)="goToLogin()" data-tooltip="Login">
                         <svg xmlns="http://www.w3.org/2000/svg" class="nav-icon" fill="currentColor" stroke="none" x="0px" y="0px" width="22" height="22" viewBox="0 0 24 24">
@@ -161,4 +173,13 @@
     [user]="currentUser"
     (close)="closeUserProfile()">
   </app-user-profile>
+
+  <!-- Integrations: the systems TestFarm is connected to -->
+  <app-integrations-dialog *ngIf="showIntegrations" (closed)="closeIntegrations()"></app-integrations-dialog>
+
+  <!-- One of each for the whole app, opened by the marks and chips of the pages (see their services):
+       the hover card, the note dialog and the dialog of a test's work items -->
+  <app-popover-host></app-popover-host>
+  <app-note-dialog></app-note-dialog>
+  <app-work-items-dialog></app-work-items-dialog>
 </div>

@@ -1,0 +1,82 @@
+/* The dialog frame, fields, notices and status pills are shared styles (src/styles/). Unique to this
+   dialog: the panel of one integration. */
+
+.integration {
+  padding: 1.1rem 1.15rem;
+  border: 1px solid var(--tf-border);
+  border-radius: var(--tf-radius-lg);
+  background: var(--tf-surface-2);
+}
+
+.integration + .integration {
+  margin-top: 1rem;
+}
+
+.integration .form-input {
+  background: var(--tf-surface-1);
+}
+
+.integration-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+}
+
+.integration-name {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.integration-title {
+  color: var(--tf-text);
+  font-size: var(--tf-fs-md);
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+
+.integration-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  color: var(--tf-text-2);
+  font-size: var(--tf-fs-sm);
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.integration-description {
+  margin: 0.4rem 0 1rem;
+  color: var(--tf-text-2);
+  font-size: var(--tf-fs-sm);
+  line-height: 1.5;
+}
+
+.integration .notice {
+  margin-top: 0.9rem;
+}
+
+.integration-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.6rem;
+  margin-top: 1rem;
+}
+
+/* Who changed it last keeps to the left of the two buttons */
+.integration-saved {
+  margin-right: auto;
+  color: var(--tf-text-3);
+  font-size: var(--tf-fs-xs);
+}
+
+.integrations-note {
+  margin: 1rem 0 0;
+  color: var(--tf-text-3);
+  font-size: var(--tf-fs-xs);
+  line-height: 1.55;
+}

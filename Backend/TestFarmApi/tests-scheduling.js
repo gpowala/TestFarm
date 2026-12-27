@@ -7,6 +7,7 @@
 const fs = require('fs');
 
 const { Artifact, MicroJobsQueue, TestRun, TestResult } = require('./database');
+const { rankOfRunPriority } = require('./run-priority');
 const { DEFAULT_BRANCH } = require('./tests-repository');
 const { findOrCreateTest } = require('./tests-identity');
 const { RUN_KIND_SUITE, RUN_KIND_TEMP } = require('./tests-list');
@@ -166,7 +167,7 @@ async function createTestsRun(run, testsPaths, localRepositoryDir) {
 
       const result = await TestResult.create({ TestRunId: testsRun.Id, TestId: test.Id, Status: 'queued', ExecutionStartTimestamp: null, ExecutionEndTimestamp: null, ExecutionOutput: null });
 
-      await MicroJobsQueue.create({ Type: 'test', Status: 'queued', GridName: run.GridName, RunId: testsRun.Id, ResultId: result.Id });
+      await MicroJobsQueue.create({ Type: 'test', Status: 'queued', GridName: run.GridName, RunId: testsRun.Id, ResultId: result.Id, Priority: rankOfRunPriority(testsRun.Priority) });
       queuedCount++;
     } catch (error) {
       console.error(`Failed to register test: ${error}`);

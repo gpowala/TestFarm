@@ -36,6 +36,15 @@ import { GroupRunComponent } from './components/group-run/group-run.component';
 import { GroupRunsComponent } from './components/group-runs/group-runs.component';
 import { RunKindComponent } from './components/shared/run-kind/run-kind.component';
 import { GroupRunChipComponent } from './components/shared/group-run-chip/group-run-chip.component';
+import { RunPriorityToggleComponent } from './components/shared/run-priority-toggle/run-priority-toggle.component';
+import { ArtifactLinksComponent } from './components/shared/artifact-links/artifact-links.component';
+import { PopoverHostComponent } from './components/shared/popover-host/popover-host.component';
+import { NoteMarkComponent } from './components/shared/note-mark/note-mark.component';
+import { NoteDialogComponent } from './components/shared/note-dialog/note-dialog.component';
+import { WorkItemChipsComponent } from './components/shared/work-item-chips/work-item-chips.component';
+import { WorkItemsDialogComponent } from './components/shared/work-items-dialog/work-items-dialog.component';
+import { IntegrationsDialogComponent } from './components/integrations-dialog/integrations-dialog.component';
+import { TestHistoryPageComponent } from './components/test-history-page/test-history-page.component';
 import { ScheduleBenchmarksRunComponent } from './components/schedule-benchmarks-run/schedule-benchmarks-run.component';
 import { MatDialogModule } from '@angular/material/dialog';
 import { MatInputModule } from '@angular/material/input';
@@ -89,6 +98,15 @@ import { StatusDonutComponent } from './charts/status-donut.component';
     GroupRunsComponent,
     RunKindComponent,
     GroupRunChipComponent,
+    RunPriorityToggleComponent,
+    ArtifactLinksComponent,
+    PopoverHostComponent,
+    NoteMarkComponent,
+    NoteDialogComponent,
+    WorkItemChipsComponent,
+    WorkItemsDialogComponent,
+    IntegrationsDialogComponent,
+    TestHistoryPageComponent,
     ScheduleBenchmarksRunComponent,
     AddArtifactDialogComponent,
     EditArtifactDefinitionDialogComponent,

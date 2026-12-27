@@ -5,13 +5,14 @@ import { catchError, retry } from 'rxjs/operators';
 import { TestsRunDescription } from 'src/app/models/tests-run-description';
 import { TestsRunResultDescription } from 'src/app/models/tests-run-result-description';
 import { environment } from 'src/environments/environment';
-import { TestHistoryResult } from 'src/app/models/test-history-result.description';
+import { TestDetails, TestHistoryResult } from 'src/app/models/test-history-result.description';
 import { TestsRunResultDiffDescription } from '../models/tests-run-result-diff-description';
 import { TestsRunDetailsDescription } from '../models/tests-run-details-description';
 import { TestStatisticsResponse } from '../models/test-statistics';
 import { SuiteStatisticsResponse } from '../models/suite-statistics';
 import { RebaselineProgressEvent } from '../models/rebaseline-progress-event';
 import { ScheduleTestsRunRequest, ScheduleTestsRunResponse } from '../models/schedule-run';
+import { RunPriority } from '../models/run-priority';
 
 @Injectable({
     providedIn: 'root'
@@ -42,6 +43,16 @@ export class TestsApiHttpClientService {
         return this.http.get<TestHistoryResult[]>(`${environment.baseApiUrl}/test-history/${testId}`);
     }
 
+    /** The output of one test result as the backend keeps it: gzip, base64; null when the test wrote none. */
+    getTestResultOutput(testResultId: number) {
+        return this.http.get<{ Id: number; ExecutionOutput: string | null }>(`${environment.baseApiUrl}/test-result-output/${testResultId}`);
+    }
+
+    /** What a test is, apart from its results: name, path, tags, note, work items. */
+    getTestDetails(testId: number) {
+        return this.http.get<TestDetails>(`${environment.baseApiUrl}/test-details/${testId}`);
+    }
+
     downloadTempDirArchive(testResultId: number) {
         return this.http.get(`${environment.baseApiUrl}/download-temp-dir-archive/${testResultId}`, { responseType: 'blob' });
     }
@@ -52,6 +63,11 @@ export class TestsApiHttpClientService {
 
     cancelTestsRun(testsRunId: string) {
         return this.http.get<{ message: string }>(`${environment.baseApiUrl}/cancel-tests-run/${testsRunId}`);
+    }
+
+    /** Changes the priority of a run that has not ended; its waiting jobs move in the queue of the grid. */
+    setTestsRunPriority(testsRunId: string, priority: RunPriority) {
+        return this.http.put<{ Id: number; Priority: RunPriority }>(`${environment.baseApiUrl}/tests-run-priority/${testsRunId}`, { Priority: priority });
     }
 
     getTestStatistics(testId: number): Observable<TestStatisticsResponse> {

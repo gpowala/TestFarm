@@ -18,6 +18,8 @@ const { SUITE_KIND_TESTS, SUITE_KIND_BENCHMARKS, findSuite } = require('./suites
 const { listBranches } = require('./repository-catalog');
 const { selectBenchmarksOfSuite, readBenchmarksOfFileSuite, createBenchmarksRun } = require('./benchmarks-scheduling');
 const { completeBenchmarkResult } = require('./benchmarks-completion');
+const { rankOfRunPriority } = require('./run-priority');
+const { FAILURE_STATUSES, hashOfText, refreshFailureHash } = require('./failure-hash');
 const {
   ScheduleError, normalizeArtifactIds, requireArtifactsExist, findInvalidTests, selectTestsOfSuite, readTestsOfFileSuite, createTestsRun
 } = require('./tests-scheduling');
@@ -390,7 +392,7 @@ router.post('/rerun-tests', async (req, res) => {
 
     for (const test of tests) {
       const result = await TestResult.create({ TestRunId: testsRun.Id, TestId: test.Id, Status: 'queued', ExecutionStartTimestamp: null, ExecutionEndTimestamp: null, ExecutionOutput: null });
-      await MicroJobsQueue.create({ Type: 'test', Status: 'queued', GridName: gridName, RunId: testsRun.Id, ResultId: result.Id });
+      await MicroJobsQueue.create({ Type: 'test', Status: 'queued', GridName: gridName, RunId: testsRun.Id, ResultId: result.Id, Priority: rankOfRunPriority(testsRun.Priority) });
     }
 
     res.status(201).json({ ...testsRun.toJSON(), TestsCount: tests.length });
@@ -474,14 +476,16 @@ router.get('/get-next-job', async (req, res) => {
     const nextJob = await sequelize.transaction({
       isolationLevel: Sequelize.Transaction.ISOLATION_LEVELS.SERIALIZABLE
     }, async (t) => {
-      // Find the next queued job
+      // Find the next queued job: of the run with the highest priority, and the oldest among those. The
+      // jobs carry the rank of their run's priority, so the queue alone answers this (see run-priority.js).
       const job = await MicroJobsQueue.findOne({
         where: {
           Status: 'queued',
           GridName: GridName
         },
         order: [
-          ['Id', 'ASC'] // Select the oldest queued job
+          ['Priority', 'DESC'],
+          ['Id', 'ASC']
         ],
         lock: t.LOCK.UPDATE, // Add row-level locking to prevent other transactions from changing this row
         transaction: t
@@ -780,6 +784,10 @@ router.post('/complete-child-test', async (req, res) => {
     testResult.Status = Status;
     testResult.ExecutionEndTimestamp = new Date();
     await testResult.save();
+
+    // The adapters upload the output of a child test after completing it; the hash follows then (see
+    // /upload-output). What is known now - the status - is hashed now.
+    await refreshFailureHash(testResult.Id);
     
     res.status(200).json(testResult);
   } catch (error) {
@@ -854,6 +862,11 @@ router.post('/upload-output', uploadOutput.single('output'), async (req, res) =>
     testResult.ExecutionOutput = outputContent;
     await testResult.save();
 
+    // An output that arrives after the result ended (a child test's does) is part of its failure.
+    if (FAILURE_STATUSES.includes(testResult.Status)) {
+      await refreshFailureHash(testResult.Id);
+    }
+
     res.status(201).json({ message: 'Test output uploaded successfully' });
   } catch (error) {
     console.error('Error uploading output:', error);
@@ -878,10 +891,14 @@ router.post('/upload-diff', uploadDiff.single('report'), async (req, res) => {
     }
 
     let reportContent = null;
+    // The hash of the report is taken here, while its text is at hand: the failure hash of the result
+    // is made of these (see failure-hash.js) and must not have to unpack every report to be computed.
+    let reportHash = null;
     if (reportFile) {
       const filePath = reportFile.path;
       const fileContent = fs.readFileSync(filePath, 'utf8');
       reportContent = zlib.gzipSync(fileContent).toString('base64');
+      reportHash = hashOfText(fileContent);
       fs.unlinkSync(filePath); // Clean up the uploaded file
     }
 
@@ -889,8 +906,14 @@ router.post('/upload-diff', uploadDiff.single('report'), async (req, res) => {
       TestResultId,
       Name,
       Status,
-      Report: reportContent
+      Report: reportContent,
+      ReportHash: reportHash
     });
+
+    // Comparisons are uploaded before the result is completed; one that arrives late changes the failure.
+    if (FAILURE_STATUSES.includes(testResult.Status)) {
+      await refreshFailureHash(testResult.Id);
+    }
 
     res.status(201).json(testResultDiff);
   } catch (error) {

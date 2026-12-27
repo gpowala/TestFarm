@@ -9,6 +9,21 @@ const router = express.Router();
 const { appSettings } = require('./appsettings');
 const { ArtifactDefinition, Artifact, sequelize } = require('./database');
 const { sendTestRunCompletionMessageToTeams } = require('./notifications');
+const { withArtifactNotes } = require('./notes');
+
+// A commit message is a few lines of text. Whatever a caller sends is cut to this length, so that a
+// pipeline passing a whole changelog by mistake does not put it on every page that shows the build.
+const MAX_COMMIT_MESSAGE_LENGTH = 4000;
+
+// The commit message of a build as it is stored: trimmed, null when there is none.
+function normalizeCommitMessage(value) {
+  if (typeof value !== 'string') {
+    return null;
+  }
+
+  const message = value.replace(/\r\n/g, '\n').trim();
+  return message === '' ? null : message.slice(0, MAX_COMMIT_MESSAGE_LENGTH);
+}
 
 router.post('/artifact-definition', async (req, res) => {
   console.log('Creating artifact definition:', req.body);
@@ -55,7 +70,7 @@ router.get('/artifacts-definitions', async (req, res) => {
         required: false,
         limit: 1,
         order: [['CreationTimestamp', 'DESC']],
-        attributes: ['Id', 'BuildId', 'BuildName', 'Repository', 'Branch', 'Revision', 'CreationTimestamp', 'BuildPageUrl']
+        attributes: ['Id', 'BuildId', 'BuildName', 'Repository', 'Branch', 'Revision', 'CommitMessage', 'CreationTimestamp', 'BuildPageUrl']
       }]
     });
     
@@ -119,8 +134,11 @@ router.delete('/artifact-definition', async (req, res) => {
   }
 });
 
+// Registers a build. CommitMessage is optional: the message of the last commit of Revision, which the
+// pipeline that made the build knows (for example `git log -1 --pretty=%B`). It is shown with the build
+// wherever the build is listed, so that a run says what change it tested.
 router.post('/artifact', async (req, res) => {
-  const { ArtifactDefinitionId, BuildId, BuildName, Repository, Branch, Revision, WorkItemUrl, BuildPageUrl, Tags } = req.body;
+  const { ArtifactDefinitionId, BuildId, BuildName, Repository, Branch, Revision, CommitMessage, WorkItemUrl, BuildPageUrl, Tags } = req.body;
 
   try {
     const artifactDefinition = await ArtifactDefinition.findByPk(ArtifactDefinitionId);
@@ -135,6 +153,7 @@ router.post('/artifact', async (req, res) => {
       Repository,
       Branch,
       Revision,
+      CommitMessage: normalizeCommitMessage(CommitMessage),
       WorkItemUrl,
       BuildPageUrl,
       Tags,
@@ -187,7 +206,7 @@ router.get('/artifacts-by-definition-id', async (req, res) => {
       where: { ArtifactDefinitionId: id }
     });
 
-    res.status(200).json(artifacts);
+    res.status(200).json(await withArtifactNotes(artifacts));
   } catch (error) {
     res.status(500).json({ error: `Internal Server Error: ${error}` });
   }

@@ -8,6 +8,7 @@ import { GroupsComponent } from './components/groups/groups.component';
 import { GridsComponent } from './components/grids/grids.component';
 import { RunsComponent } from './components/runs/runs.component';
 import { TestsRunResultsComponent } from './components/tests-run-results/tests-run-results.component';
+import { TestHistoryPageComponent } from './components/test-history-page/test-history-page.component';
 import { RepositoriesComponent } from './components/repositories/repositories.component';
 import { RepositoryTestsComponent } from './components/repository-tests/repository-tests.component';
 import { SuitesComponent } from './components/suites/suites.component';
@@ -49,6 +50,7 @@ const routes: Routes = [
   {path: 'runs', component: RunsComponent, canActivate: [AuthGuard]},
   {path: 'runs/new', component: ScheduleRunComponent, canActivate: [AuthGuard]},
   {path: 'tests-run-results/:testsRunId', component: TestsRunResultsComponent, canActivate: [AuthGuard]},
+  {path: 'test-history/:testId', component: TestHistoryPageComponent, canActivate: [AuthGuard]},
   {path: 'benchmarks-runs', component: BenchmarksRunsComponent, canActivate: [AuthGuard]},
   {path: 'benchmarks-runs/new', component: ScheduleBenchmarksRunComponent, canActivate: [AuthGuard]},
   {path: 'benchmarks-run-results/:benchmarksRunId', component: BenchmarksRunResultsComponent, canActivate: [AuthGuard]},

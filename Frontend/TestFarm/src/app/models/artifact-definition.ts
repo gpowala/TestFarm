@@ -5,6 +5,8 @@ export interface ArtifactDefinitionLatestBuild {
   Repository: string;
   Branch: string;
   Revision: string;
+  /** Message of the commit the build was made from; null when it was registered without one. */
+  CommitMessage?: string | null;
   BuildPageUrl: string;
   CreationTimestamp: string;
 }

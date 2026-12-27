@@ -24,17 +24,21 @@
       </div>
       <div class="test-item">
         <span class="test-name">Name</span>
-        <span class="kv-value">{{ benchmarksRunDetails?.Name }}</span>
+        <span class="kv-value">
+          {{ benchmarksRunDetails?.Name }}
+          <!-- The run's priority, as in the list of runs: grey for normal, red for high, one click changes it -->
+          <app-run-priority-toggle *ngIf="benchmarksRunDetails as details" kind="benchmarks" [runId]="details.Id" [status]="details.OverallStatus"
+                                   [priority]="details.Priority" (priorityChange)="onPriorityChanged($event)"
+                                   (refused)="onPriorityRefused($event)"></app-run-priority-toggle>
+        </span>
       </div>
+      <div class="form-error" *ngIf="priorityError" role="alert">{{ priorityError }}</div>
       <div class="test-item">
         <span class="test-name">Artifacts</span>
-        <ng-container *ngIf="getArtifactNames(benchmarksRunDetails?.Artifacts ?? []) as artifactNames">
-          <span class="kv-value" [title]="artifactNames">
-            {{ artifactNames.length > 30
-              ? (artifactNames | slice: 0:30) + '...'
-              : artifactNames }}
-          </span>
-        </ng-container>
+        <!-- Each build leads to its artifact; pointing at it shows where it was built from and its commit message -->
+        <span class="kv-value">
+          <app-artifact-links [artifacts]="benchmarksRunDetails?.Artifacts"></app-artifact-links>
+        </span>
       </div>
       <div class="test-item">
         <span class="test-name">Repository</span>
@@ -92,14 +96,7 @@
       <div class="test-item">
           <span class="test-name">Status</span>
           <span class="kv-value">
-            <span class="test-status"
-                    [ngClass]="{
-                      'status-passed': benchmarksRunDetails?.OverallStatus === 'completed',
-                      'status-running': benchmarksRunDetails?.OverallStatus === 'running',
-                      'status-queued': benchmarksRunDetails?.OverallStatus === 'queued'
-                    }">
-                {{ benchmarksRunDetails?.OverallStatus }}
-              </span>
+            <span class="test-status status-{{ benchmarksRunDetails?.OverallStatus }}">{{ benchmarksRunDetails?.OverallStatus }}</span>
           </span>
       </div>
     </div>
@@ -143,7 +140,13 @@
                         (click)="selectProfileView(view.key)">{{ view.value }}</button>
               </div>
             </div>
+            <!-- As for a tests run: what has not finished is cancelled; a benchmark a host is executing is not interrupted -->
+            <button class="btn btn-danger" [disabled]="!enableCancelButton()" (click)="cancelBenchmarksRun()">
+              <app-icon name="stop"></app-icon>
+              Cancel Benchmarks Run
+            </button>
           </div>
+          <div class="form-error" *ngIf="cancelError" role="alert">{{ cancelError }}</div>
           <div class="data-table-wrap">
               <table id="benchmarksRunResultsTable" class="data-table">
                   <thead>
@@ -729,3 +732,29 @@
         </table>
     </div>
 </div> -->
+
+<!-- Confirmation Dialog -->
+<div class="confirmation-overlay" *ngIf="showConfirmationDialog" (click)="dismissConfirmation()">
+  <div class="confirmation-dialog" (click)="$event.stopPropagation()">
+    <div class="confirmation-header">
+      <h3>Confirm Action</h3>
+      <button class="close-button" (click)="dismissConfirmation()" aria-label="Close">
+        <app-icon class="icon-action" name="close-sm"></app-icon>
+      </button>
+    </div>
+    <div class="confirmation-body">
+      <div class="confirmation-icon">
+        <app-icon name="warning-sm"></app-icon>
+      </div>
+      <p class="confirmation-message">{{ confirmationMessage }}</p>
+    </div>
+    <div class="confirmation-actions">
+      <button class="btn btn-secondary btn-modal" (click)="dismissConfirmation()">
+        Cancel
+      </button>
+      <button class="btn btn-danger btn-modal" (click)="confirmCancel()">
+        Confirm
+      </button>
+    </div>
+  </div>
+</div>

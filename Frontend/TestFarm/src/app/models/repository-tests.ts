@@ -1,3 +1,6 @@
+import { Note } from './note';
+import { WorkItemLink } from './work-item';
+
 /** A branch of a tests repository and the commit it points at. */
 export interface RepositoryBranch {
   name: string;
@@ -41,6 +44,10 @@ export interface RepositoryTest {
   testId: number | null;
   /** Tags put on the test in the web, alphabetical. The same on every branch. */
   tags: string[];
+  /** The note on the test; null without one, and for a test that is not registered yet. */
+  note?: Note | null;
+  /** Work items of a tracker the test is linked to. */
+  workItems?: WorkItemLink[];
   lastResult: RepositoryTestLastResult | null;
 }
 

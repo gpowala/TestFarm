@@ -1,0 +1,51 @@
+<div class="history-page">
+  <div class="island history-page-head">
+    <div class="notice notice-error" *ngIf="error" role="alert">{{ error }}</div>
+
+    <ng-container *ngIf="test as current">
+      <div class="history-page-title">
+        <app-icon name="history" class="island-icon"></app-icon>
+        <h1>{{ current.Name }}</h1>
+        <span class="test-type" *ngIf="current.Type && current.Type !== 'native'" title="Test type">{{ current.Type }}</span>
+        <!-- The note on the test: the same wherever the test is listed -->
+        <app-note-mark subjectType="test" [subjectId]="current.Id" [subjectTitle]="current.Name" [subjectDetail]="where"
+                       [(note)]="current.Note"></app-note-mark>
+        <app-work-item-chips [testId]="current.Id" [testName]="current.Name" [testDetail]="where"
+                             [(items)]="current.WorkItems"></app-work-item-chips>
+      </div>
+
+      <dl class="facts history-page-facts">
+        <div class="fact" *ngIf="current.RepositoryName">
+          <dt>Repository</dt>
+          <dd><a class="row-link" [routerLink]="['/repositories', current.RepositoryName]">{{ current.RepositoryName }}</a></dd>
+        </div>
+        <div class="fact" *ngIf="current.ParentTest as parent">
+          <dt>Reported by</dt>
+          <dd><a class="row-link" [routerLink]="['/test-history', parent.Id]">{{ parent.Name }}</a></dd>
+        </div>
+        <div class="fact" *ngIf="where">
+          <dt>Path</dt>
+          <dd class="mono">{{ where }}</dd>
+        </div>
+        <div class="fact" *ngIf="current.Owner">
+          <dt>Owner</dt>
+          <dd>{{ current.Owner }}</dd>
+        </div>
+        <div class="fact" *ngIf="current.Tags.length > 0">
+          <dt>Tags</dt>
+          <dd class="cell-inline wrap"><span *ngFor="let tag of current.Tags" class="tag-chip">{{ tag }}</span></dd>
+        </div>
+      </dl>
+
+      <!-- A note is worth reading without pointing at its mark when the page is about this test -->
+      <div class="history-page-note" *ngIf="current.Note as note">
+        <div class="history-page-note-text">{{ note.Text }}</div>
+        <div class="history-page-note-meta">{{ note.CreatedBy || 'Somebody' }}, {{ note.CreationTimestamp | date:'dd/MM/yyyy HH:mm' }}</div>
+      </div>
+    </ng-container>
+  </div>
+
+  <div class="island island-large" *ngIf="testId !== null && !error">
+    <app-test-history [testId]="testId" [currentResultId]="currentResultId" [standalone]="true"></app-test-history>
+  </div>
+</div>

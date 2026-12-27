@@ -8,6 +8,7 @@
 const { MicroJobsQueue, Test, TestRun, TestResult } = require('./database');
 const { sendTestRunCompletionMessageToTeams } = require('./notifications');
 const { refreshGroupRunStatus } = require('./group-runs');
+const { refreshFailureHash } = require('./failure-hash');
 
 // Test statuses that make the whole run fail. 'error' is a test that could not be executed at all
 // (checkout, pre-step or runner failure): it proved nothing, so the run must not be reported as passed.
@@ -53,6 +54,10 @@ async function closeUnreportedChildTests(parentResult) {
       : 'Not executed by the test runner';
     child.ExecutionEndTimestamp = new Date();
     await child.save();
+
+    if (runnerFailed) {
+      await refreshFailureHash(child.Id);
+    }
   }
 
   return children.length;
@@ -128,6 +133,11 @@ async function completeTestResult(testResult, status, reason) {
   }
 
   await closeUnreportedChildTests(testResult);
+
+  // What went wrong as one value, for a result that failed (see failure-hash.js). After the children are
+  // closed: the failure of a test runner is made of theirs.
+  await refreshFailureHash(testResult.Id);
+
   await refreshTestsRunStatus(testResult.TestRunId);
 
   return true;

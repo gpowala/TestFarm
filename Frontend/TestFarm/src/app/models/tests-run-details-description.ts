@@ -1,4 +1,5 @@
 import { Artifact } from "./artifact";
+import { RunPriority } from "./run-priority";
 
 /** Enough of a run to link to it. */
 export interface TestsRunLink {
@@ -12,6 +13,8 @@ export interface TestsRunDetailsDescription {
   Name: string;
   Artifacts: Artifact[];
   GridName: string;
+  /** Which of the runs waiting for the grid goes first; it can be changed while the run has not ended. */
+  Priority?: RunPriority;
   RepositoryName: string;
   /** Suite the run was scheduled from; null for a TEMP run. */
   SuiteName: string | null;

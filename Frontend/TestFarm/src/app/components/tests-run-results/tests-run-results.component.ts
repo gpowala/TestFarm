@@ -8,11 +8,13 @@ import { catchError, retry, tap, throwError, of, Subscription } from 'rxjs';
 import { TestsRunResultDiffDescription } from 'src/app/models/tests-run-result-diff-description';
 import { TestsRunDetailsDescription } from 'src/app/models/tests-run-details-description';
 import { StatusSegment } from 'src/app/charts';
-import { Artifact } from 'src/app/models/artifact';
 import { AuthService } from 'src/app/services/auth.service';
 import { RebaselineProgressEvent } from 'src/app/models/rebaseline-progress-event';
 import { ChangeTagsResponse } from 'src/app/models/test-tags';
 import { TagsDialogTest } from '../shared/tags-dialog/tags-dialog.component';
+import { RunPriority } from 'src/app/models/run-priority';
+import { Note } from 'src/app/models/note';
+import { WorkItemLink } from 'src/app/models/work-item';
 
 
 class TestsRunResultDescriptionRow {
@@ -74,6 +76,9 @@ export class TestsRunResultsComponent implements OnInit, OnDestroy {
   // Confirmation dialog properties
   showConfirmationDialog: boolean = false;
   confirmationMessage: string = '';
+
+  /** Why the last change of priority did not happen. */
+  priorityError: string = '';
 
   // Statistics dialog properties
   showStatisticsDialog: boolean = false;
@@ -149,6 +154,7 @@ export class TestsRunResultsComponent implements OnInit, OnDestroy {
     this.filteredTestsRunResultsRows = [];
     this.statusSegments = [];
     this.searchTerm = '';
+    this.priorityError = '';
 
     this.showActionsMenu = false;
     this.showColumnSelector = false;
@@ -398,11 +404,16 @@ export class TestsRunResultsComponent implements OnInit, OnDestroy {
       this.filteredTestsRunResultsRows = this.testsRunResultsRows.filter(row => {
         const testsRun = row.result;
 
-        // Search across all relevant fields
+        // Search across all relevant fields: what the test is, and what people and the farm attached to it
         const searchableContent = [
           testsRun.TestPath || '',
           testsRun.TestName || '',
-          ...(testsRun.TestTags || [])
+          ...(testsRun.TestTags || []),
+          testsRun.Status || '',
+          testsRun.FailureHash || '',
+          testsRun.TestNote?.Text || '',
+          testsRun.Note?.Text || '',
+          ...(testsRun.TestWorkItems || []).map(item => `${item.Label} ${item.Title || ''}`)
         ].join(' ').toLowerCase();
 
         return searchableContent.includes(this.searchTerm);
@@ -490,8 +501,18 @@ export class TestsRunResultsComponent implements OnInit, OnDestroy {
     );
   }
 
-  getArtifactNames(artifacts: Artifact[]): string {
-    return artifacts.map(artifact => artifact.BuildName).join(', ');
+  /** The "!" beside the run's name changed the priority. */
+  onPriorityChanged(priority: RunPriority): void {
+    this.priorityError = '';
+    if (this.testsRunDetails) {
+      this.testsRunDetails = { ...this.testsRunDetails, Priority: priority };
+    }
+  }
+
+  /** The backend refused the change - usually because the run ended in the meantime: show it as it is now. */
+  onPriorityRefused(reason: string): void {
+    this.priorityError = reason;
+    this.fetchTestsRunDetailsData();
   }
 
   testsRunningOrQueued(): boolean {
@@ -633,6 +654,25 @@ export class TestsRunResultsComponent implements OnInit, OnDestroy {
       const tags = tagsByTestId.get(row.result.TestId);
       if (tags && !row.result.TestParentTestId) {
         row.result.TestTags = tags;
+      }
+    }
+  }
+
+  // --- Notes and work items ---------------------------------------------------
+
+  /** A note on a test is on every row of that test (a child test's parent is another test). */
+  onTestNoteChanged(testId: number, note: Note | null): void {
+    for (const row of this.testsRunResultsRows) {
+      if (row.result.TestId === testId) {
+        row.result.TestNote = note;
+      }
+    }
+  }
+
+  onTestWorkItemsChanged(testId: number, items: WorkItemLink[]): void {
+    for (const row of this.testsRunResultsRows) {
+      if (row.result.TestId === testId) {
+        row.result.TestWorkItems = items;
       }
     }
   }

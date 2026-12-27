@@ -7,6 +7,7 @@
 const fs = require('fs');
 
 const { BenchmarksRun, BenchmarkResult, MicroJobsQueue } = require('./database');
+const { rankOfRunPriority } = require('./run-priority');
 const { readBenchmarks } = require('./repository-catalog');
 const { resolveRulesOnBenchmarks } = require('./suites');
 const { findOrCreateBenchmark } = require('./benchmarks-identity');
@@ -81,7 +82,7 @@ async function createBenchmarksRun(run, benchmarksPaths, localRepositoryDir) {
 
       const result = await BenchmarkResult.create({ BenchmarksRunId: benchmarksRun.Id, BenchmarkId: benchmark.Id, Status: 'queued', ExecutionStartTimestamp: null, ExecutionEndTimestamp: null, ExecutionOutput: null, Results: null });
 
-      await MicroJobsQueue.create({ Type: 'bench', Status: 'queued', GridName: run.GridName, RunId: benchmarksRun.Id, ResultId: result.Id });
+      await MicroJobsQueue.create({ Type: 'bench', Status: 'queued', GridName: run.GridName, RunId: benchmarksRun.Id, ResultId: result.Id, Priority: rankOfRunPriority(benchmarksRun.Priority) });
       queuedCount++;
     } catch (error) {
       // TODO: Should be in single transaction together with benchmarks run creation, if errors happen anywhere, we can't leave state inconsistent

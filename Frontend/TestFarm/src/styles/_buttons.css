@@ -252,3 +252,48 @@
   outline: none;
   box-shadow: 0 0 0 3px var(--tf-accent-ring);
 }
+
+/* ---- Inline action ---------------------------------------------------------
+   A small icon button beside a name in a row: its tags, its note, its work
+   items. Quiet until the row is pointed at or the button is focused, so a
+   table is not a column of icons. `.on` is the state "there is something
+   here" (a note that exists): lit all the time. */
+.inline-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: none;
+  border-radius: var(--tf-radius-sm);
+  background: none;
+  color: var(--tf-text-3);
+  opacity: 0.45;
+  cursor: pointer;
+  transition: opacity 0.15s ease, background 0.15s ease, color 0.15s ease;
+}
+
+.inline-action app-icon {
+  width: 14px;
+  height: 14px;
+}
+
+tr:hover .inline-action,
+.test-item:hover .inline-action,
+.inline-action:focus-visible,
+.inline-action.on {
+  opacity: 1;
+}
+
+.inline-action.on {
+  color: var(--tf-accent);
+}
+
+.inline-action:hover,
+.inline-action:focus-visible {
+  background: var(--tf-accent-soft);
+  color: var(--tf-accent);
+  outline: none;
+}

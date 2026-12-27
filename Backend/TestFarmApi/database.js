@@ -73,6 +73,13 @@ const MicroJobsQueue = sequelize.define('MicroJobsQueue', {
   Hostname: {
     type: DataTypes.STRING,
     allowNull: true
+  },
+  // Rank of the priority of the job's run: 0 normal, 1 high (see run-priority.js). The next job of
+  // a grid is the queued one with the highest rank, the oldest first within a rank.
+  Priority: {
+    type: DataTypes.INTEGER,
+    allowNull: false,
+    defaultValue: 0
   }
 }, {
   tableName: 'MicroJobsQueue',
@@ -152,6 +159,12 @@ const Artifact = sequelize.define('Artifact', {
   },
   BuildPageUrl: {
     type: DataTypes.STRING,
+    allowNull: true
+  },
+  // Message of the commit (Revision) the build was made from, as given by whoever registered the build;
+  // NULL when it was registered without one.
+  CommitMessage: {
+    type: DataTypes.TEXT,
     allowNull: true
   },
   Tags: {
@@ -322,6 +335,12 @@ const TestRun = sequelize.define('TestsRuns', {
     maxLength: 1000,
     allowNull: true
   },
+  // 'normal' or 'high' (see run-priority.js): whether the run's jobs wait their turn or go first.
+  Priority: {
+    type: DataTypes.STRING(16),
+    allowNull: false,
+    defaultValue: 'normal'
+  },
   OverallCreationTimestamp: {
     type: DataTypes.DATE,
     allowNull: false
@@ -446,6 +465,12 @@ const TestResult = sequelize.define('TestResult', {
   // Host that executed the test. NULL until an executor takes it.
   Hostname: {
     type: DataTypes.STRING,
+    allowNull: true
+  },
+  // What went wrong, as one value: two results that failed in the same way have the same hash (see
+  // failure-hash.js). NULL for a result that did not fail, and for one that ended before hashes existed.
+  FailureHash: {
+    type: DataTypes.STRING(64),
     allowNull: true
   }
 }, {
@@ -756,6 +781,12 @@ const TestResultDiff = sequelize.define('TestResultDiff', {
   Report: {
     type: DataTypes.TEXT('long'),
     allowNull: true
+  },
+  // Hash of the report, taken when it is uploaded; part of the failure hash of the result (see
+  // failure-hash.js). NULL for a comparison without a report.
+  ReportHash: {
+    type: DataTypes.STRING(64),
+    allowNull: true
   }
 }, {
   tableName: 'TestsResultsDiffs',
@@ -820,6 +851,12 @@ const BenchmarksRun = sequelize.define('BenchmarksRun', {
   GroupRunId: {
     type: DataTypes.INTEGER,
     allowNull: true
+  },
+  // 'normal' or 'high', as for a tests run (see run-priority.js).
+  Priority: {
+    type: DataTypes.STRING(16),
+    allowNull: false,
+    defaultValue: 'normal'
   },
   Name: {
     type: DataTypes.STRING,
@@ -948,6 +985,150 @@ BenchmarkResult.belongsTo(BenchmarksRun, { foreignKey: 'BenchmarksRunId', as: 'B
 Benchmark.hasMany(BenchmarkResult, { foreignKey: 'BenchmarkId', as: 'BenchmarkResult' });
 BenchmarkResult.belongsTo(Benchmark, { foreignKey: 'BenchmarkId', as: 'Benchmark' });
 
+// A version of a note somebody wrote on an artifact, a test or a test result (see notes.js). Rows are only
+// ever added: the note of a subject is its newest row, the older ones are its history. An empty Text is a
+// note that was cleared.
+const Note = sequelize.define('Note', {
+  Id: {
+    type: DataTypes.INTEGER,
+    primaryKey: true,
+    autoIncrement: true,
+    allowNull: false
+  },
+  // 'artifact', 'test' or 'test-result'.
+  SubjectType: {
+    type: DataTypes.STRING(20),
+    allowNull: false
+  },
+  // Id of the artifact, test or test result. Deliberately not a foreign key: it points at three tables.
+  SubjectId: {
+    type: DataTypes.INTEGER,
+    allowNull: false
+  },
+  Text: {
+    type: DataTypes.TEXT,
+    allowNull: false
+  },
+  // User name of whoever wrote this version.
+  CreatedBy: {
+    type: DataTypes.STRING,
+    allowNull: true
+  },
+  CreationTimestamp: {
+    type: DataTypes.DATE,
+    allowNull: false
+  }
+}, {
+  tableName: 'Notes',
+  timestamps: false,
+  indexes: [
+    // The same name as in the migration that creates the table on an existing database.
+    { name: 'IX_Notes_Subject', fields: ['SubjectType', 'SubjectId', 'Id'] }
+  ]
+});
+
+// What is configured for a plugin (see work-item-plugins.js): one row per plugin.
+const PluginSettings = sequelize.define('PluginSettings', {
+  Id: {
+    type: DataTypes.INTEGER,
+    primaryKey: true,
+    autoIncrement: true,
+    allowNull: false
+  },
+  // The id the plugin gives itself ("azure-devops").
+  PluginId: {
+    type: DataTypes.STRING(40),
+    allowNull: false,
+    unique: true
+  },
+  // What the plugin is for; 'work-items' is the only kind there is.
+  Kind: {
+    type: DataTypes.STRING(20),
+    allowNull: false
+  },
+  Enabled: {
+    type: DataTypes.BOOLEAN,
+    allowNull: false,
+    defaultValue: false
+  },
+  // { <key of a setting>: <value> } as JSON. Secrets are sealed (see secret-box.js) and never leave the
+  // backend.
+  Settings: {
+    type: DataTypes.TEXT,
+    allowNull: true,
+    get() {
+      const rawValue = this.getDataValue('Settings');
+      return rawValue ? JSON.parse(rawValue) : {};
+    },
+    set(value) {
+      this.setDataValue('Settings', JSON.stringify(value || {}));
+    }
+  },
+  UpdatedBy: {
+    type: DataTypes.STRING,
+    allowNull: true
+  },
+  UpdateTimestamp: {
+    type: DataTypes.DATE,
+    allowNull: false
+  }
+}, {
+  tableName: 'PluginSettings',
+  timestamps: false
+});
+
+// A work item of a tracker linked to a test (see work-items.js): "this test covers story 48213".
+const TestWorkItem = sequelize.define('TestWorkItem', {
+  Id: {
+    type: DataTypes.INTEGER,
+    primaryKey: true,
+    autoIncrement: true,
+    allowNull: false
+  },
+  TestId: {
+    type: DataTypes.INTEGER,
+    allowNull: false,
+    references: {
+      model: 'Tests',
+      key: 'Id'
+    },
+    onDelete: 'CASCADE'
+  },
+  // The plugin of the tracker the item lives in.
+  PluginId: {
+    type: DataTypes.STRING(40),
+    allowNull: false
+  },
+  // The item as its tracker names it (for Azure DevOps: the id of the work item).
+  ItemKey: {
+    type: DataTypes.STRING(100),
+    allowNull: false
+  },
+  // The title the item had when it was last looked up; what a list shows without asking the tracker.
+  Title: {
+    type: DataTypes.STRING(400),
+    allowNull: true
+  },
+  CreatedBy: {
+    type: DataTypes.STRING,
+    allowNull: true
+  },
+  CreationTimestamp: {
+    type: DataTypes.DATE,
+    allowNull: false
+  }
+}, {
+  tableName: 'TestWorkItems',
+  timestamps: false,
+  indexes: [
+    // The same name as in the migration that creates the table on an existing database.
+    { name: 'UX_TestWorkItems_TestId_PluginId_ItemKey', unique: true, fields: ['TestId', 'PluginId', 'ItemKey'] }
+  ]
+});
+
+Test.hasMany(TestWorkItem, { foreignKey: 'TestId', as: 'WorkItems', onDelete: 'CASCADE' });
+TestWorkItem.belongsTo(Test, { foreignKey: 'TestId', as: 'Test' });
+
 const User = sequelize.define('User', {
   Id: {
     type: DataTypes.INTEGER,
@@ -1010,6 +1191,9 @@ module.exports = {
   BenchmarksRun,
   Benchmark,
   BenchmarkResult,
+  Note,
+  PluginSettings,
+  TestWorkItem,
   User,
   sequelize
 };

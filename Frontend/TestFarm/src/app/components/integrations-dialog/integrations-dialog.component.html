@@ -1,0 +1,78 @@
+<div class="confirmation-overlay" (click)="close()">
+  <div class="confirmation-dialog wide" (click)="$event.stopPropagation()" role="dialog" aria-modal="true" aria-label="Integrations">
+    <div class="confirmation-header">
+      <h3><app-icon class="icon-action" name="plug"></app-icon> Integrations</h3>
+      <button class="close-button" (click)="close()" [disabled]="busy" aria-label="Close">
+        <app-icon class="icon-action" name="close-sm"></app-icon>
+      </button>
+    </div>
+
+    <div class="dialog-content">
+      <p class="dialog-lead">
+        Systems TestFarm is connected to. With a work item tracker switched on, tests can be linked to the stories and bugs they cover.
+      </p>
+
+      <div class="empty-state compact" *ngIf="loading" role="status"><span class="spinner"></span> Reading the integrations…</div>
+      <div class="notice notice-error" *ngIf="error" role="alert">{{ error }}</div>
+      <div class="notice notice-log" *ngIf="!loading && !error && forms.length === 0">
+        No integration is installed on this backend.
+      </div>
+
+      <section class="integration" *ngFor="let form of forms" [attr.aria-label]="form.plugin.name">
+        <header class="integration-head">
+          <div class="integration-name">
+            <span class="integration-title">{{ form.plugin.name }}</span>
+            <span class="test-status" [ngClass]="stateOf(form).css">{{ stateOf(form).word }}</span>
+          </div>
+          <label class="integration-switch">
+            <input type="checkbox" [(ngModel)]="form.enabled" [disabled]="form.saving" (change)="onEdited(form)">
+            <span>Switched on</span>
+          </label>
+        </header>
+        <p class="integration-description" *ngIf="form.plugin.description">{{ form.plugin.description }}</p>
+
+        <!-- What the plugin says it needs, in its own words -->
+        <div class="form-field" *ngFor="let setting of form.plugin.settings; trackBy: trackByKey">
+          <label class="form-label" [for]="form.plugin.id + '-' + setting.key">
+            {{ setting.label }} <span class="required" *ngIf="setting.required" aria-hidden="true">*</span>
+          </label>
+          <input class="form-input" [class.mono]="setting.type !== 'text'" [id]="form.plugin.id + '-' + setting.key"
+                 [type]="inputType(setting)" [attr.autocomplete]="setting.type === 'secret' ? 'new-password' : 'off'"
+                 spellcheck="false" [required]="setting.required && !(setting.type === 'secret' && setting.hasValue)"
+                 [(ngModel)]="form.values[setting.key]" [disabled]="form.saving" (input)="onEdited(form)"
+                 [placeholder]="placeholderOf(setting)">
+          <div class="form-hint" *ngIf="setting.hint">{{ setting.hint }}</div>
+        </div>
+
+        <div class="notice" *ngIf="form.message" [class.notice-success]="form.messageKind === 'success'"
+             [class.notice-error]="form.messageKind === 'error'" role="status">{{ form.message }}</div>
+
+        <footer class="integration-actions">
+          <span class="integration-saved" *ngIf="form.plugin.updateTimestamp">
+            Last changed {{ form.plugin.updateTimestamp | date:'dd/MM/yyyy HH:mm' }}<ng-container *ngIf="form.plugin.updatedBy"> by {{ form.plugin.updatedBy }}</ng-container>
+          </span>
+          <button class="btn btn-secondary" (click)="test(form)" [disabled]="form.testing || form.saving">
+            {{ form.testing ? 'Testing…' : 'Test connection' }}
+          </button>
+          <button class="btn btn-primary" (click)="save(form)" [disabled]="form.saving || form.testing || !changed(form)">
+            {{ form.saving ? 'Saving…' : 'Save' }}
+          </button>
+        </footer>
+      </section>
+
+      <p class="integrations-note" *ngIf="!loading && !error && forms.length > 0">
+        <ng-container *ngIf="secretsEncrypted; else plainSecrets">
+          A token is stored encrypted and is never shown again; it stays on the backend, which makes every request to the other system.
+        </ng-container>
+        <ng-template #plainSecrets>
+          A token is never shown again and stays on the backend, which makes every request to the other system. It is stored in the
+          database as it is: to have tokens encrypted, give the backend a secrets key (TESTFARM_SECRETS_KEY).
+        </ng-template>
+      </p>
+    </div>
+
+    <div class="confirmation-actions">
+      <button class="btn btn-secondary btn-modal" (click)="close()" [disabled]="busy">Close</button>
+    </div>
+  </div>
+</div>

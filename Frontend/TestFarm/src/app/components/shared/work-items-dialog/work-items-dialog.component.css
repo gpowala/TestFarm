@@ -1,0 +1,146 @@
+/* The dialog frame, fields and notices are shared styles (src/styles/). Unique to this dialog: the list of
+   linked work items and the line that links another one. */
+
+.work-items-heading {
+  min-width: 0;
+}
+
+.work-items-heading h3 {
+  overflow-wrap: anywhere;
+}
+
+.work-items {
+  max-height: 300px;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+  border: 1px solid var(--tf-border);
+  border-radius: var(--tf-radius-md);
+  background: var(--tf-surface-inset);
+  scrollbar-width: thin;
+}
+
+.work-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+  padding: 0.65rem 0.6rem 0.65rem 0.9rem;
+  border-bottom: 1px solid var(--tf-border);
+}
+
+.work-item:last-child {
+  border-bottom: none;
+}
+
+.work-item.is-removing {
+  opacity: 0.5;
+}
+
+/* The button that takes the link away */
+.work-item .icon-button {
+  flex-shrink: 0;
+}
+
+.work-item .icon-button app-icon {
+  width: 16px;
+  height: 16px;
+}
+
+.work-item-main {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  gap: 0.2rem;
+  min-width: 0;
+}
+
+.work-item-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.5rem;
+  font-size: var(--tf-fs-xs);
+}
+
+.work-item-label {
+  color: var(--tf-text-3);
+}
+
+/* The state of the item in its tracker's own words; not a TestFarm status, so no status colour */
+.work-item-state {
+  padding: 0.05rem 0.45rem;
+  border: 1px solid var(--tf-border-strong);
+  border-radius: 999px;
+  color: var(--tf-text-2);
+  font-weight: 600;
+}
+
+.work-item-tracker {
+  margin-left: auto;
+  color: var(--tf-text-3);
+}
+
+.work-item-title {
+  color: var(--tf-text);
+  font-size: var(--tf-fs-sm);
+  font-weight: 600;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.work-item-note {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  color: var(--tf-text-3);
+  font-size: var(--tf-fs-xs);
+}
+
+.work-item-note.is-error {
+  color: var(--tf-fail);
+}
+
+.work-item-open {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  align-self: flex-start;
+  font-size: var(--tf-fs-xs);
+  font-weight: 600;
+}
+
+.work-item-open app-icon {
+  width: 13px;
+  height: 13px;
+}
+
+.work-items-none {
+  color: var(--tf-text-3);
+  font-size: var(--tf-fs-sm);
+}
+
+.work-item-add {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.work-item-reference {
+  flex: 1;
+  min-width: 0;
+}
+
+/* Which tracker, when there is more than one: as wide as its names, not as the field */
+.work-item-add select {
+  flex: 0 0 auto;
+  width: auto;
+}
+
+.work-item-add .btn {
+  flex-shrink: 0;
+}
+
+.form-field + .notice,
+.notice + .notice {
+  margin-top: 0.9rem;
+}

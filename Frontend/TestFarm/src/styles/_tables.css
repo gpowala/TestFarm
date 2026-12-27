@@ -470,3 +470,26 @@ th.num {
   font-size: var(--tf-fs-sm);
   cursor: help;
 }
+
+/* ---- Commit subject ----------------------------------------------------------
+   First line of the commit a build was made from, in a list of builds. One line,
+   cut with an ellipsis; the whole message is in its title.                     */
+.commit-subject {
+  display: inline-block;
+  max-width: 44ch;
+  overflow: hidden;
+  color: var(--tf-text-2);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  vertical-align: bottom;
+  cursor: help;
+}
+
+/* Kind of test beside its name, shown only when it is not the usual one */
+.test-type {
+  color: var(--tf-text-3);
+  font-family: var(--tf-font-mono);
+  font-size: var(--tf-fs-xs);
+  font-weight: 400;
+  white-space: nowrap;
+}

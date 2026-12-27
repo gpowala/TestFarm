@@ -13,6 +13,7 @@ import { BenchmarkResultDetailsDescription } from '../models/benchmark-result-de
 import { BenchmarksRunDescription } from '../models/benchmarks-run-description';
 import { BenchmarksRunDetailsDescription } from '../models/benchmarks-run-details-description';
 import { ScheduleBenchmarksRunRequest, ScheduleBenchmarksRunResponse } from '../models/schedule-run';
+import { RunPriority } from '../models/run-priority';
 
 @Injectable({
     providedIn: 'root'
@@ -27,6 +28,16 @@ export class BenchmarksApiHttpClientService {
 
     getBenchmarksRunDetails(benchmarksRunId: string): Observable<BenchmarksRunDetailsDescription> {
         return this.http.get<BenchmarksRunDetailsDescription>(`${environment.baseApiUrl}/benchmarks-run-details/${benchmarksRunId}`);
+    }
+
+    /** Cancels a run: its benchmarks that have not finished are cancelled and leave the queue. */
+    cancelBenchmarksRun(benchmarksRunId: string) {
+        return this.http.get<{ message: string }>(`${environment.baseApiUrl}/cancel-benchmarks-run/${benchmarksRunId}`);
+    }
+
+    /** Changes the priority of a run that has not ended; its waiting jobs move in the queue of the grid. */
+    setBenchmarksRunPriority(benchmarksRunId: string, priority: RunPriority) {
+        return this.http.put<{ Id: number; Priority: RunPriority }>(`${environment.baseApiUrl}/benchmarks-run-priority/${benchmarksRunId}`, { Priority: priority });
     }
 
     getAllBenchmarksRunResults(benchmarksRunId: string): Observable<BenchmarkResultDescription[]> {

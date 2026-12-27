@@ -110,6 +110,10 @@
                             <a [routerLink]="['/tests-run-results', row.testsRun.Id]" class="row-link">
                             {{row.testsRun.Name}}
                             </a>
+                            <!-- The "!" is the run's priority: grey for normal, red for high; one click changes it
+                                 while the run has not ended -->
+                            <app-run-priority-toggle kind="tests" [runId]="row.testsRun.Id" [status]="row.testsRun.OverallStatus"
+                                                     [(priority)]="row.testsRun.Priority" (refused)="fetchTestsRuns()"></app-run-priority-toggle>
                             <!-- A run that is part of a group run is marked with its group; the mark leads to the group run -->
                             <app-group-run-chip *ngIf="row.testsRun.GroupRun" [groupRun]="row.testsRun.GroupRun"></app-group-run-chip>
                           </div>

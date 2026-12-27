@@ -77,15 +77,6 @@
   row-gap: 0.1rem;
 }
 
-/* Kind of test, shown only when it is not the usual one */
-.test-type {
-  color: var(--tf-text-3);
-  font-family: var(--tf-font-mono);
-  font-size: var(--tf-fs-xs);
-  font-weight: 400;
-  white-space: nowrap;
-}
-
 /* The path is the one column that may give way: it can be long, and it still
    reads when broken between folders (the template puts a <wbr> after each
    slash). */

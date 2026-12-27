@@ -27,6 +27,7 @@ export class AddArtifactDialogComponent {
       repository: ['', [Validators.required]],
       branch: ['', [Validators.required]],
       revision: ['', [Validators.required]],
+      commitMessage: [''],
       workItemUrl: ['', [Validators.required]],
       buildPageUrl: ['', [Validators.required]],
       tags: this.fb.array([])
@@ -84,10 +85,11 @@ export class AddArtifactDialogComponent {
       const artifact: Partial<Artifact> = {
         ArtifactDefinitionId: this.artifactDefinitionId,
         BuildId: this.artifactForm.get('buildId')?.value,
-        BuildName: this.artifactForm.get('name')?.value,
+        BuildName: this.artifactForm.get('buildName')?.value,
         Repository: this.artifactForm.get('repository')?.value,
         Branch: this.artifactForm.get('branch')?.value,
         Revision: this.artifactForm.get('revision')?.value,
+        CommitMessage: this.artifactForm.get('commitMessage')?.value,
         WorkItemUrl: this.artifactForm.get('workItemUrl')?.value,
         BuildPageUrl: this.artifactForm.get('buildPageUrl')?.value,
         Tags: this.tags

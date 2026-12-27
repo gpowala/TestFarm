@@ -55,7 +55,8 @@ export class ArtifactsApiHttpClientService {
       });
     }
 
-    addArtifact(artifactDefinitionId: number, buildId: number, buildName: string, repository: string, branch: string, revision: string, workItemUrl: string, buildPageUrl: string, tags: string[]) {
+    /** Registers a build by hand. commitMessage is optional: what the commit the build was made from says. */
+    addArtifact(artifactDefinitionId: number, buildId: number, buildName: string, repository: string, branch: string, revision: string, workItemUrl: string, buildPageUrl: string, tags: string[], commitMessage?: string) {
       return this.http.post<ArtifactDefinition>(`${environment.baseApiUrl}/artifact`, {
         ArtifactDefinitionId: artifactDefinitionId,
         BuildId: buildId,
@@ -63,6 +64,7 @@ export class ArtifactsApiHttpClientService {
         Repository: repository,
         Branch: branch,
         Revision: revision,
+        CommitMessage: commitMessage,
         WorkItemUrl: workItemUrl,
         BuildPageUrl: buildPageUrl,
         Tags: tags

@@ -213,6 +213,86 @@ chip in those lists; do not use the tint for anything else there. A run that is
 part of a group run also names it in its details ("Group run"); a suite that a
 group runs says so beside its name in Suites.
 
+A tests run and a benchmarks run are of normal or of high priority; a high run's
+waiting jobs go to the grid first. `<app-run-priority-toggle>` is a "!" beside
+the run's name - in Tests Runs, in Benchmarks Runs and in the "Name" row of a
+run's details: grey for a normal run, a solid red square for a high one. While
+the run has not ended it is a switch (`aria-pressed`), and one click changes the
+priority; the component makes the call itself and tells the page through
+`priorityChange` and `refused`. A run that has ended keeps the red mark as a
+fact, and shows nothing when it was normal. This is the one use of red outside a
+status, asked for as such; it is a solid square so that it is not read as the
+soft pill of a failed run.
+
+Small actions that stand beside a name in a row - the tags of a test, its note,
+its work items - are `.inline-action` buttons (`_buttons.css`): 22px, quiet
+until the row is pointed at or the button is focused, so a table is not a column
+of icons. `.on` lights one that has something to show (a note that exists).
+
+What such a mark shows on hover is drawn by the one hover card of the app:
+`PopoverService.show(anchor, template)` and `<app-popover-host>` at the root. A
+component declares its card as an `<ng-template>`; the host places it with
+`position: fixed` under its mark (above when there is no room), so it is not
+cut off by a table's scroll frame, and keeps it open while the pointer travels
+into it. Do not hang a card beside its mark with `position: absolute` inside a
+table.
+
+Notes can be written on an artifact, a test and a test result.
+`<app-note-mark subjectType subjectId subjectTitle [(note)]>` is the mark: lit
+with a note (the note in the hover card), quiet without one. A click opens the
+note dialog - one `<app-note-dialog>` at the root, opened through
+`NoteDialogService` - where the note is edited and every version it had is
+listed with who wrote it and when; "Use this text" brings an older one back
+into the field. The mark of a test's note stands after the test's name (results
+of a run, tests of a repository, the head of the history page); the mark of a
+result's note stands after the result's status (results of a run, each entry of
+a history); the mark of an artifact's note stands after the build's name
+(artifacts page, the builds in a run's details). The lists carry the current
+note of each row, so nothing is fetched until the dialog opens.
+
+The history of a test (`<app-test-history [testId] [currentResultId]>`) is the
+same component in a row of a table and on a page of its own
+(`/test-history/<id>`, `[standalone]="true"`, no menu), which the icon in its
+toolbar opens as a separate window. It has a search over what a result is known
+by (run, suite, branch, commit, status, reason, hash, host, date, note); every
+word must be found. A failed result carries the start of its failure hash as a
+`.hash-chip`; results that failed in the same way have the same hash, and a
+hash that occurs more than once gets one of six colours - on the chip and on
+the left edge of its rows - taken from the series colours of the charts
+(`--tf-chart-*`), never from the status colours. The chip always carries the
+hash text, so the colour is not the only sign. The repeated failures are listed
+above the table; a click on one, or on a chip, shows its results alone. In a
+row the history stands in a `.row-detail-sticky`, so a wide history scrolls in
+its own frame and does not widen the table it is in. The output of a result is
+fetched when it is opened.
+
+Work items of a tracker a test is linked to are `<app-work-item-chips [testId]
+[(items)]>`: an outlined mono chip per item with the link glyph, so it is not
+read as a tag. Pointing at one opens the hover card with what the tracker says
+about the item and "Open in <tracker>"; a click opens the links of the test
+(`<app-work-items-dialog>` at the root, through `WorkItemsDialogService`). The
+web knows no tracker by name: chips, cards and the Integrations dialog (the
+plug in the menu's bottom row) show what the backend's plugin sent, and the
+form of an integration is drawn from the settings the plugin says it needs.
+Without a tracker switched on, and without links, nothing about work items is
+shown.
+
+A benchmarks run is cancelled from its page like a tests run: the danger button
+at the end of the toolbar, the confirmation dialog, then the page reads the run
+again. Its ring shows "Canceled" in place of "Running" and "Queued", which a
+cancelled run no longer has.
+
+The builds of a run are listed in its details by `<app-artifact-links
+[artifacts]>`: each build name leads to its artifact
+(`/artifacts/<definition>?artifact=<id>`), and pointing at it opens a card with
+the repository, branch and commit of the build and the message of that commit.
+The card hangs under the row (`.test-item` is its positioned ancestor) and stays
+long enough for the pointer to travel into it. On the artifacts page a build
+shows the subject of its commit (`.commit-subject`: one line, the whole message
+in its title) and opens to its details - the message in full, the links, the
+tags - in a `.row-detail`; the artifact named in the address arrives opened,
+marked as the current row and scrolled into view.
+
 Small pieces shared by the lists live in the shared styles: `.nowrap`,
 `.last-run`, `.never-ran`, `.quiet-link`, `.matches` (a number of tests; zero in
 the warning tint), `.notice.with-action` (a notice with "Try again" at its
