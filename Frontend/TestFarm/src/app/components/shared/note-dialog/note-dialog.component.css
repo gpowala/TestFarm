@@ -1,0 +1,121 @@
+/* The dialog frame, fields and notices are shared styles (src/styles/). Unique to the note dialog: the
+   line under the text field and the list of versions. */
+
+.note-heading {
+  min-width: 0;
+}
+
+.note-heading h3 {
+  overflow-wrap: anywhere;
+}
+
+.note-text {
+  width: 100%;
+  min-height: 7.5rem;
+  resize: vertical;
+}
+
+/* What the note is for on the left, how much of the room is used on the right */
+.note-under {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.note-count {
+  flex-shrink: 0;
+  color: var(--tf-text-3);
+  font-family: var(--tf-font-mono);
+  font-size: var(--tf-fs-2xs);
+}
+
+.note-count.over {
+  color: var(--tf-fail);
+  font-weight: 600;
+}
+
+.note-history {
+  margin-top: 1.35rem;
+}
+
+.note-history-state {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  color: var(--tf-text-3);
+  font-size: var(--tf-fs-sm);
+}
+
+.note-versions {
+  max-height: 260px;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+  border: 1px solid var(--tf-border);
+  border-radius: var(--tf-radius-md);
+  background: var(--tf-surface-inset);
+  scrollbar-width: thin;
+}
+
+.note-version {
+  padding: 0.6rem 0.9rem;
+  border-bottom: 1px solid var(--tf-border);
+}
+
+.note-version:last-child {
+  border-bottom: none;
+}
+
+.note-version-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.2rem 0.6rem;
+  font-size: var(--tf-fs-xs);
+}
+
+.note-version-who {
+  color: var(--tf-text);
+  font-weight: 600;
+}
+
+.note-version-when {
+  color: var(--tf-text-3);
+  font-family: var(--tf-font-mono);
+}
+
+.note-version-use {
+  margin-left: auto;
+  padding: 0;
+  border: none;
+  background: none;
+  font-size: var(--tf-fs-xs);
+  cursor: pointer;
+}
+
+.note-version-text {
+  margin-top: 0.3rem;
+  color: var(--tf-text-2);
+  font-size: var(--tf-fs-sm);
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.note-version.is-current .note-version-text {
+  color: var(--tf-text);
+}
+
+.note-version-cleared {
+  margin-top: 0.3rem;
+  color: var(--tf-text-3);
+  font-size: var(--tf-fs-sm);
+  font-style: italic;
+}
+
+/* "Clear note" keeps to the left, away from the two buttons that end the dialog */
+.note-clear {
+  margin-right: auto;
+}

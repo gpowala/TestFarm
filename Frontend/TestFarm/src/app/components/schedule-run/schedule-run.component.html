@@ -1,0 +1,275 @@
+<div>
+  <div class="breadcrumb-island">
+      <nav class="breadcrumb">
+          <div class="breadcrumb-item">
+              <a href="#">TestFarm</a>
+          </div>
+          <app-icon name="chevron-right" class="breadcrumb-separator"></app-icon>
+          <div class="breadcrumb-item">
+              <a routerLink="/runs">Tests Runs</a>
+          </div>
+          <app-icon name="chevron-right" class="breadcrumb-separator"></app-icon>
+          <div class="breadcrumb-item active">
+              New run
+          </div>
+      </nav>
+  </div>
+
+  <div class="editor-grid">
+      <!-- What the run is -->
+      <div class="island">
+          <div class="island-header">
+              <h3 class="island-title">
+                  <app-icon name="play" class="island-icon"></app-icon>
+                  Run
+              </h3>
+          </div>
+
+          <div class="field-pair">
+              <div class="form-field">
+                  <label class="form-label" for="runRepository">Repository <span class="required">*</span></label>
+                  <select id="runRepository" class="tf-select wide" [(ngModel)]="repositoryName" (ngModelChange)="onRepositoryChange()" [disabled]="submitting || !!scheduled">
+                      <option value="" disabled>Choose a repository</option>
+                      <!-- A repository named in the address, even when the list of repositories has not arrived -->
+                      <option *ngIf="repositoryName && repositories.length === 0" [value]="repositoryName">{{ repositoryName }}</option>
+                      <option *ngFor="let repository of repositories" [value]="repository.Name">{{ repository.Name }}</option>
+                  </select>
+              </div>
+
+              <div class="form-field">
+                  <label class="form-label" for="runBranch">Tests branch</label>
+                  <select id="runBranch" class="tf-select wide" [(ngModel)]="branch" (ngModelChange)="onBranchChange()" [disabled]="!repositoryName || submitting || !!scheduled">
+                      <option [ngValue]="null">Default branch{{ defaultBranch ? ' (' + defaultBranch + ')' : '' }}</option>
+                      <!-- A branch named in the address that the list does not (yet) have -->
+                      <option *ngIf="branch && !hasBranch(branch)" [ngValue]="branch">{{ branch }}</option>
+                      <option *ngFor="let item of branches" [ngValue]="item.name">{{ item.name }}</option>
+                  </select>
+              </div>
+          </div>
+
+          <div class="form-field">
+              <span class="form-label" id="runContentLabel">What to run <span class="required">*</span></span>
+              <div role="radiogroup" aria-labelledby="runContentLabel">
+                  <label class="choice">
+                      <input type="radio" name="runContent" value="suite" [(ngModel)]="content" (ngModelChange)="onContentChange()" [disabled]="submitting || !!scheduled">
+                      <span class="choice-body">
+                          <span class="choice-title">A suite</span>
+                          <span class="choice-hint">The tests its rules select on the branch.</span>
+
+                          <ng-container *ngIf="content === 'suite' && repositoryName">
+                              <select class="tf-select wide suite-select" [(ngModel)]="suiteId" (ngModelChange)="onSuiteChange()" aria-label="Suite"
+                                      [disabled]="submitting || !!scheduled" *ngIf="!suitesLoaded || suites.length > 0">
+                                  <option [ngValue]="null" disabled>{{ suitesLoaded ? 'Choose a suite' : 'Reading the suites…' }}</option>
+                                  <option *ngFor="let suite of suites" [ngValue]="suite.Id">{{ suite.Name }}</option>
+                              </select>
+                              <span class="choice-hint" *ngIf="suitesLoaded && suites.length === 0">
+                                  No suite is defined for {{ repositoryName }} yet.
+                                  <a class="row-link" routerLink="/suites">Define or import one</a>, or pick individual tests.
+                              </span>
+                          </ng-container>
+                      </span>
+                  </label>
+                  <label class="choice">
+                      <input type="radio" name="runContent" value="tests" [(ngModel)]="content" (ngModelChange)="onContentChange()" [disabled]="submitting || !!scheduled">
+                      <span class="choice-body">
+                          <span class="choice-title">Individual tests</span>
+                          <span class="choice-hint">Picked from the tests of the branch. The run has no suite and is listed as TEMP.</span>
+                      </span>
+                  </label>
+              </div>
+          </div>
+
+          <!-- A client-server suite: the servers come first, on a grid of their own -->
+          <ng-container *ngIf="clientServer">
+              <div class="notice notice-info sides-note">
+                  <span><strong>{{ selectedSuite?.Name }}</strong> is a client–server suite. Every host of both grids installs first - servers their builds, clients theirs - and the tests start on the clients when all of them are ready. The servers stay with the run until it has ended.</span>
+              </div>
+
+              <div class="form-field">
+                  <label class="form-label" for="runServerGrid">Servers grid <span class="required">*</span></label>
+                  <select id="runServerGrid" class="tf-select wide" [(ngModel)]="serverGridName" [disabled]="submitting || !!scheduled">
+                      <option value="" disabled>{{ gridsLoaded ? (grids.length > 0 ? 'Choose the grid of the servers' : 'No grid has a host registered') : 'Reading the grids…' }}</option>
+                      <option *ngFor="let grid of grids" [value]="grid.Name" [disabled]="grid.Name === gridName">{{ describeGrid(grid) }}</option>
+                  </select>
+              </div>
+
+              <div class="form-field">
+                  <span class="form-label">Server artifacts</span>
+                  <app-artifacts-picker [disabled]="submitting || !!scheduled" (selectedChange)="serverArtifactIds = $event"
+                                        (incompleteChange)="serverArtifactsIncomplete = $event"></app-artifacts-picker>
+                  <div class="form-hint">The builds each host of the servers grid installs.</div>
+              </div>
+          </ng-container>
+
+          <div class="form-field">
+              <label class="form-label" for="runGrid">{{ clientServer ? 'Clients grid' : 'Grid' }} <span class="required">*</span></label>
+              <select id="runGrid" class="tf-select wide" [(ngModel)]="gridName" [disabled]="submitting || !!scheduled">
+                  <option value="" disabled>{{ gridsLoaded ? (grids.length > 0 ? 'Choose a grid' : 'No grid has a host registered') : 'Reading the grids…' }}</option>
+                  <option *ngIf="gridIsUnknown" [value]="gridName">{{ gridName }} (no host registered)</option>
+                  <option *ngFor="let grid of grids" [value]="grid.Name" [disabled]="clientServer && grid.Name === serverGridName">{{ describeGrid(grid) }}</option>
+              </select>
+              <div class="form-hint" *ngIf="clientServer">The hosts that execute the tests.</div>
+          </div>
+
+          <div class="form-field">
+              <span class="form-label">{{ clientServer ? 'Client artifacts' : 'Artifacts' }}</span>
+              <app-artifacts-picker [disabled]="submitting || !!scheduled" (selectedChange)="onArtifactsChange($event)"
+                                    (incompleteChange)="artifactsIncomplete = $event"></app-artifacts-picker>
+              <div class="form-hint">
+                  {{ clientServer ? 'The builds each host of the clients grid installs before the tests.' : 'The builds each host installs before the tests. Without any, the tests run against whatever the host has installed.' }}
+              </div>
+          </div>
+
+          <div class="form-field">
+              <label class="form-label" for="runName">Run name <span class="required">*</span></label>
+              <input id="runName" type="text" class="form-input" [(ngModel)]="name" (input)="onNameInput()" maxlength="200" [disabled]="submitting || !!scheduled"
+                     placeholder="What the run is listed under">
+          </div>
+
+          <div class="form-field">
+              <label class="form-label" for="runTeams">Teams notification</label>
+              <input id="runTeams" type="url" class="form-input" [(ngModel)]="teamsNotificationUrl" maxlength="1000" [disabled]="submitting || !!scheduled"
+                     placeholder="Webhook address of the channel to tell when the run finishes">
+          </div>
+
+          <div *ngIf="submitError" class="notice notice-error" role="alert">
+              {{ submitError }}
+              <ul class="problem-list" *ngIf="invalidTests.length > 0">
+                  <li *ngFor="let problem of invalidTests"><span class="mono">{{ problem.path }}</span> <span class="problem-reason">{{ problem.error }}</span></li>
+              </ul>
+          </div>
+
+          <!-- Scheduled, with tests that did not become a job: said here, because the run page can not say all of it -->
+          <div *ngIf="scheduled as run" class="notice notice-log" role="status">
+              <strong>Run #{{ run.Id }} is scheduled.</strong>
+              {{ run.failedRegistrations!.length === 1 ? 'One test' : run.failedRegistrations!.length + ' tests' }} of the suite could not be queued:
+              <ul class="problem-list">
+                  <li *ngFor="let problem of run.failedRegistrations">{{ problem.path }} <span class="problem-reason">{{ problem.error }}</span></li>
+              </ul>
+          </div>
+
+          <div class="editor-actions" *ngIf="!scheduled">
+              <span class="editor-actions-hint" *ngIf="scheduleHint && !submitting">{{ scheduleHint }}</span>
+              <button class="btn btn-secondary" (click)="cancel()" [disabled]="submitting">Cancel</button>
+              <button class="btn btn-primary" (click)="schedule()" [disabled]="!canSchedule">
+                  <app-icon class="icon-btn" name="play"></app-icon>
+                  {{ submitting ? 'Scheduling…' : 'Schedule run' }}
+              </button>
+          </div>
+          <div class="editor-actions" *ngIf="scheduled as run">
+              <a class="btn btn-secondary" routerLink="/runs">All runs</a>
+              <a class="btn btn-primary" [routerLink]="['/tests-run-results', run.Id]">Open the run</a>
+          </div>
+      </div>
+
+      <!-- The tests the run will consist of -->
+      <div class="island">
+          <div class="island-header">
+              <h3 class="island-title">
+                  <app-icon name="flask" class="island-icon"></app-icon>
+                  {{ content === 'suite' ? 'Tests of the suite' : 'Pick the tests' }}
+              </h3>
+              <a *ngIf="content === 'suite' && selectedSuite as suite" class="row-link" [routerLink]="['/suites', suite.Id]">Edit the suite</a>
+              <button *ngIf="content === 'tests' && picked.size > 0" type="button" class="btn-toggle" (click)="clearPicked()" [disabled]="submitting || !!scheduled">Pick none</button>
+          </div>
+
+          <div class="empty-state compact" *ngIf="!repositoryName">
+              Choose a repository to see its tests.
+          </div>
+
+          <div class="empty-state compact" *ngIf="repositoryName && content === 'suite' && !selectedSuite && !contentLoading">
+              {{ suitesLoaded && suites.length === 0 ? 'This repository has no suite defined in the web.' : 'Choose a suite to see the tests it selects.' }}
+          </div>
+
+          <div class="empty-state" *ngIf="contentLoading" role="status">
+              <span class="spinner spinner-lg"></span>
+              <span>Reading the tests of <span class="mono">{{ branch || defaultBranch || 'the default branch' }}</span>…</span>
+              <span class="empty-state-note">The first time a commit is read can take a while; after that it is instant.</span>
+          </div>
+
+          <div class="notice notice-error with-action" *ngIf="contentError && !contentLoading" role="alert">
+              <span>{{ contentError }}</span>
+              <button class="btn btn-secondary" (click)="retryContent()">Try again</button>
+          </div>
+
+          <!-- A suite: what its rules select on this branch -->
+          <ng-container *ngIf="suitePreview as preview">
+              <div class="tests-summary" [class.none]="preview.matched.length === 0">
+                  <span class="tests-summary-count">{{ preview.matched.length }}</span>
+                  <span>
+                      of {{ preview.total }} {{ preview.total === 1 ? 'test' : 'tests' }} on
+                      <span class="mono">{{ preview.branch }}</span> at <span class="mono" [title]="'Commit ' + preview.revision">{{ preview.revision | slice:0:8 }}</span>
+                  </span>
+              </div>
+
+              <div class="notice notice-log" *ngIf="preview.matched.length === 0">
+                  The suite selects no test on this branch, so there is nothing to run.
+              </div>
+
+              <div class="tests-list" *ngIf="preview.matched.length > 0">
+                  <div class="tests-list-item" *ngFor="let test of preview.matched">
+                      <div class="tests-list-main">
+                          <span class="tests-list-path">{{ test.path }}</span>
+                          <span class="test-problem" *ngIf="test.problems.length > 0" [title]="'This test can not be executed and will be an error in the run: ' + test.problems.join('; ')">
+                              <app-icon class="icon-md" name="warning-sm"></app-icon>
+                          </span>
+                          <span *ngFor="let tag of test.tags" class="tag-chip">{{ tag }}</span>
+                      </div>
+                      <span class="tests-list-note" *ngIf="test.name" [title]="test.name">{{ test.name }}</span>
+                  </div>
+              </div>
+          </ng-container>
+
+          <!-- Individual tests: every test of the branch, to pick from -->
+          <ng-container *ngIf="testsOnBranch as list">
+              <div class="tests-summary" [class.none]="picked.size > maxPickedTests">
+                  <span class="tests-summary-count">{{ picked.size }}</span>
+                  <span>
+                      picked of {{ list.tests.length }} {{ list.tests.length === 1 ? 'test' : 'tests' }} on
+                      <span class="mono">{{ list.branch }}</span> at <span class="mono" [title]="'Commit ' + list.revision">{{ list.revision | slice:0:8 }}</span>
+                  </span>
+              </div>
+
+              <div class="notice notice-log" *ngIf="leftOut.length > 0">
+                  {{ leftOut.length === 1 ? 'One picked test is' : leftOut.length + ' picked tests are' }} left out, because
+                  {{ leftOut.length === 1 ? 'it does' : 'they do' }} not exist on this branch or can not be executed:
+                  <span class="left-out-paths">{{ leftOut.join(', ') }}</span>
+              </div>
+
+              <div class="empty-state compact" *ngIf="list.tests.length === 0">
+                  No test.testfarm was found on <span class="mono">{{ list.branch }}</span>.
+              </div>
+
+              <ng-container *ngIf="list.tests.length > 0">
+                  <div class="pick-toolbar">
+                      <input type="checkbox" class="pick-all" title="Pick all that are listed" aria-label="Pick all that are listed"
+                             [checked]="allShownPicked" (change)="toggleAllShown($event)" [disabled]="submitting || !!scheduled">
+                      <div class="search-field pick-search">
+                          <input class="search-input" type="text" placeholder="Search by path, name, owner or tag" aria-label="Search tests"
+                                 [(ngModel)]="pickSearch" (input)="onPickSearchChange()">
+                      </div>
+                      <button type="button" class="btn-toggle" [class.open]="pickedOnly" [attr.aria-pressed]="pickedOnly" (click)="togglePickedOnly()">Picked only</button>
+                  </div>
+
+                  <div class="tests-list">
+                      <label class="tests-list-item pick-item" *ngFor="let test of shownTests; trackBy: trackByPath" [class.pick-disabled]="!canRun(test)">
+                          <div class="tests-list-main">
+                              <input type="checkbox" [checked]="picked.has(test.path)" (change)="togglePicked(test)"
+                                     [disabled]="!canRun(test) || submitting || !!scheduled" [attr.aria-label]="'Pick ' + test.path">
+                              <span class="tests-list-path">{{ test.path }}</span>
+                              <span class="test-problem" *ngIf="!canRun(test)" [title]="describeProblems(test)">
+                                  <app-icon class="icon-md" name="warning-sm"></app-icon>
+                              </span>
+                              <span *ngFor="let tag of test.tags" class="tag-chip">{{ tag }}</span>
+                          </div>
+                          <span class="tests-list-note" *ngIf="test.name" [title]="test.name">{{ test.name }}</span>
+                      </label>
+                      <div class="empty-state compact" *ngIf="shownTests.length === 0">
+                          {{ pickedOnly && picked.size === 0 ? 'No test is picked yet.' : 'No test matches.' }}
+                      </div>
+                  </div>
+              </ng-container>
+          </ng-container>
+      </div>
+  </div>
+</div>

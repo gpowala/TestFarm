@@ -4,9 +4,7 @@
       <div class="breadcrumb-item">
         <a href="#">TestFarm</a>
       </div>
-      <svg xmlns="http://www.w3.org/2000/svg" class="breadcrumb-separator" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-        <path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"></path>
-      </svg>
+      <app-icon name="chevron-right" class="breadcrumb-separator"></app-icon>
       <div class="breadcrumb-item active">
         Grids
       </div>
@@ -14,124 +12,122 @@
   </div>
   <div class="islands-grid">
     <div class="island island-large">
-      <div style="display: flex; gap: 1rem; margin-bottom: 1.5rem; flex-wrap: wrap; align-items: center;">
-        <div style="flex: 1; min-width: 200px;">
-          <input type="text" id="dataSearch" placeholder="Search grids or hosts..."
+      <div class="toolbar">
+        <div class="toolbar-grow search-field">
+          <input class="search-input" type="text" id="dataSearch" placeholder="Search grids or hosts" aria-label="Search grids or hosts"
             [(ngModel)]="searchTerm"
-            (input)="onSearchChange($event)"
-            style="width: 100%; padding: 0.75rem; border: 1px solid #e9ecef; border-radius: 8px; background: linear-gradient(315deg, #f8f9fa 0%, #ffffff 100%); font-size: 0.875rem; transition: all 0.2s ease;">
+            (input)="onSearchChange($event)">
         </div>
       </div>
-      <div style="overflow-x: auto; background: linear-gradient(315deg, #f8f9fa 0%, #ffffff 100%); border-radius: 8px; border: 1px solid #e9ecef;">
-        <table id="gridsTable" style="width: 100%; border-collapse: collapse;">
+      <div class="data-table-wrap">
+        <table id="gridsTable" class="data-table">
           <thead>
-            <tr style="background: linear-gradient(315deg, #f0f1f2 0%, #ffffff 100%); border-bottom: 2px solid #e9ecef; font-size: small;">
-              <th class="column fit-content">
-              </th>
+            <tr>
+              <th class="column fit-content"><span class="sr-only">Expand</span></th>
               <th class="column-sortable fit-content" data-sort="id" (click)="sortTable('id')">
                 Id
-                <svg style="width: 12px; height: 12px; display: inline-block; margin-left: 0.5rem; opacity: 0.5;" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 16V4m0 0L3 8m4-4l4 4m6 0v12m0 0l4-4m-4 4l-4-4"></path>
-                </svg>
+                <app-icon class="icon-sort" name="sort"></app-icon>
               </th>
-              <th class="column-sortable" data-sort="name" style="text-align: center;" (click)="sortTable('name')">
+              <th class="column-sortable" data-sort="name" (click)="sortTable('name')">
                 Name
-                <svg style="width: 12px; height: 12px; display: inline-block; margin-left: 0.5rem; opacity: 0.5;" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 16V4m0 0L3 8m4-4l4 4m6 0v12m0 0l4-4m-4 4l-4-4"></path>
-                </svg>
+                <app-icon class="icon-sort" name="sort"></app-icon>
               </th>
-              <th class="column" style="text-align: center;">
+              <th class="column">
                 Status
               </th>
-              <th class="column-sortable fit-content" data-sort="hosts" style="text-align: center;" (click)="sortTable('hosts')">
+              <th class="column-sortable fit-content num" data-sort="hosts" (click)="sortTable('hosts')">
                 Hosts
-                <svg style="width: 12px; height: 12px; display: inline-block; margin-left: 0.5rem; opacity: 0.5;" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 16V4m0 0L3 8m4-4l4 4m6 0v12m0 0l4-4m-4 4l-4-4"></path>
-                </svg>
+                <app-icon class="icon-sort" name="sort"></app-icon>
               </th>
-              <th class="column-sortable" data-sort="created" style="text-align: center;" (click)="sortTable('created')">
+              <th class="column fit-content num" title="How many tests the hosts of the grid can execute at the same time, when the suite allows it">
+                Tests at once
+              </th>
+              <th class="column-sortable" data-sort="created" (click)="sortTable('created')">
                 Created
-                <svg style="width: 12px; height: 12px; display: inline-block; margin-left: 0.5rem; opacity: 0.5;" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 16V4m0 0L3 8m4-4l4 4m6 0v12m0 0l4-4m-4 4l-4-4"></path>
-                </svg>
+                <app-icon class="icon-sort" name="sort"></app-icon>
               </th>
-              <th class="column-sortable" data-sort="updated" style="text-align: center;" (click)="sortTable('updated')">
+              <th class="column-sortable" data-sort="updated" (click)="sortTable('updated')">
                 Last Update
-                <svg style="width: 12px; height: 12px; display: inline-block; margin-left: 0.5rem; opacity: 0.5;" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 16V4m0 0L3 8m4-4l4 4m6 0v12m0 0l4-4m-4 4l-4-4"></path>
-                </svg>
+                <app-icon class="icon-sort" name="sort"></app-icon>
               </th>
             </tr>
           </thead>
           <tbody>
             <ng-container *ngFor="let row of filteredGridsRows">
               <!-- Grid Row -->
-              <tr class="grid-row" style="border-bottom: 1px solid #f5f5f5; transition: all 0.3s ease;">
+              <tr class="grid-row">
                 <td class="cell">
-                  <button class="expand-btn" (click)="toggleExpand(row, $event)" [class.expanded]="row.expanded">
-                    <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"></path>
-                    </svg>
+                  <button class="icon-button expand-btn" (click)="toggleExpand(row, $event)" [class.expanded]="row.expanded" [attr.aria-expanded]="row.expanded" aria-label="Show hosts">
+                    <app-icon class="icon-btn" name="chevron-right-bold"></app-icon>
                   </button>
                 </td>
-                <td class="cell">
+                <td class="cell cell-muted mono">
                   {{row.grid.Id}}
                 </td>
                 <td class="cell">
-                  <div style="display: flex; gap: 5px; justify-content: center; align-items: center;">
-                    <span class="grid-name">{{row.grid.Name}}</span>
+                  <div class="cell-inline">
+                    <span class="cell-strong">{{row.grid.Name}}</span>
                   </div>
                 </td>
                 <td class="cell">
-                  <div style="display: flex; gap: 5px; justify-content: center; align-items: center;">
-                    <span class="grid-status status-{{ getGridStatus(row.grid) }}">{{ getGridStatus(row.grid) }}</span>
+                  <div class="cell-inline">
+                    <span class="test-status status-{{ getGridStatus(row.grid) }}">{{ getGridStatus(row.grid) }}</span>
                   </div>
                 </td>
-                <td class="cell">
-                  <span class="host-count">{{row.grid.Hosts.length}}</span>
+                <td class="cell num">
+                  {{row.grid.Hosts.length}}
                 </td>
-                <td class="cell">
-                  <div style="display: flex; gap: 5px; justify-content: center; align-items: center;">
+                <td class="cell num">
+                  {{ gridCapacity(row.grid) }}
+                </td>
+                <td class="cell cell-muted mono">
+                  <div class="cell-inline">
                     {{ row.grid.CreationTimestamp | date:'dd/MM/yyyy HH:mm' }}
                   </div>
                 </td>
-                <td class="cell">
-                  <div style="display: flex; gap: 5px; justify-content: center; align-items: center;">
+                <td class="cell cell-muted mono">
+                  <div class="cell-inline">
                     {{ row.grid.LastUpdateTimestamp | date:'dd/MM/yyyy HH:mm' }}
                   </div>
                 </td>
               </tr>
               <!-- Hosts Sub-table Row -->
-              <tr *ngIf="row.expanded" class="hosts-row">
-                <td colspan="7" style="padding: 0;">
-                  <div class="hosts-container">
-                    <table class="hosts-table">
+              <tr *ngIf="row.expanded" class="row-detail">
+                <td colspan="8">
+                  <div class="subtable-wrap">
+                    <table class="subtable">
                       <thead>
                         <tr>
                           <th>Hostname</th>
                           <th>Type</th>
                           <th>Status</th>
-                          <th>Cores</th>
-                          <th>RAM</th>
+                          <th class="num" title="Jobs the host holds right now">Running</th>
+                          <th class="num" title="How many tests of one run the host executes at the same time, when the suite allows it. Set in the agent's config.json: Execution.MaxParallelTests">Parallel tests</th>
+                          <th class="num">Cores</th>
+                          <th class="num">RAM</th>
                           <th>Created</th>
                           <th>Last Update</th>
                         </tr>
                       </thead>
                       <tbody>
-                        <tr *ngFor="let host of row.grid.Hosts" [ngClass]="{'host-online': getHostStatus(host) === 'online', 'host-offline': getHostStatus(host) === 'offline'}">
-                          <td>{{host.Hostname}}</td>
-                          <td>{{host.Type}}</td>
+                        <tr *ngFor="let host of row.grid.Hosts">
+                          <td class="mono cell-strong">{{host.Hostname}}</td>
+                          <td class="cell-muted">{{host.Type}}</td>
                           <td>
-                            <span class="host-status status-{{ getHostStatus(host) }}">{{ host.Status }}</span>
+                            <span class="test-status status-{{ getHostStatus(host) }}">{{ host.Status }}</span>
                           </td>
-                          <td>{{host.Cores}}</td>
-                          <td>{{host.RAM}} GB</td>
-                          <td>{{ host.CreationTimestamp | date:'dd/MM/yyyy HH:mm' }}</td>
-                          <td>{{ host.LastUpdateTimestamp | date:'dd/MM/yyyy HH:mm' }}</td>
+                          <td class="num" [class.cell-muted]="!host.RunningJobs">{{ host.RunningJobs || 0 }}</td>
+                          <td class="num">
+                            <span [class.cell-muted]="maxParallel(host) === 1" [title]="maxParallel(host) === 1 ? 'One test at a time' : 'Up to ' + maxParallel(host) + ' tests of one run at the same time'">{{ maxParallel(host) }}</span>
+                          </td>
+                          <td class="num">{{host.Cores}}</td>
+                          <td class="num">{{host.RAM}} GB</td>
+                          <td class="cell-muted mono">{{ host.CreationTimestamp | date:'dd/MM/yyyy HH:mm' }}</td>
+                          <td class="cell-muted mono">{{ host.LastUpdateTimestamp | date:'dd/MM/yyyy HH:mm' }}</td>
                         </tr>
                       </tbody>
                     </table>
-                    <div *ngIf="row.grid.Hosts.length === 0" class="no-hosts">
+                    <div *ngIf="row.grid.Hosts.length === 0" class="empty-state compact">
                       No hosts registered in this grid
                     </div>
                   </div>
@@ -141,10 +137,8 @@
           </tbody>
         </table>
       </div>
-      <div id="noResults" *ngIf="filteredGridsRows.length === 0" style="text-align: center; padding: 2rem; color: #6c757d;">
-        <svg style="width: 48px; height: 48px; margin-bottom: 1rem; opacity: 0.5;" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9.172 16.172a4 4 0 015.656 0M9 12h6m-6-4h6m2 5.291A7.962 7.962 0 0112 15c-2.34 0-4.467.881-6.077 2.33l-.853-.894A9.96 9.96 0 0112 13.5a9.96 9.96 0 016.93 2.936l-.853.894z"></path>
-        </svg>
+      <div class="empty-state" id="noResults" *ngIf="filteredGridsRows.length === 0">
+        <app-icon name="comment"></app-icon>
         <div>{{ searchTerm ? 'No grids match your search criteria' : 'No grids found' }}</div>
       </div>
     </div>

@@ -1,11 +1,13 @@
-import { Component, OnInit } from '@angular/core';
+import { Component, OnInit, HostListener } from '@angular/core';
 import { TestsApiHttpClientService } from '../../services/tests-api-http-cient-service';
 import { TestsRunDescription } from '../../models/tests-run-description';
+import { describeRunSuite } from '../../models/tests-run-kind';
 import { catchError, of, tap } from 'rxjs';
 
 class TestsRunDescriptionRow {
   active: boolean = false;
   checked: boolean = false;
+  hovering: boolean = false;
 
   constructor(public testsRun: TestsRunDescription) {}
 }
@@ -44,6 +46,11 @@ export class RunsComponent implements OnInit {
   public toDate: string = '';
   public limit: number = 40;
 
+  /** Lists hidden runs beside the others. */
+  showHidden = false;
+  /** The run that was hidden last, while it is gone from the list: what the "Show again" line is about. */
+  lastHidden: { id: number; name: string } | null = null;
+
   constructor(private testsApiHttpClientService: TestsApiHttpClientService) {}
 
   ngOnInit() {
@@ -65,10 +72,37 @@ export class RunsComponent implements OnInit {
     }
   }
 
+  openFilter: 'timespan' | 'result' | null = null;
+
+  toggleFilter(name: 'timespan' | 'result'): void {
+    this.openFilter = this.openFilter === name ? null : name;
+  }
+
+  selectTimespan(key: string): void {
+    this.selectedTimespan = key;
+    this.openFilter = null;
+    this.fetchTestsRuns();
+  }
+
+  selectResult(key: string): void {
+    this.selectedResult = key;
+    this.openFilter = null;
+    this.fetchTestsRuns();
+  }
+
+  @HostListener('document:click', ['$event'])
+  onDocumentClick(event: MouseEvent): void {
+    const target = event.target as HTMLElement;
+    if (!target.closest('.tf-dropdown')) {
+      this.openFilter = null;
+    }
+  }
+
   fetchTestsRuns() {
-    this.testsApiHttpClientService.getAllTestsRunsData(this.searchName, this.getTimespanInHours(this.selectedTimespan), this.selectedResult, this.limit).pipe(
+    this.testsApiHttpClientService.getAllTestsRunsData(this.searchName, this.getTimespanInHours(this.selectedTimespan), this.selectedResult, this.limit, this.showHidden).pipe(
       tap({
         next: (data: TestsRunDescription[]) => {
+          this.lastHidden = null;
           this.testsRuns = data;
           this.testsRunsRows = data.map(testsRun => new TestsRunDescriptionRow(testsRun));
           this.filteredTestsRunsRows = [...this.testsRunsRows];
@@ -83,54 +117,48 @@ export class RunsComponent implements OnInit {
     ).subscribe();
   }
 
-  renderAllRows(): void {
-    // Use setTimeout to ensure DOM has been updated
-    setTimeout(() => {
-      // Get all table rows and update their styles based on current state
-      const tableRows = document.querySelectorAll('#testsRunsTable tbody tr');
-      tableRows.forEach((rowElement, index) => {
-        if (index < this.filteredTestsRunsRows.length) {
-          const row = this.filteredTestsRunsRows[index];
-          this.updateRowClass(rowElement as HTMLElement, row, false);
-        }
-      });
-    }, 0);
+  // --- hidden runs ------------------------------------------------------------
+
+  /** A run was hidden or shown from its row. A run that is hidden leaves a list that does not show hidden ones. */
+  onHiddenChange(row: TestsRunDescriptionRow, hidden: boolean): void {
+    row.testsRun.Hidden = hidden;
+    this.lastHidden = null;
+
+    if (hidden && !this.showHidden) {
+      this.testsRuns = this.testsRuns.filter(run => run !== row.testsRun);
+      this.testsRunsRows = this.testsRunsRows.filter(other => other !== row);
+      this.filteredTestsRunsRows = this.filteredTestsRunsRows.filter(other => other !== row);
+      this.lastHidden = { id: row.testsRun.Id, name: row.testsRun.Name };
+    }
   }
 
-  updateRowClass(element: HTMLElement, row: TestsRunDescriptionRow, isHovering: boolean): void {
-    if (row.checked && row.active) {
-      element.className = isHovering ? 'row-checked-and-active-hovering' : 'row-checked-and-active';
-    } else if (row.checked && !row.active) {
-      element.className = isHovering ? 'row-checked-hovering' : 'row-checked';
-    } else if (!row.checked && row.active) {
-      element.className = isHovering ? 'row-active-hovering' : 'row-active';
-    } else {
-      element.className = isHovering ? 'row-inactive-hovering' : 'row-inactive';
-    }
+  /** "Show again" was used: the run is back among the others. */
+  onHidingUndone(): void {
+    this.lastHidden = null;
+    this.fetchTestsRuns();
+  }
+
+  // --- reviewed rows ----------------------------------------------------------
+
+  /** Clicking a row marks it reviewed (checked) and current (active); the class also carries the hover. */
+  rowClass(row: TestsRunDescriptionRow): string {
+    const state = row.checked && row.active ? 'row-checked-and-active'
+      : row.checked ? 'row-checked'
+      : row.active ? 'row-active'
+      : 'row-inactive';
+    return row.hovering ? `${state}-hovering` : state;
   }
 
   markRowReviewed(row: TestsRunDescriptionRow, event: MouseEvent): void {
     row.checked = true;
 
-    this.filteredTestsRunsRows.forEach(row => row.active = false);
+    this.testsRunsRows.forEach(row => row.active = false);
     row.active = true;
-
-    this.renderAllRows();
   }
 
   removeRowFromReviewed(row: TestsRunDescriptionRow, event: MouseEvent): void {
     row.checked = false;
-    this.filteredTestsRunsRows.forEach(row => row.active = false);
-
-    this.renderAllRows();
-  }
-
-  onRowMouseOver(row: TestsRunDescriptionRow, event: MouseEvent): void {
-    this.updateRowClass(event.currentTarget as HTMLElement, row, true);
-  }
-
-  onRowMouseOut(row: TestsRunDescriptionRow, event: MouseEvent): void {
-    this.updateRowClass(event.currentTarget as HTMLElement, row, false);
+    this.testsRunsRows.forEach(row => row.active = false);
   }
 
   sortTable(column: string): void {
@@ -156,9 +184,14 @@ export class RunsComponent implements OnInit {
           aValue = a.testsRun.RepositoryName;
           bValue = b.testsRun.RepositoryName;
           break;
+        case 'branch':
+          aValue = a.testsRun.Branch ?? '';
+          bValue = b.testsRun.Branch ?? '';
+          break;
         case 'suite':
-          aValue = a.testsRun.SuiteName;
-          bValue = b.testsRun.SuiteName;
+          // TEMP runs have no suite; they sort and search as "TEMP", which is what the column shows.
+          aValue = describeRunSuite(a.testsRun.SuiteName, a.testsRun.Kind);
+          bValue = describeRunSuite(b.testsRun.SuiteName, b.testsRun.Kind);
           break;
         case 'grid':
           aValue = a.testsRun.GridName;
@@ -180,8 +213,6 @@ export class RunsComponent implements OnInit {
     });
 
     this.updateSortIndicators(column, direction);
-
-    this.renderAllRows();
   }
 
   updateSortIndicators(activeColumn: string, direction: 'asc' | 'desc'): void {
@@ -210,6 +241,14 @@ export class RunsComponent implements OnInit {
     }, 0);
   }
 
+  /** Hover text of the Branch cell: the full branch name and the commit the run is pinned to. */
+  describeBranch(testsRun: TestsRunDescription): string {
+    if (!testsRun.Branch) {
+      return '';
+    }
+    return testsRun.Revision ? `${testsRun.Branch} @ ${testsRun.Revision}` : testsRun.Branch;
+  }
+
   onSearchChange(event: any): void {
     this.searchTerm = event.target.value.toLowerCase();
     this.filterData();
@@ -226,16 +265,18 @@ export class RunsComponent implements OnInit {
         const searchableContent = [
           testsRun.Id?.toString() || '',
           testsRun.Name || '',
+          // A run of a group run is also found by the group run and the group it is marked with
+          testsRun.GroupRun?.Name || '',
+          testsRun.GroupRun?.GroupName || '',
           testsRun.RepositoryName || '',
-          testsRun.SuiteName || '',
+          describeRunSuite(testsRun.SuiteName, testsRun.Kind),
+          testsRun.Branch || '',
           testsRun.GridName || ''
         ].join(' ').toLowerCase();
 
         return searchableContent.includes(this.searchTerm);
       });
     }
-
-    this.renderAllRows();
   }
 
   increaseLimit() {

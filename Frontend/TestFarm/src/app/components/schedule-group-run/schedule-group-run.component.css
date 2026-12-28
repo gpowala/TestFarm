@@ -1,0 +1,29 @@
+/* Islands, form fields, the two-column editor layout, buttons and states are
+   shared styles (src/styles/). Page-unique: the branch of each repository. */
+
+.branch-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+/* A repository of the group, and the branch its suites run on */
+.branch-row {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.branch-repository {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--tf-text);
+  font-size: var(--tf-fs-sm);
+}
+
+select.tf-select.branch-select {
+  width: 100%;
+  min-width: 0;
+}

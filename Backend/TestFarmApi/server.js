@@ -3,12 +3,26 @@ const { appSettings } = require('./appsettings');
 const express = require('express');
 const cookieParser = require('cookie-parser');
 const { Sequelize } = require('sequelize');
-const { sequelize, MicroJobsQueue, Grid, Host, TestRun, Test, TestResult, TestResultDiff, Repository, BenchmarksRun, BenchmarkResult, Benchmark, Artifact, User } = require('./database');
+const { sequelize, MicroJobsQueue, Grid, Host, TestRun, Test, TestResult, TestResultDiff, Repository, BenchmarksRun, BenchmarkResult, Benchmark, Artifact, User, GroupRun } = require('./database');
 const gridsRouter = require('./grids-router');
 const repositoriesRouter = require('./reporitories-router');
 const testsRunsRouter = require('./tests-router');
 const artifactsRouter = require('./artifacts-router');
 const rebaselineRouter = require('./rebaseline-router');
+const tagsRouter = require('./tags-router');
+const suitesRouter = require('./suites-router');
+const groupsRouter = require('./groups-router');
+const runsRouter = require('./runs-router');
+const notesRouter = require('./notes-router');
+const workItemsRouter = require('./work-items-router');
+const { runPriorityOf } = require('./run-priority');
+const { wantsHiddenRuns } = require('./runs-visibility');
+const { TOPOLOGY_SINGLE, isClientServer, preparationsOfRun } = require('./run-preparations');
+const { NOTE_SUBJECT_TEST, NOTE_SUBJECT_TEST_RESULT, currentNotesOf, withArtifactNotes } = require('./notes');
+const { workItemsOfTests } = require('./work-items');
+const { groupRunsOfRuns } = require('./group-runs');
+const { cancelTestsRun } = require('./tests-completion');
+const { tagsOfTests } = require('./tests-tags');
 const authRouter = require('./auth-router');
 const swaggerJsdoc = require('swagger-jsdoc');
 const swaggerUi = require('swagger-ui-express');
@@ -302,11 +316,16 @@ app.post('/upload-specflow-tests-results', async (req, res) => {
  *       500:
  *         description: Internal server error
  */
+// showHidden=true lists hidden runs beside the others (see runs-visibility.js).
 app.get('/tests-runs', async (req, res) => {
   try {
     const { name, timespan, result, limit } = req.query;
     
     let whereClause = {};
+
+    if (!wantsHiddenRuns(req.query.showHidden)) {
+      whereClause.Hidden = false;
+    }
     
     if (name) {
       whereClause.Name = {
@@ -332,7 +351,18 @@ app.get('/tests-runs', async (req, res) => {
         'Id', 
         'RepositoryName',
         'SuiteName',
+        'SuiteId',
+        'Kind',
+        'SourceTestsRunId',
+        'GroupRunId',
+        'Branch',
+        'Revision',
         'GridName',
+        'Priority',
+        'Parallel',
+        'Hidden',
+        'Topology',
+        'ServerGridName',
         'Name',
         'OverallCreationTimestamp',
         'OverallStatus'
@@ -342,18 +372,27 @@ app.get('/tests-runs', async (req, res) => {
       limit: limit ? parseInt(limit) : 500
     });
 
-    res.status(200).json(testRuns);
+    // A run that is part of a group run carries what the list needs to mark it as such: the group run's
+    // name and its one status.
+    const groupRunsById = await groupRunsOfRuns(testRuns);
+
+    res.status(200).json(testRuns.map(run => ({ ...run.toJSON(), Priority: runPriorityOf(run.Priority), GroupRun: groupRunsById.get(run.GroupRunId) || null })));
   } catch (error) {
     console.error('Error fetching test runs:', error);
     res.status(500).send('Error fetching test runs');
   }
 });
 
+// showHidden=true lists hidden runs beside the others, as for tests runs.
 app.get('/benchmarks-runs', async (req, res) => {
   try {
     const { name, timespan, result, limit } = req.query;
     
     let whereClause = {};
+
+    if (!wantsHiddenRuns(req.query.showHidden)) {
+      whereClause.Hidden = false;
+    }
     
     if (name) {
       whereClause.Name = {
@@ -379,7 +418,11 @@ app.get('/benchmarks-runs', async (req, res) => {
         'Id', 
         'RepositoryName',
         'SuiteName',
+        'SuiteId',
+        'GroupRunId',
         'GridName',
+        'Priority',
+        'Hidden',
         'Name',
         'OverallCreationTimestamp',
         'OverallStatus'
@@ -389,7 +432,10 @@ app.get('/benchmarks-runs', async (req, res) => {
       limit: limit ? parseInt(limit) : 500
     });
 
-    res.status(200).json(benchmarksRuns);
+    // As for tests runs: a run that is part of a group run carries the group run's name and status.
+    const groupRunsById = await groupRunsOfRuns(benchmarksRuns);
+
+    res.status(200).json(benchmarksRuns.map(run => ({ ...run.toJSON(), Priority: runPriorityOf(run.Priority), GroupRun: groupRunsById.get(run.GroupRunId) || null })));
   } catch (error) {
     console.error('Error fetching benchmarks runs:', error);
     res.status(500).send('Error fetching benchmarks runs');
@@ -412,6 +458,8 @@ app.get('/benchmarks-run-details/:benchmarksRunId', async (req, res) => {
 
     const totalBenchmarks = benchmarksResults.length;
     const completedBenchmarks = benchmarksResults.filter(r => r.Status.toLowerCase() === 'completed').length;
+    // Benchmarks of a run that was cancelled, on its own or as part of its group run.
+    const canceledBenchmarks = benchmarksResults.filter(r => r.Status.toLowerCase() === 'canceled').length;
     const queuedBenchmarks = benchmarksResults.filter(r => r.Status.toLowerCase() === 'queued').length;
     const runningBenchmarks = benchmarksResults.filter(r => r.Status.toLowerCase() === 'running').length;
 
@@ -446,13 +494,27 @@ app.get('/benchmarks-run-details/:benchmarksRunId', async (req, res) => {
       where: { Id: { [Sequelize.Op.in]: benchmarksRun.Artifacts || [] } }
     });
 
+    // A run that is part of a group run names it.
+    const groupRun = benchmarksRun.GroupRunId
+      ? (await groupRunsOfRuns([benchmarksRun])).get(benchmarksRun.GroupRunId) || null
+      : null;
+
     const formattedDetails = {
       Id: benchmarksRun.Id,
       Name: benchmarksRun.Name,
-      Artifacts: artifacts,
+      // Each build with the note people wrote on it.
+      Artifacts: await withArtifactNotes(artifacts),
       RepositoryName: benchmarksRun.RepositoryName,
       SuiteName: benchmarksRun.SuiteName,
+      // Set when the suite is defined in the web; null for a suite of benchmarks.testfarm.
+      SuiteId: benchmarksRun.SuiteId,
+      GroupRunId: benchmarksRun.GroupRunId,
+      GroupRun: groupRun,
       GridName: benchmarksRun.GridName,
+      // 'normal' or 'high': changed with PUT /benchmarks-run-priority/:id while the run has not ended.
+      Priority: runPriorityOf(benchmarksRun.Priority),
+      // Left out of the list of runs unless hidden ones are asked for (PUT /benchmarks-run-hidden/:id).
+      Hidden: Boolean(benchmarksRun.Hidden),
       OverallCreationTimestamp: benchmarksRun.OverallCreationTimestamp,
       OverallStatus: benchmarksRun.OverallStatus,
 
@@ -463,7 +525,8 @@ app.get('/benchmarks-run-details/:benchmarksRunId', async (req, res) => {
       TotalBenchmarks: totalBenchmarks,
       CompletedBenchmarks: completedBenchmarks,
       QueuedBenchmarks: queuedBenchmarks,
-      RunningBenchmarks: runningBenchmarks
+      RunningBenchmarks: runningBenchmarks,
+      CanceledBenchmarks: canceledBenchmarks
     };
 
     res.status(200).json(formattedDetails);
@@ -495,12 +558,14 @@ app.get('/benchmarks-run-results/:benchmarksRunId', async (req, res) => {
       order: [['ExecutionStartTimestamp', 'ASC']]
     });
 
+    // A benchmark belongs to no suite any more (it is identified by repository and path); the suite of
+    // a result is the suite its run - found above - was scheduled with.
     const formattedResults = benchmarksResults.map(result => ({
       Id: result.Id,
       BenchmarkId: result.BenchmarkId,
       BenchmarkName: result.Benchmark.Name,
       BenchmarkRepositoryName: result.Benchmark.RepositoryName,
-      BenchmarkSuiteName: result.Benchmark.SuiteName,
+      BenchmarkSuiteName: benchmarksRun ? benchmarksRun.SuiteName : null,
       BenchmarkPath: result.Benchmark.Path,
       BenchmarkOwner: result.Benchmark.Owner,
       Status: result.Status,
@@ -573,6 +638,19 @@ app.get('/benchmark-result-details/:benchmarkResultId', async (req, res) => {
  *                     type: string
  *                   Status:
  *                     type: string
+ *                   TestTags:
+ *                     type: array
+ *                     items:
+ *                       type: string
+ *                     description: Tags of the test; always empty for a child test
+ *                   StatusReason:
+ *                     type: string
+ *                     nullable: true
+ *                     description: One-line explanation of the status, e.g. why the test ended in error
+ *                   Hostname:
+ *                     type: string
+ *                     nullable: true
+ *                     description: Host that executed the test
  *                   ExecutionTime:
  *                     type: string
  *                     format: date-time
@@ -594,12 +672,12 @@ app.get('/tests-run-results/:testsRunId', async (req, res) => {
 
     const testsResults = await TestResult.findAll({
       where: { TestRunId: testsRunId },
-      attributes: ['Id', 'TestId', 'Status', 'ExecutionOutput', 'ExecutionStartTimestamp', 'ExecutionEndTimestamp'],
+      attributes: ['Id', 'TestId', 'Status', 'StatusReason', 'FailureHash', 'Hostname', 'ExecutionOutput', 'ExecutionStartTimestamp', 'ExecutionEndTimestamp'],
       include: [
         {
           model: Test,
           as: 'Test',
-          attributes: ['Name', 'RepositoryName', 'SuiteName', 'Path', 'Owner', 'ParentTestId', 'Type']
+          attributes: ['Name', 'RepositoryName', 'Path', 'Owner', 'ParentTestId', 'Type']
         },
         {
           model: TestResultDiff,
@@ -611,17 +689,37 @@ app.get('/tests-run-results/:testsRunId', async (req, res) => {
       order: [['ExecutionStartTimestamp', 'ASC']]
     });
 
+    // Tags belong to tests of the repository; a child test has none (its runner is what a suite selects).
+    const tagsByTestId = await tagsOfTests(testsResults.filter(result => !result.Test.ParentTestId).map(result => result.TestId));
+
+    // What people attached: a note on this result, a note on the test (the same in every run), and the
+    // work items the test is linked to.
+    const testIds = testsResults.map(result => result.TestId);
+    const resultNotes = await currentNotesOf(NOTE_SUBJECT_TEST_RESULT, testsResults.map(result => result.Id));
+    const testNotes = await currentNotesOf(NOTE_SUBJECT_TEST, testIds);
+    const workItemsByTestId = await workItemsOfTests(testIds);
+
     const formattedResults = testsResults.map(result => ({
       Id: result.Id,
       TestId: result.TestId,
+      TestTags: tagsByTestId.get(result.TestId) ?? [],
+      TestNote: testNotes.get(result.TestId) || null,
+      TestWorkItems: workItemsByTestId.get(result.TestId) ?? [],
+      Note: resultNotes.get(result.Id) || null,
       TestName: result.Test.Name,
       TestRepositoryName: result.Test.RepositoryName,
-      TestSuiteName: result.Test.SuiteName,
+      // A test no longer belongs to a suite (it is identified by repository and path); the suite of a
+      // result is the one its run was scheduled with - null for a run that was not scheduled from a suite.
+      TestSuiteName: testsRun.SuiteName,
       TestPath: result.Test.Path,
       TestOwner: result.Test.Owner,
       TestParentTestId: result.Test.ParentTestId,
       TestType: result.Test.Type,
       Status: result.Status,
+      StatusReason: result.StatusReason,
+      // What went wrong as one value (see failure-hash.js); null for a result that did not fail.
+      FailureHash: result.FailureHash,
+      Hostname: result.Hostname,
       ExecutionStartTimestamp: result.ExecutionStartTimestamp,
       ExecutionEndTimestamp: result.ExecutionEndTimestamp,
       ExecutionOutput: result.ExecutionOutput,
@@ -645,24 +743,8 @@ app.get('/cancel-tests-run/:testsRunId', async (req, res) => {
       return res.status(404).json({ message: 'Test run not found' });
     }
 
-    // Cancel all tests in this test run
-    await TestResult.update({ Status: 'canceled' }, {
-      where: {
-        TestRunId: testsRun.Id,
-        Status: ['queued', 'running']
-      }
-    });
-
-    // Optionally, you can also remove any queued jobs related to this test run
-    await MicroJobsQueue.destroy({
-      where: {
-        Type: 'test',
-        RunId: testsRun.Id
-      }
-    });
-
-    testsRun.OverallStatus = 'canceled';
-    await testsRun.save();
+    // Its unfinished tests, its queued jobs - and, for a run of a group run, the status of that.
+    await cancelTestsRun(testsRun);
 
     res.status(200).json({ message: 'Test run canceled successfully' });
   } catch (error) {
@@ -688,6 +770,8 @@ app.get('/tests-run-details/:testsRunId', async (req, res) => {
     const totalTests = testsResults.length;
     const passedTests = testsResults.filter(r => r.Status.toLowerCase() === 'passed').length;
     const failedTests = testsResults.filter(r => r.Status.toLowerCase() === 'failed').length;
+    // Tests that could not be executed at all (checkout, pre-step or runner failure).
+    const errorTests = testsResults.filter(r => r.Status.toLowerCase() === 'error').length;
     const queuedTests = testsResults.filter(r => r.Status.toLowerCase() === 'queued').length;
     const runningTests = testsResults.filter(r => r.Status.toLowerCase() === 'running').length;
 
@@ -722,16 +806,61 @@ app.get('/tests-run-details/:testsRunId', async (req, res) => {
       where: { Id: { [Sequelize.Op.in]: testsRun.Artifacts || [] } }
     });
 
+    // A rerun names the run its tests were picked from; a run lists the reruns made from it.
+    const sourceTestsRun = testsRun.SourceTestsRunId
+      ? await TestRun.findByPk(testsRun.SourceTestsRunId, { attributes: ['Id', 'Name', 'OverallStatus'] })
+      : null;
+    const reruns = await TestRun.findAll({
+      where: { SourceTestsRunId: testsRun.Id },
+      attributes: ['Id', 'Name', 'OverallStatus', 'OverallCreationTimestamp'],
+      order: [['Id', 'ASC']]
+    });
+
+    // A run that is part of a group run names it.
+    const groupRun = testsRun.GroupRunId
+      ? await GroupRun.findByPk(testsRun.GroupRunId, { attributes: ['Id', 'Name', 'GroupId', 'GroupName', 'OverallStatus'] })
+      : null;
+
+    // A client-server run: the builds of its servers, and how far each host is with installing.
+    const serverArtifacts = isClientServer(testsRun)
+      ? await Artifact.findAll({ where: { Id: { [Sequelize.Op.in]: testsRun.ServerArtifacts || [] } } })
+      : [];
+
     const formattedDetails = {
       Id: testsRun.Id,
       RepositoryName: testsRun.RepositoryName,
       SuiteName: testsRun.SuiteName,
+      GroupRunId: testsRun.GroupRunId,
+      GroupRun: groupRun ? { Id: groupRun.Id, Name: groupRun.Name, GroupId: groupRun.GroupId, GroupName: groupRun.GroupName, OverallStatus: groupRun.OverallStatus } : null,
+      // Set when the suite is defined in the web; null for a suite of tests.testfarm and for a TEMP run.
+      SuiteId: testsRun.SuiteId,
+      // 'suite', or 'temp' for an ad-hoc list of tests (SuiteName is then null and the run shows as TEMP).
+      Kind: testsRun.Kind,
+      // Set for a rerun even when the source run itself is gone (SourceTestsRun is then null).
+      SourceTestsRunId: testsRun.SourceTestsRunId,
+      SourceTestsRun: sourceTestsRun ? { Id: sourceTestsRun.Id, Name: sourceTestsRun.Name, OverallStatus: sourceTestsRun.OverallStatus } : null,
+      Reruns: reruns.map(rerun => ({ Id: rerun.Id, Name: rerun.Name, OverallStatus: rerun.OverallStatus, OverallCreationTimestamp: rerun.OverallCreationTimestamp })),
+      Branch: testsRun.Branch,
+      Revision: testsRun.Revision,
       Name: testsRun.Name,
       GridName: testsRun.GridName,
+      // 'normal' or 'high': changed with PUT /tests-run-priority/:id while the run has not ended.
+      Priority: runPriorityOf(testsRun.Priority),
+      // Whether hosts may execute several tests of the run at once (see parallel-tests.js).
+      Parallel: Boolean(testsRun.Parallel),
+      // Left out of the list of runs unless hidden ones are asked for (PUT /tests-run-hidden/:id).
+      Hidden: Boolean(testsRun.Hidden),
+      // 'single', or 'client-server' (see run-preparations.js): GridName and Artifacts are then the
+      // clients', and these are the servers' - with what each host that takes part has to install.
+      Topology: testsRun.Topology || TOPOLOGY_SINGLE,
+      ServerGridName: testsRun.ServerGridName || null,
+      ServerArtifacts: await withArtifactNotes(serverArtifacts),
+      Preparations: isClientServer(testsRun) ? await preparationsOfRun(testsRun.Id) : [],
       TeamsNotificationUrl: testsRun.TeamsNotificationUrl,
       OverallCreationTimestamp: testsRun.OverallCreationTimestamp,
       OverallStatus: testsRun.OverallStatus,
-      Artifacts: artifacts,
+      // Each build with the note people wrote on it.
+      Artifacts: await withArtifactNotes(artifacts),
 
       OverallExecutionStartTimestamp: overallStart,
       OverallExecutionEndTimestamp: overallEnd,
@@ -740,6 +869,7 @@ app.get('/tests-run-details/:testsRunId', async (req, res) => {
       TotalTests: totalTests,
       PassedTests: passedTests,
       FailedTests: failedTests,
+      ErrorTests: errorTests,
       QueuedTests: queuedTests,
       RunningTests: runningTests
     };
@@ -780,18 +910,37 @@ app.get('/tests-run-details/:testsRunId', async (req, res) => {
  *                     type: integer
  *                   TestRunName:
  *                     type: string
+ *                   TestRunSuiteName:
+ *                     type: string
+ *                     nullable: true
+ *                     description: Suite the run was scheduled with
+ *                   TestRunKind:
+ *                     type: string
+ *                     description: suite, or temp for a run of an ad-hoc list of tests
+ *                   TestRunBranch:
+ *                     type: string
+ *                   TestRunRevision:
+ *                     type: string
  *                   Status:
  *                     type: string
- *                   ExecutionTime:
+ *                   FailureHash:
+ *                     type: string
+ *                     nullable: true
+ *                     description: The same for results that failed in the same way
+ *                   ExecutionStartTimestamp:
  *                     type: string
  *                     format: date-time
- *                   ExecutionOutput:
+ *                   ExecutionEndTimestamp:
  *                     type: string
+ *                     format: date-time
  *       404:
  *         description: Test not found
  *       500:
  *         description: Internal server error
  */
+// Every result of a test, the newest first. An entry carries what a list of results is searched and
+// compared by - not the output of the test, which is fetched for one entry at a time
+// (/test-result-output/:testResultId): a history of a few hundred outputs is megabytes nobody reads.
 app.get('/test-history/:testId', async (req, res) => {
   try {
     const testId = parseInt(req.params.testId);
@@ -803,29 +952,96 @@ app.get('/test-history/:testId', async (req, res) => {
 
     const testHistory = await TestResult.findAll({
       where: { TestId: testId },
-      attributes: ['Id', 'TestRunId', 'Status', 'ExecutionOutput', 'ExecutionStartTimestamp', 'ExecutionEndTimestamp'],
+      attributes: ['Id', 'TestRunId', 'Status', 'StatusReason', 'FailureHash', 'Hostname', 'ExecutionStartTimestamp', 'ExecutionEndTimestamp'],
       include: [{
         model: TestRun,
         as: 'TestRun',
-        attributes: ['Name']
+        attributes: ['Name', 'SuiteName', 'Kind', 'Branch', 'Revision', 'OverallCreationTimestamp']
       }],
-      order: [['ExecutionStartTimestamp', 'DESC']]
+      // By id rather than by start time: a result that has not started yet has none, and belongs on top.
+      order: [['Id', 'DESC']]
     });
+
+    const resultNotes = await currentNotesOf(NOTE_SUBJECT_TEST_RESULT, testHistory.map(result => result.Id));
 
     const formattedHistory = testHistory.map(result => ({
       Id: result.Id,
       TestRunId: result.TestRunId,
       TestRunName: result.TestRun.Name,
+      // The history of a test spans every suite it ran in, so each entry says which one.
+      TestRunSuiteName: result.TestRun.SuiteName,
+      TestRunKind: result.TestRun.Kind,
+      TestRunBranch: result.TestRun.Branch,
+      TestRunRevision: result.TestRun.Revision,
+      TestRunCreationTimestamp: result.TestRun.OverallCreationTimestamp,
       Status: result.Status,
+      StatusReason: result.StatusReason,
+      // The same for results that failed in the same way (see failure-hash.js); null when it did not fail.
+      FailureHash: result.FailureHash,
+      Hostname: result.Hostname,
       ExecutionStartTimestamp: result.ExecutionStartTimestamp,
       ExecutionEndTimestamp: result.ExecutionEndTimestamp,
-      ExecutionOutput: result.ExecutionOutput
+      // The note people wrote on this result; null when it has none.
+      Note: resultNotes.get(result.Id) || null
     }));
 
     res.status(200).json(formattedHistory);
   } catch (error) {
     console.error('Error fetching test history:', error);
     res.status(500).send('Error fetching test history');
+  }
+});
+
+// The output of one test result, as it is stored: gzip, base64 (null when the test wrote none).
+app.get('/test-result-output/:testResultId', async (req, res) => {
+  try {
+    const testResultId = parseInt(req.params.testResultId);
+
+    const testResult = Number.isInteger(testResultId)
+      ? await TestResult.findByPk(testResultId, { attributes: ['Id', 'ExecutionOutput'] })
+      : null;
+    if (!testResult) {
+      return res.status(404).json({ message: 'Test result not found' });
+    }
+
+    res.status(200).json({ Id: testResult.Id, ExecutionOutput: testResult.ExecutionOutput });
+  } catch (error) {
+    console.error('Error fetching the output of a test result:', error);
+    res.status(500).send('Error fetching the output of a test result');
+  }
+});
+
+// What a test is, apart from its results: what the page of its history is headed with.
+app.get('/test-details/:testId', async (req, res) => {
+  try {
+    const testId = parseInt(req.params.testId);
+
+    const test = Number.isInteger(testId) ? await Test.findByPk(testId) : null;
+    if (!test) {
+      return res.status(404).json({ message: 'Test not found' });
+    }
+
+    // A child test (a unit test, a Playwright case) is named with the runner it belongs to.
+    const parent = test.ParentTestId
+      ? await Test.findByPk(test.ParentTestId, { attributes: ['Id', 'Name', 'Path', 'RepositoryName'] })
+      : null;
+
+    res.status(200).json({
+      Id: test.Id,
+      Name: test.Name,
+      Path: test.Path,
+      RepositoryName: test.RepositoryName || (parent ? parent.RepositoryName : null),
+      Owner: test.Owner,
+      Type: test.Type,
+      ParentTestId: test.ParentTestId,
+      ParentTest: parent ? { Id: parent.Id, Name: parent.Name, Path: parent.Path } : null,
+      Tags: (await tagsOfTests([test.Id])).get(test.Id) ?? [],
+      Note: (await currentNotesOf(NOTE_SUBJECT_TEST, [test.Id])).get(test.Id) || null,
+      WorkItems: (await workItemsOfTests([test.Id])).get(test.Id) ?? []
+    });
+  } catch (error) {
+    console.error('Error fetching test details:', error);
+    res.status(500).send('Error fetching test details');
   }
 });
 
@@ -1044,6 +1260,12 @@ app.use('/', repositoriesRouter);
 app.use('/', testsRunsRouter);
 app.use('/', artifactsRouter);
 app.use('/', rebaselineRouter);
+app.use('/', tagsRouter);
+app.use('/', suitesRouter);
+app.use('/', groupsRouter);
+app.use('/', runsRouter);
+app.use('/', notesRouter);
+app.use('/', workItemsRouter);
 app.use('/api/auth', authRouter);
 
 app.listen(port, async () => {

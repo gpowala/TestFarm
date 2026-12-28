@@ -1,0 +1,65 @@
+<div class="confirmation-overlay" *ngIf="request as open" (click)="close()">
+  <div class="confirmation-dialog wide" (click)="$event.stopPropagation()" role="dialog" aria-modal="true"
+       [attr.aria-label]="wording.heading(open.subject.title)">
+    <div class="confirmation-header">
+      <div class="note-heading">
+        <h3><app-icon class="icon-action" [name]="wording.icon"></app-icon> {{ wording.heading(open.subject.title) }}</h3>
+        <div class="dialog-subtitle" *ngIf="open.subject.detail">{{ open.subject.detail }}</div>
+      </div>
+      <button class="close-button" (click)="close()" [disabled]="saving" aria-label="Close">
+        <app-icon class="icon-action" name="close-sm"></app-icon>
+      </button>
+    </div>
+
+    <div class="dialog-content">
+      <div class="form-field">
+        <label class="form-label" for="noteText">{{ wording.fieldLabel }}</label>
+        <textarea #textField id="noteText" class="form-textarea prose note-text" rows="5"
+                  [class.form-input-error]="tooLong" [(ngModel)]="text" [disabled]="saving"
+                  (keydown)="onKeyDown($event)"
+                  [placeholder]="wording.placeholder"></textarea>
+        <div class="note-under">
+          <span class="form-hint">{{ wording.scope }}</span>
+          <span class="note-count" [class.over]="tooLong">{{ text.trim().length }} / {{ maxLength }}</span>
+        </div>
+      </div>
+
+      <div *ngIf="error" class="notice notice-error" role="alert">{{ error }}</div>
+
+      <!-- Every version the note had, the newest first -->
+      <div class="form-field note-history">
+        <span class="form-label">History</span>
+
+        <div class="note-history-state" *ngIf="loadingHistory"><span class="spinner"></span> Reading the history…</div>
+        <div class="notice notice-error" *ngIf="historyError">{{ historyError }}</div>
+        <div class="note-history-state" *ngIf="!loadingHistory && !historyError && history.length === 0">
+          {{ wording.never }}
+        </div>
+
+        <ol class="note-versions" *ngIf="history.length > 0">
+          <li *ngFor="let version of history" class="note-version" [class.is-current]="version.Id === current?.Id">
+            <div class="note-version-head">
+              <span class="note-version-who">{{ version.CreatedBy || 'Somebody' }}</span>
+              <span class="note-version-when">{{ version.CreationTimestamp | date:'dd/MM/yyyy HH:mm' }}</span>
+              <span class="tag-chip" *ngIf="version.Id === current?.Id">current</span>
+              <button type="button" class="quiet-link note-version-use" *ngIf="version.Text && version.Id !== current?.Id"
+                      [disabled]="saving" (click)="useText(version)" title="Puts this text in the field; nothing is saved until you save">
+                Use this text
+              </button>
+            </div>
+            <div class="note-version-text" *ngIf="version.Text; else cleared">{{ version.Text }}</div>
+            <ng-template #cleared><div class="note-version-cleared">{{ wording.cleared }}</div></ng-template>
+          </li>
+        </ol>
+      </div>
+    </div>
+
+    <div class="confirmation-actions">
+      <button class="btn btn-ghost btn-modal note-clear" *ngIf="current" (click)="clear()" [disabled]="saving">{{ wording.clear }}</button>
+      <button class="btn btn-secondary btn-modal" (click)="close()" [disabled]="saving">Cancel</button>
+      <button class="btn btn-primary btn-modal" (click)="save()" [disabled]="saving || !changed || tooLong">
+        {{ saving ? 'Saving…' : wording.save }}
+      </button>
+    </div>
+  </div>
+</div>

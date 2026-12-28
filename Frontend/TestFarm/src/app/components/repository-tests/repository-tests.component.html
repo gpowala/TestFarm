@@ -1,0 +1,224 @@
+<div>
+  <div class="breadcrumb-island">
+      <nav class="breadcrumb">
+          <div class="breadcrumb-item">
+              <a href="#">TestFarm</a>
+          </div>
+          <app-icon name="chevron-right" class="breadcrumb-separator"></app-icon>
+          <div class="breadcrumb-item">
+              <a routerLink="/repositories">Repositories</a>
+          </div>
+          <app-icon name="chevron-right" class="breadcrumb-separator"></app-icon>
+          <div class="breadcrumb-item active">
+              {{ repositoryName }}
+          </div>
+      </nav>
+  </div>
+
+  <div class="islands-grid">
+      <div class="island island-large">
+          <div class="toolbar">
+              <div class="toolbar-grow search-field">
+                  <input class="search-input" type="text" placeholder="Search tests" aria-label="Search tests"
+                      [(ngModel)]="searchTerm"
+                      (input)="onSearchChange()">
+              </div>
+
+              <!-- What is listed: how many tests, of which commit -->
+              <span class="toolbar-note" *ngIf="!loading && !error">
+                  {{ filteredRows.length === rows.length ? rows.length : filteredRows.length + ' of ' + rows.length }}
+                  {{ rows.length === 1 ? 'test' : 'tests' }}
+                  <ng-container *ngIf="revision"> at <span class="mono" [title]="'Commit ' + revision">{{ revision | slice:0:8 }}</span></ng-container>
+                  <ng-container *ngIf="testsWithProblems > 0">, {{ testsWithProblems }} not executable</ng-container>
+              </span>
+
+              <app-multi-select *ngIf="!loading && !error && rows.length > 0" label="Tags" [options]="tagOptions"
+                                [selected]="selectedTags" (selectedChange)="onTagFilterChange($event)"></app-multi-select>
+
+              <div class="tf-dropdown">
+                  <button class="tf-dropdown-trigger" [class.active]="showActionsMenu" (click)="toggleActionsMenu()" [disabled]="loading || !!error">
+                      <app-icon class="icon-btn" name="circle"></app-icon>
+                      Actions
+                      <span *ngIf="selectedCount > 0" class="tf-count">{{ selectedCount }}</span>
+                  </button>
+                  <div *ngIf="showActionsMenu" class="tf-menu">
+                      <button class="tf-menu-item" (click)="tagSelected()" [disabled]="selectedCount === 0">
+                          <app-icon class="icon-btn" name="tag"></app-icon>
+                          Tag selected
+                      </button>
+                      <button class="tf-menu-item" (click)="runSelected()" [disabled]="selectedCount === 0">
+                          <app-icon class="icon-btn" name="play"></app-icon>
+                          Run selected
+                      </button>
+                  </div>
+              </div>
+
+              <!-- Branch whose tests are listed -->
+              <div class="tf-dropdown">
+                  <button class="tf-dropdown-trigger as-select branch-trigger" [class.active]="showBranchMenu"
+                          (click)="toggleBranchMenu()" aria-haspopup="listbox" [attr.aria-expanded]="showBranchMenu"
+                          [disabled]="branches.length === 0" [title]="branchesError || 'Tests branch'">
+                      <span class="branch-trigger-label">
+                          <span class="branch-trigger-caption">Branch</span>
+                          <span class="mono">{{ branch || defaultBranch || '…' }}</span>
+                      </span>
+                      <app-icon class="icon-sm" name="chevron-down-alt"></app-icon>
+                  </button>
+                  <div class="tf-menu branch-menu" *ngIf="showBranchMenu" role="listbox" aria-label="Branches">
+                      <input *ngIf="branches.length > 8" class="search-input branch-filter" type="text" placeholder="Find a branch"
+                             aria-label="Find a branch" [(ngModel)]="branchFilter" (click)="$event.stopPropagation()">
+                      <button class="tf-menu-item branch-item" *ngFor="let item of filteredBranches"
+                              role="option" [attr.aria-selected]="item.name === branch"
+                              [class.selected]="item.name === branch"
+                              [disabled]="!item.schedulable"
+                              [title]="item.schedulable ? 'Commit ' + item.revision : 'TestFarm does not accept this branch name'"
+                              (click)="selectBranch(item)">
+                          <span class="branch-name mono">{{ item.name }}</span>
+                          <span class="tag-chip" *ngIf="item.name === defaultBranch">default</span>
+                          <span class="branch-commit mono">{{ item.revision | slice:0:8 }}</span>
+                      </button>
+                      <div class="branch-none" *ngIf="filteredBranches.length === 0">No branch matches.</div>
+                  </div>
+              </div>
+          </div>
+
+          <!-- Reading a commit for the first time means cloning it -->
+          <div class="empty-state" *ngIf="loading" role="status">
+              <span class="spinner spinner-lg"></span>
+              <span>Reading the tests of <span class="mono">{{ branch || 'the default branch' }}</span>…</span>
+              <span class="empty-state-note">The first time a commit is read can take a while; after that it is instant.</span>
+          </div>
+
+          <div class="notice notice-error with-action" *ngIf="error && !loading" role="alert">
+              <span>{{ error }}</span>
+              <button class="btn btn-secondary" (click)="retry()">Try again</button>
+          </div>
+
+          <div class="empty-state" *ngIf="!loading && !error && rows.length === 0">
+              <app-icon name="inbox"></app-icon>
+              <span>No test.testfarm was found on <span class="mono">{{ branch }}</span>.</span>
+          </div>
+
+          <div class="data-table-wrap" *ngIf="!loading && !error && rows.length > 0">
+              <table class="data-table">
+                  <thead>
+                      <tr>
+                          <th class="column fit-content">
+                              <input type="checkbox" title="Select all" aria-label="Select all"
+                                     [checked]="allRowsSelected" (change)="toggleSelectAll($event)">
+                          </th>
+                          <th class="column-sortable" [attr.aria-sort]="ariaSort('path')" (click)="sortBy('path')">
+                              Path
+                              <app-icon class="icon-sort" [class.sorted]="sortColumn === 'path'" [class.descending]="sortColumn === 'path' && sortDirection === 'desc'" [name]="sortColumn === 'path' ? 'chevron-down' : 'sort'"></app-icon>
+                          </th>
+                          <th class="column-sortable" [attr.aria-sort]="ariaSort('name')" (click)="sortBy('name')">
+                              Name
+                              <app-icon class="icon-sort" [class.sorted]="sortColumn === 'name'" [class.descending]="sortColumn === 'name' && sortDirection === 'desc'" [name]="sortColumn === 'name' ? 'chevron-down' : 'sort'"></app-icon>
+                          </th>
+                          <th class="column-sortable" [attr.aria-sort]="ariaSort('owner')" (click)="sortBy('owner')">
+                              Owner
+                              <app-icon class="icon-sort" [class.sorted]="sortColumn === 'owner'" [class.descending]="sortColumn === 'owner' && sortDirection === 'desc'" [name]="sortColumn === 'owner' ? 'chevron-down' : 'sort'"></app-icon>
+                          </th>
+                          <th class="column">Tags</th>
+                          <th class="column-sortable" [attr.aria-sort]="ariaSort('result')" (click)="sortBy('result')">
+                              Last result
+                              <app-icon class="icon-sort" [class.sorted]="sortColumn === 'result'" [class.descending]="sortColumn === 'result' && sortDirection === 'desc'" [name]="sortColumn === 'result' ? 'chevron-down' : 'sort'"></app-icon>
+                          </th>
+                          <th class="column fit-content actions"><span class="sr-only">History, tags and statistics</span></th>
+                      </tr>
+                  </thead>
+                  <tbody>
+                      <ng-container *ngFor="let row of filteredRows; trackBy: trackByPath">
+                      <tr>
+                        <td class="cell fit-content">
+                          <input type="checkbox" aria-label="Select test" [(ngModel)]="row.selected" [disabled]="!canTag(row.test)"
+                                 [title]="canTag(row.test) ? '' : 'This test can not be registered: its test.testfarm has no name'">
+                        </td>
+                        <!-- <wbr> after each slash: a long path breaks between folders, never inside a name -->
+                        <td class="cell cell-muted mono path-cell"><ng-container *ngFor="let segment of pathSegments(row.test.path); let last = last">{{ segment }}<ng-container *ngIf="!last">/<wbr></ng-container></ng-container></td>
+                        <td class="cell cell-strong">
+                          <div class="cell-inline name-cell">
+                            <span [title]="row.test.description || ''">{{ displayName(row.test) }}</span>
+                            <!-- Most tests are native; only the other kinds (a unit test or Playwright runner) are worth a word -->
+                            <span class="test-type" *ngIf="row.test.type && row.test.type !== 'native'" title="Test type">{{ row.test.type }}</span>
+                            <!-- A description the executor can not run: listed, but flagged -->
+                            <span class="test-problem" *ngIf="row.test.problems.length > 0" [title]="describeProblems(row.test)">
+                              <app-icon class="icon-md" name="warning-sm"></app-icon>
+                              <span class="sr-only">{{ describeProblems(row.test) }}</span>
+                            </span>
+                            <!-- A description and work items go on a test TestFarm knows (one that was scheduled or tagged) -->
+                            <ng-container *ngIf="row.test.testId !== null">
+                              <app-note-mark subjectType="test" [subjectId]="row.test.testId" [subjectTitle]="displayName(row.test)"
+                                             [subjectDetail]="row.test.path" [(note)]="row.test.note"></app-note-mark>
+                              <app-work-item-chips [testId]="row.test.testId" [testName]="displayName(row.test)" [testDetail]="row.test.path"
+                                                   [(items)]="row.test.workItems"></app-work-item-chips>
+                            </ng-container>
+                          </div>
+                        </td>
+                        <td class="cell cell-muted nowrap">{{ row.test.owner }}</td>
+                        <td class="cell">
+                          <div class="tags-cell">
+                            <span *ngFor="let tag of row.test.tags" class="tag-chip">{{ tag }}</span>
+                          </div>
+                        </td>
+                        <td class="cell">
+                          <div class="cell-inline" *ngIf="row.test.lastResult as result; else neverRan">
+                            <span class="test-status status-{{ result.status }}"
+                                  [class.has-reason]="result.statusReason"
+                                  [attr.title]="result.statusReason || null">{{ result.status }}</span>
+                            <a class="row-link last-run" [routerLink]="['/tests-run-results', result.testRunId]" [title]="describeLastResult(row.test) || ''">
+                              {{ result.timestamp ? (result.timestamp | date:'dd/MM/yyyy HH:mm') : 'Run #' + result.testRunId }}
+                            </a>
+                          </div>
+                          <ng-template #neverRan><span class="cell-muted never-ran">Not run yet</span></ng-template>
+                        </td>
+                        <td class="cell actions">
+                          <div class="cell-inline">
+                            <a *ngIf="row.test.testId !== null" class="row-action-link" [class.active]="row.showHistory" data-tooltip="History" aria-label="History"
+                               role="button" [attr.aria-expanded]="row.showHistory" (click)="row.showHistory = !row.showHistory">
+                              <app-icon name="history"></app-icon>
+                            </a>
+                            <a *ngIf="canTag(row.test)" class="row-action-link" data-tooltip="Tags" aria-label="Tags" (click)="openTagsDialog([row])">
+                              <app-icon name="tag"></app-icon>
+                            </a>
+                            <a *ngIf="row.test.testId !== null" class="row-action-link" data-tooltip="Test statistics" aria-label="Test statistics" (click)="openStatistics(row.test)">
+                              <app-icon name="share"></app-icon>
+                            </a>
+                          </div>
+                        </td>
+                      </tr>
+                      <tr *ngIf="row.showHistory && row.test.testId !== null" class="row-detail">
+                        <td colspan="7">
+                          <!-- Kept at the width of the table's frame: the history scrolls on its own when it is wider -->
+                          <div class="row-detail-sticky">
+                            <app-test-history [testId]="row.test.testId"></app-test-history>
+                          </div>
+                        </td>
+                      </tr>
+                      </ng-container>
+                  </tbody>
+              </table>
+
+              <div class="empty-state compact" *ngIf="filteredRows.length === 0">
+                  No test matches{{ searchTerm ? ' "' + searchTerm + '"' : '' }}{{ selectedTags.length < tagOptions.length ? (searchTerm ? ' with' : '') + ' the chosen tags' : '' }}.
+              </div>
+          </div>
+      </div>
+  </div>
+</div>
+
+<app-tags-dialog
+  *ngIf="showTagsDialog"
+  [repositoryName]="repositoryName"
+  [tests]="tagsDialogTests"
+  [branch]="branch"
+  (changed)="onTagsChanged($event)"
+  (closed)="closeTagsDialog()">
+</app-tags-dialog>
+
+<app-test-statistics-dialog
+  *ngIf="showStatisticsDialog && statisticsTestId !== null"
+  [testId]="statisticsTestId"
+  [testName]="statisticsTestName"
+  (dialogClosed)="closeStatistics()">
+</app-test-statistics-dialog>

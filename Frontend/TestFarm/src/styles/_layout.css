@@ -1,0 +1,412 @@
+/* ==========================================================================
+   Layout — reset, canvas, app shell (sidebar + main), page header.
+   Colours/type come from _tokens.css; nothing here is theme-specific.
+   ========================================================================== */
+
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+html {
+  scrollbar-color: var(--tf-border-strong) transparent;
+  scrollbar-width: thin;
+}
+
+body {
+  font-family: var(--tf-font-sans);
+  font-size: var(--tf-fs-base);
+  line-height: 1.45;
+  color: var(--tf-text);
+  /* One soft pool of accent light behind the top-left of the page gives the
+     flat canvas some depth; everything else stays quiet. */
+  background:
+    radial-gradient(1100px 520px at 12% -8%, var(--tf-canvas-glow), transparent 70%),
+    var(--tf-canvas);
+  background-attachment: fixed;
+  min-height: 100vh;
+  overflow-x: hidden;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+button,
+input,
+select,
+textarea {
+  font-family: inherit;
+  color: inherit;
+}
+
+::selection {
+  background: var(--tf-accent-soft-strong);
+}
+
+:focus-visible {
+  outline: 2px solid var(--tf-accent);
+  outline-offset: 2px;
+}
+
+/* Numbers, ids, hashes, paths, durations: anything read character by character. */
+.mono {
+  font-family: var(--tf-font-mono);
+  font-size: 0.94em;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
+}
+
+/* Visible to assistive tech only (e.g. the header of an icon-only column) */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.text-muted {
+  color: var(--tf-text-3);
+}
+
+.text-secondary {
+  color: var(--tf-text-2);
+}
+
+/* ---- App shell ---------------------------------------------------------- */
+.container {
+  display: flex;
+  min-height: 100vh;
+}
+
+.main-content {
+  flex: 1;
+  min-width: 0;
+  padding: 1.75rem 2rem 3rem;
+}
+
+.main-content.full-width {
+  padding: 0;
+}
+
+/* ---- Sidebar ------------------------------------------------------------ */
+.sidebar {
+  width: 232px;
+  flex-shrink: 0;
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  z-index: 100;
+  display: flex;
+  flex-direction: column;
+  background: var(--tf-surface-1);
+  border-right: 1px solid var(--tf-border);
+  transition: width 0.22s var(--tf-ease);
+}
+
+.sidebar.collapsed {
+  width: 68px;
+}
+
+/* Brand */
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  height: 64px;
+  padding: 0 1.1rem;
+  text-decoration: none;
+  color: var(--tf-text);
+  white-space: nowrap;
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+.brand-mark {
+  width: 28px;
+  height: 28px;
+  flex-shrink: 0;
+  margin-left: 4px;
+  color: var(--tf-accent);
+}
+
+.brand-mark .spark {
+  fill: var(--tf-brand-spark);
+}
+
+.brand-name {
+  font-size: 1.0625rem;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+  transition: opacity 0.15s ease;
+}
+
+.brand-name span {
+  color: var(--tf-text-3);
+  font-weight: 500;
+}
+
+.sidebar.collapsed .brand-name {
+  opacity: 0;
+}
+
+/* Nav lists */
+.nav-menu {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.nav-menu ul {
+  list-style: none;
+}
+
+.nav-menu-main {
+  flex: 1;
+  padding: 0.5rem 0.75rem;
+}
+
+.nav-menu-main ul {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+/* Where a new section of the menu starts: what is defined stands above the line,
+   what was run below it. */
+.nav-menu-main .nav-section-start {
+  margin-top: 0.6rem;
+  padding-top: 0.6rem;
+  border-top: 1px solid var(--tf-border);
+}
+
+.nav-link,
+.toggle-btn {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  width: 100%;
+  height: 38px;
+  padding: 0 0.7rem;
+  border: none;
+  border-radius: var(--tf-radius-md);
+  background: transparent;
+  color: var(--tf-text-2);
+  font-size: var(--tf-fs-base);
+  font-weight: 500;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.nav-link:hover,
+.toggle-btn:hover {
+  background: var(--tf-surface-3);
+  color: var(--tf-text);
+}
+
+.nav-link.active {
+  background: var(--tf-accent-soft);
+  color: var(--tf-accent);
+  font-weight: 600;
+}
+
+/* Active marker: a short bar on the sidebar's inner edge. */
+.nav-menu-main .nav-link.active::before {
+  content: '';
+  position: absolute;
+  left: -0.75rem;
+  top: 9px;
+  bottom: 9px;
+  width: 3px;
+  border-radius: 0 3px 3px 0;
+  background: var(--tf-accent);
+}
+
+.nav-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  transition: opacity 0.15s ease;
+}
+
+.sidebar.collapsed .nav-menu-main .nav-text {
+  opacity: 0;
+  width: 0;
+}
+
+/* Utility row (profile, theme, help, collapse) */
+.nav-menu-bottom {
+  padding: 0.6rem 0.75rem;
+  border-top: 1px solid var(--tf-border);
+}
+
+.nav-menu-bottom ul {
+  display: flex;
+  justify-content: space-between;
+  gap: 2px;
+}
+
+.sidebar.collapsed .nav-menu-bottom ul {
+  flex-direction: column;
+}
+
+.nav-menu-bottom .nav-link,
+.nav-menu-bottom .toggle-btn {
+  width: 38px;
+  padding: 0;
+  justify-content: center;
+}
+
+.sidebar.collapsed .nav-menu-bottom .nav-link,
+.sidebar.collapsed .nav-menu-bottom .toggle-btn {
+  width: 100%;
+}
+
+.nav-menu-bottom .nav-text {
+  display: none;
+}
+
+/* Tooltips: every icon-only control names itself on hover/focus. */
+.nav-menu-bottom [data-tooltip]::after,
+.sidebar.collapsed .nav-menu-main [data-tooltip]::after {
+  content: attr(data-tooltip);
+  position: absolute;
+  z-index: 1000;
+  padding: 0.35rem 0.6rem;
+  border-radius: var(--tf-radius-sm);
+  background: var(--tf-surface-raised);
+  border: 1px solid var(--tf-border-strong);
+  box-shadow: var(--tf-shadow-2);
+  color: var(--tf-text);
+  font-size: var(--tf-fs-xs);
+  font-weight: 500;
+  white-space: nowrap;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity 0.12s ease;
+}
+
+.nav-menu-bottom [data-tooltip]::after {
+  bottom: calc(100% + 8px);
+  left: 50%;
+  transform: translateX(-50%);
+}
+
+.nav-menu-bottom li:first-child [data-tooltip]::after {
+  left: 0;
+  transform: none;
+}
+
+.sidebar.collapsed .nav-menu-main [data-tooltip]::after,
+.sidebar.collapsed .nav-menu-bottom [data-tooltip]::after {
+  left: calc(100% + 14px);
+  top: 50%;
+  bottom: auto;
+  transform: translateY(-50%);
+}
+
+.nav-menu-bottom [data-tooltip]:hover::after,
+.nav-menu-bottom [data-tooltip]:focus-visible::after,
+.sidebar.collapsed .nav-menu-main [data-tooltip]:hover::after,
+.sidebar.collapsed .nav-menu-main [data-tooltip]:focus-visible::after {
+  opacity: 1;
+  visibility: visible;
+}
+
+/* ---- Page header --------------------------------------------------------
+   Templates render a breadcrumb trail whose last item is the current page.
+   The trail is shown small; the current page is promoted to the page title
+   on its own line. On top-level pages (root › page) the one-item trail would
+   only repeat the product name, so it is hidden.                           */
+.breadcrumb-island {
+  margin-bottom: 1.5rem;
+}
+
+.breadcrumb {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.15rem 0.4rem;
+  font-size: var(--tf-fs-sm);
+  color: var(--tf-text-3);
+}
+
+.breadcrumb-item {
+  display: flex;
+  align-items: center;
+}
+
+.breadcrumb-item a {
+  color: var(--tf-text-3);
+  text-decoration: none;
+  border-radius: var(--tf-radius-xs);
+  transition: color 0.15s ease;
+}
+
+.breadcrumb-item a:hover {
+  color: var(--tf-accent);
+}
+
+.breadcrumb-item.active {
+  flex-basis: 100%;
+  font-size: var(--tf-fs-xl);
+  font-weight: 650;
+  line-height: 1.2;
+  letter-spacing: -0.025em;
+  color: var(--tf-text);
+}
+
+/* The separator that would dangle in front of the title */
+.breadcrumb > app-icon:last-of-type {
+  display: none;
+}
+
+/* Top-level page: trail = [root, separator, title] → show the title only */
+.breadcrumb > .breadcrumb-item:first-child:nth-last-child(3) {
+  display: none;
+}
+
+/* ---- Responsive --------------------------------------------------------- */
+@media (max-width: 768px) {
+  .container {
+    flex-direction: column;
+  }
+
+  .sidebar,
+  .sidebar.collapsed {
+    position: static;
+    width: 100%;
+    height: auto;
+    border-right: none;
+    border-bottom: 1px solid var(--tf-border);
+  }
+
+  .sidebar.collapsed .brand-name,
+  .sidebar.collapsed .nav-menu-main .nav-text {
+    opacity: 1;
+    width: auto;
+  }
+
+  .main-content {
+    padding: 1.25rem 1rem 2rem;
+  }
+
+  .islands-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

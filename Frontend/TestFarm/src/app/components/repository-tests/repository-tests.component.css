@@ -1,0 +1,98 @@
+/* The table, toolbar, pills and states are shared styles (src/styles/).
+   Page-unique: the branch picker and the summary beside the search field. */
+
+.toolbar-note {
+  color: var(--tf-text-3);
+  font-size: var(--tf-fs-sm);
+  white-space: nowrap;
+}
+
+/* ---- Branch picker -------------------------------------------------------- */
+.branch-trigger {
+  min-width: 200px;
+  max-width: 340px;
+}
+
+.branch-trigger-label {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.branch-trigger-caption {
+  color: var(--tf-text-3);
+  font-size: var(--tf-fs-xs);
+}
+
+.branch-menu {
+  min-width: 320px;
+  max-width: min(520px, 90vw);
+}
+
+.branch-filter {
+  width: 100%;
+  margin-bottom: 0.4rem;
+}
+
+.branch-item {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  width: 100%;
+}
+
+.branch-item.selected {
+  background: var(--tf-accent-soft);
+  color: var(--tf-accent);
+}
+
+.branch-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: left;
+}
+
+.branch-commit {
+  color: var(--tf-text-3);
+  font-size: var(--tf-fs-xs);
+}
+
+.branch-none {
+  padding: 0.6rem 0.75rem;
+  color: var(--tf-text-3);
+  font-size: var(--tf-fs-sm);
+}
+
+/* Name, then what belongs to it (the kind of test, a warning); these move to a
+   second line before the column grows. */
+.name-cell {
+  flex-wrap: wrap;
+  row-gap: 0.1rem;
+}
+
+/* The path is the one column that may give way: it can be long, and it still
+   reads when broken between folders (the template puts a <wbr> after each
+   slash). */
+.path-cell {
+  min-width: 160px;
+}
+
+/* The history of a test is open below its row */
+.row-action-link.active {
+  color: var(--tf-accent);
+}
+
+/* Tags of a test: chips that wrap inside their cell */
+.tags-cell {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+  min-width: 96px;
+}

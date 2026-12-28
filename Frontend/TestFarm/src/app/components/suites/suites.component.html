@@ -1,0 +1,242 @@
+<div>
+  <div class="breadcrumb-island">
+      <nav class="breadcrumb">
+          <div class="breadcrumb-item">
+              <a href="#">TestFarm</a>
+          </div>
+          <app-icon name="chevron-right" class="breadcrumb-separator"></app-icon>
+          <div class="breadcrumb-item active">
+              Suites
+          </div>
+      </nav>
+  </div>
+
+  <div class="islands-grid">
+      <div class="island island-large">
+          <div class="toolbar">
+              <!-- Tests suites and benchmarks suites are two lists; they are never mixed -->
+              <div class="segmented" role="group" aria-label="Kind of suites">
+                  <button type="button" [attr.aria-pressed]="!isBenchmarks" (click)="selectKind('tests')">Tests</button>
+                  <button type="button" [attr.aria-pressed]="isBenchmarks" (click)="selectKind('benchmarks')">Benchmarks</button>
+              </div>
+
+              <div class="toolbar-grow search-field">
+                  <input class="search-input" type="text" placeholder="Search suites" aria-label="Search suites"
+                      [(ngModel)]="searchTerm" (input)="onSearchChange()">
+              </div>
+
+              <div class="tf-dropdown" *ngIf="repositoryNames.length > 1">
+                  <button class="tf-dropdown-trigger as-select" [class.active]="showRepositoryMenu" (click)="toggleRepositoryMenu()"
+                          aria-haspopup="listbox" [attr.aria-expanded]="showRepositoryMenu">
+                      {{ repositoryFilter || 'All repositories' }}
+                      <app-icon class="icon-sm" name="chevron-down-alt"></app-icon>
+                  </button>
+                  <div class="tf-menu" *ngIf="showRepositoryMenu" role="listbox" aria-label="Repository">
+                      <button class="tf-menu-item" role="option" (click)="selectRepository(null)">All repositories</button>
+                      <button class="tf-menu-item" role="option" *ngFor="let repository of repositoryNames" (click)="selectRepository(repository)">{{ repository }}</button>
+                  </div>
+              </div>
+
+              <button class="btn btn-secondary" (click)="openImportDialog()" [title]="'Import the suites a repository keeps in ' + importFile">
+                  <app-icon class="icon-btn" name="file-sync"></app-icon>
+                  Import
+              </button>
+              <a class="btn btn-primary" routerLink="/suites/new" [queryParams]="isBenchmarks ? { kind: 'benchmarks' } : {}">
+                  <app-icon class="icon-btn" name="add"></app-icon>
+                  New suite
+              </a>
+          </div>
+
+          <div class="empty-state" *ngIf="loading" role="status">
+              <span class="spinner spinner-lg"></span>
+              <span>Reading the suites…</span>
+          </div>
+
+          <div class="notice notice-error with-action" *ngIf="error && !loading" role="alert">
+              <span>{{ error }}</span>
+              <button class="btn btn-secondary" (click)="fetchSuites()">Try again</button>
+          </div>
+
+          <div class="empty-state" *ngIf="!loading && !error && rows.length === 0">
+              <app-icon name="inbox"></app-icon>
+              <span>No {{ isBenchmarks ? 'benchmarks' : 'tests' }} suite is defined here yet.</span>
+              <span class="empty-state-note">Define one with rules, or import the suites a repository keeps in {{ importFile }}.</span>
+          </div>
+
+          <div class="data-table-wrap" *ngIf="!loading && !error && rows.length > 0">
+              <table class="data-table">
+                  <thead>
+                      <tr>
+                          <th class="column-sortable" [attr.aria-sort]="ariaSort('name')" (click)="sortBy('name')">
+                              Name
+                              <app-icon class="icon-sort" [class.sorted]="sortColumn === 'name'" [class.descending]="sortColumn === 'name' && sortDirection === 'desc'" [name]="sortColumn === 'name' ? 'chevron-down' : 'sort'"></app-icon>
+                          </th>
+                          <th class="column-sortable" [attr.aria-sort]="ariaSort('repository')" (click)="sortBy('repository')">
+                              Repository
+                              <app-icon class="icon-sort" [class.sorted]="sortColumn === 'repository'" [class.descending]="sortColumn === 'repository' && sortDirection === 'desc'" [name]="sortColumn === 'repository' ? 'chevron-down' : 'sort'"></app-icon>
+                          </th>
+                          <th class="column">Rules</th>
+                          <th class="column-sortable fit-content" [attr.aria-sort]="ariaSort('tests')" (click)="sortBy('tests')">
+                              {{ isBenchmarks ? 'Benchmarks' : 'Tests' }}
+                              <app-icon class="icon-sort" [class.sorted]="sortColumn === 'tests'" [class.descending]="sortColumn === 'tests' && sortDirection === 'desc'" [name]="sortColumn === 'tests' ? 'chevron-down' : 'sort'"></app-icon>
+                          </th>
+                          <th class="column">Last run</th>
+                          <th class="column-sortable" [attr.aria-sort]="ariaSort('updated')" (click)="sortBy('updated')">
+                              Changed
+                              <app-icon class="icon-sort" [class.sorted]="sortColumn === 'updated'" [class.descending]="sortColumn === 'updated' && sortDirection === 'desc'" [name]="sortColumn === 'updated' ? 'chevron-down' : 'sort'"></app-icon>
+                          </th>
+                          <th class="column fit-content actions"><span class="sr-only">Run, edit, duplicate and delete</span></th>
+                      </tr>
+                  </thead>
+                  <tbody>
+                      <tr *ngFor="let row of filteredRows; trackBy: trackById">
+                        <td class="cell">
+                          <a class="row-link" [routerLink]="['/suites', row.suite.Id]" [title]="row.suite.Description || ''">{{ row.suite.Name }}</a>
+                          <span class="tag-chip suite-groups" *ngIf="row.suite.Parallel" title="Its tests may run in parallel on one host">parallel</span>
+                          <span class="tag-chip suite-groups" *ngIf="row.suite.Topology === 'client-server'" title="Its runs install servers on one grid and run the tests on the clients of another">client–server</span>
+                          <!-- The groups that run the suite; while there are any it can not be deleted -->
+                          <a *ngIf="row.suite.Groups?.length" class="tag-chip suite-groups" routerLink="/groups" [title]="describeGroups(row.suite)">
+                            {{ row.suite.Groups!.length }} {{ row.suite.Groups!.length === 1 ? 'group' : 'groups' }}
+                          </a>
+                        </td>
+                        <td class="cell cell-muted nowrap">
+                          <a class="quiet-link" [routerLink]="['/repositories', row.suite.RepositoryName]">{{ row.suite.RepositoryName }}</a>
+                        </td>
+                        <td class="cell">
+                          <!-- The rules as they are written; the rest, when there are many, behind "+N" -->
+                          <div class="rules-cell">
+                            <span *ngFor="let rule of row.suite.Rules | slice:0:rulesShown" class="rule-chip" [class.rule-excluding]="isExcluding(rule)" [title]="describeRule(rule)">{{ describeRule(rule) }}</span>
+                            <span *ngIf="row.suite.Rules.length > rulesShown" class="rule-more" [title]="describeAllRules(row.suite)">+{{ row.suite.Rules.length - rulesShown }}</span>
+                          </div>
+                        </td>
+                        <td class="cell fit-content nowrap">
+                          <span class="spinner" *ngIf="row.matches.loading" role="status" [attr.aria-label]="'Counting the ' + itemsWord"></span>
+                          <span *ngIf="!row.matches.loading && row.matches.matched !== null" class="matches" [class.matches-none]="row.matches.matched === 0" [title]="describeMatches(row)">
+                            {{ row.matches.matched }}
+                            <app-icon *ngIf="row.matches.matched === 0" class="icon-md" name="warning-sm"></app-icon>
+                          </span>
+                          <span *ngIf="!row.matches.loading && row.matches.matched === null" class="cell-muted matches-unknown" [title]="describeMatches(row)">unknown</span>
+                        </td>
+                        <td class="cell">
+                          <div class="cell-inline" *ngIf="row.suite.LastRun as run; else neverRan">
+                            <span class="test-status status-{{ run.OverallStatus }}">{{ run.OverallStatus }}</span>
+                            <a class="row-link last-run" [routerLink]="[isBenchmarks ? '/benchmarks-run-results' : '/tests-run-results', run.Id]" [title]="run.Name + (run.Branch ? ' on ' + run.Branch : '') + ', ' + (run.OverallCreationTimestamp | date:'dd/MM/yyyy HH:mm')">{{ run.OverallCreationTimestamp | date:'dd/MM HH:mm' }}</a>
+                          </div>
+                          <ng-template #neverRan><span class="cell-muted never-ran">Not run yet</span></ng-template>
+                        </td>
+                        <!-- The day is enough to scan by; the time and who it was are on hover -->
+                        <td class="cell cell-muted nowrap" [title]="(row.suite.UpdateTimestamp | date:'dd/MM/yyyy HH:mm') + (row.suite.UpdatedBy ? ' by ' + row.suite.UpdatedBy : '')">{{ row.suite.UpdateTimestamp | date:'dd/MM/yyyy' }}</td>
+                        <td class="cell actions">
+                          <div class="cell-inline">
+                            <a class="row-action-link" data-tooltip="Run" aria-label="Run" [routerLink]="isBenchmarks ? '/benchmarks-runs/new' : '/runs/new'" [queryParams]="{ repository: row.suite.RepositoryName, suite: row.suite.Id }">
+                              <app-icon name="play"></app-icon>
+                            </a>
+                            <a class="row-action-link" data-tooltip="Edit" aria-label="Edit" [routerLink]="['/suites', row.suite.Id]">
+                              <app-icon name="edit-alt"></app-icon>
+                            </a>
+                            <a class="row-action-link" data-tooltip="Duplicate" aria-label="Duplicate" routerLink="/suites/new" [queryParams]="isBenchmarks ? { copy: row.suite.Id, kind: 'benchmarks' } : { copy: row.suite.Id }">
+                              <app-icon name="copy"></app-icon>
+                            </a>
+                            <a class="row-action-link" data-tooltip="Delete" aria-label="Delete" role="button" (click)="askDelete(row.suite)">
+                              <app-icon name="delete"></app-icon>
+                            </a>
+                          </div>
+                        </td>
+                      </tr>
+                  </tbody>
+              </table>
+
+              <div class="empty-state compact" *ngIf="filteredRows.length === 0">
+                  No suite matches{{ searchTerm ? ' "' + searchTerm + '"' : '' }}{{ repositoryFilter ? ' in ' + repositoryFilter : '' }}.
+              </div>
+          </div>
+      </div>
+  </div>
+</div>
+
+<!-- Delete confirmation -->
+<div class="confirmation-overlay" *ngIf="suiteToDelete as suite" (click)="cancelDelete()">
+  <div class="confirmation-dialog" (click)="$event.stopPropagation()" role="alertdialog" aria-modal="true" aria-label="Delete suite">
+    <div class="confirmation-header">
+      <h3>Delete suite</h3>
+      <button class="close-button" (click)="cancelDelete()" [disabled]="deleting" aria-label="Close">
+        <app-icon class="icon-action" name="close-sm"></app-icon>
+      </button>
+    </div>
+    <div class="dialog-content">
+      <p class="dialog-lead">
+        Delete <strong>{{ suite.Name }}</strong> of {{ suite.RepositoryName }}? Runs that were made with it stay as they are.
+        A run scheduled with this name afterwards looks for the suite in {{ importFile }}.
+      </p>
+      <div *ngIf="deleteError" class="notice notice-error" role="alert">{{ deleteError }}</div>
+    </div>
+    <div class="confirmation-actions">
+      <button class="btn btn-secondary btn-modal" (click)="cancelDelete()" [disabled]="deleting">Cancel</button>
+      <button class="btn btn-danger btn-modal" (click)="confirmDelete()" [disabled]="deleting">{{ deleting ? 'Deleting…' : 'Delete suite' }}</button>
+    </div>
+  </div>
+</div>
+
+<!-- Import from tests.testfarm -->
+<div class="confirmation-overlay" *ngIf="showImportDialog" (click)="closeImportDialog()">
+  <div class="confirmation-dialog wide" (click)="$event.stopPropagation()" role="dialog" aria-modal="true" [attr.aria-label]="'Import suites from ' + importFile">
+    <div class="confirmation-header">
+      <h3>Import from {{ importFile }}</h3>
+      <button class="close-button" (click)="closeImportDialog()" [disabled]="importing" aria-label="Close">
+        <app-icon class="icon-action" name="close-sm"></app-icon>
+      </button>
+    </div>
+
+    <div class="dialog-content">
+      <ng-container *ngIf="!importResult">
+        <p class="dialog-lead">
+          Each suite of the file becomes a {{ isBenchmarks ? 'benchmarks' : 'tests' }} suite here, with one <span class="mono">PATH+</span> rule per
+          {{ isBenchmarks ? 'benchmark' : 'test' }} it lists, so it selects what it selected before. A suite whose name is already defined here is left alone.
+        </p>
+
+        <div class="form-field">
+          <label class="form-label" for="importRepository">Repository</label>
+          <select id="importRepository" class="tf-select import-select" [(ngModel)]="importRepository" [disabled]="importing">
+            <option value="" disabled>Choose a repository</option>
+            <option *ngFor="let repository of repositories" [value]="repository.Name">{{ repository.Name }}</option>
+          </select>
+        </div>
+
+        <!-- Benchmarks have no branch of their own: their file is read from the default branch -->
+        <div class="form-field" *ngIf="!isBenchmarks">
+          <label class="form-label" for="importBranch">Branch</label>
+          <input id="importBranch" type="text" class="form-input" [(ngModel)]="importBranch" [disabled]="importing" placeholder="The repository's default branch">
+        </div>
+      </ng-container>
+
+      <ng-container *ngIf="importResult as result">
+        <p class="dialog-lead">
+          Read {{ importFile }} of <span class="mono">{{ result.repositoryName }}</span> on <span class="mono">{{ result.branch }}</span>.
+        </p>
+        <div class="import-outcome" *ngIf="result.created.length > 0">
+          <div class="form-label">Imported</div>
+          <ul class="import-list">
+            <li *ngFor="let suite of result.created"><strong>{{ suite.Name }}</strong> <span class="cell-muted">{{ suite.Rules }} {{ suite.Rules === 1 ? 'rule' : 'rules' }}</span></li>
+          </ul>
+        </div>
+        <div class="import-outcome" *ngIf="result.skipped.length > 0">
+          <div class="form-label">Left out</div>
+          <ul class="import-list">
+            <li *ngFor="let suite of result.skipped"><strong>{{ suite.name }}</strong> <span class="cell-muted">{{ suite.reason }}</span></li>
+          </ul>
+        </div>
+        <div class="notice notice-log" *ngIf="result.created.length === 0 && result.skipped.length === 0">The file defines no suites.</div>
+      </ng-container>
+
+      <div *ngIf="importError" class="notice notice-error" role="alert">{{ importError }}</div>
+    </div>
+
+    <div class="confirmation-actions">
+      <ng-container *ngIf="!importResult">
+        <button class="btn btn-secondary btn-modal" (click)="closeImportDialog()" [disabled]="importing">Cancel</button>
+        <button class="btn btn-primary btn-modal" (click)="confirmImport()" [disabled]="importing || !importRepository">{{ importing ? 'Importing…' : 'Import' }}</button>
+      </ng-container>
+      <button *ngIf="importResult" class="btn btn-primary btn-modal" (click)="closeImportDialog()">Close</button>
+    </div>
+  </div>
+</div>

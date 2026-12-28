@@ -193,4 +193,14 @@ export class GridsComponent implements OnInit, OnDestroy {
   getHostStatus(host: HostDescription): string {
     return this.isRecentUpdate(host.LastUpdateTimestamp) ? 'online' : 'offline';
   }
+
+  /** How many tests of one run a host executes at the same time; one for a host that does not say. */
+  maxParallel(host: HostDescription): number {
+    return host.MaxParallelTests && host.MaxParallelTests > 0 ? host.MaxParallelTests : 1;
+  }
+
+  /** How many tests the hosts of a grid can execute at the same time. */
+  gridCapacity(grid: GridDescription): number {
+    return grid.Hosts.reduce((total, host) => total + this.maxParallel(host), 0);
+  }
 }

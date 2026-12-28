@@ -8,8 +8,8 @@ const { appSettings } = require('./appsettings');
 
 const router = express.Router();
 
-// JWT secret (in production, use environment variable)
-const JWT_SECRET = process.env.JWT_SECRET || 'testfarm-secret-key-change-in-production';
+// The secret sessions are signed with lives in auth-session.js, shared with the check other routers use.
+const { JWT_SECRET } = require('./auth-session');
 const JWT_EXPIRES_IN = '30d'; // 30 days
 
 // Email transporter configuration

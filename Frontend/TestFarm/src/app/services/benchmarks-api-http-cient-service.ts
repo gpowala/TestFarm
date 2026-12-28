@@ -12,6 +12,8 @@ import { BenchmarkResultDescription } from '../models/benchmark-result-descripti
 import { BenchmarkResultDetailsDescription } from '../models/benchmark-result-details-description';
 import { BenchmarksRunDescription } from '../models/benchmarks-run-description';
 import { BenchmarksRunDetailsDescription } from '../models/benchmarks-run-details-description';
+import { ScheduleBenchmarksRunRequest, ScheduleBenchmarksRunResponse } from '../models/schedule-run';
+import { RunPriority } from '../models/run-priority';
 
 @Injectable({
     providedIn: 'root'
@@ -19,8 +21,23 @@ import { BenchmarksRunDetailsDescription } from '../models/benchmarks-run-detail
 export class BenchmarksApiHttpClientService {
     constructor(private http: HttpClient) { }
 
+    /** Schedules a benchmarks run of a suite on a grid. Refused with the reason when it can not be run as asked. */
+    scheduleBenchmarksRun(request: ScheduleBenchmarksRunRequest): Observable<ScheduleBenchmarksRunResponse> {
+        return this.http.post<ScheduleBenchmarksRunResponse>(`${environment.baseApiUrl}/schedule-benchmarks-run`, request);
+    }
+
     getBenchmarksRunDetails(benchmarksRunId: string): Observable<BenchmarksRunDetailsDescription> {
         return this.http.get<BenchmarksRunDetailsDescription>(`${environment.baseApiUrl}/benchmarks-run-details/${benchmarksRunId}`);
+    }
+
+    /** Cancels a run: its benchmarks that have not finished are cancelled and leave the queue. */
+    cancelBenchmarksRun(benchmarksRunId: string) {
+        return this.http.get<{ message: string }>(`${environment.baseApiUrl}/cancel-benchmarks-run/${benchmarksRunId}`);
+    }
+
+    /** Changes the priority of a run that has not ended; its waiting jobs move in the queue of the grid. */
+    setBenchmarksRunPriority(benchmarksRunId: string, priority: RunPriority) {
+        return this.http.put<{ Id: number; Priority: RunPriority }>(`${environment.baseApiUrl}/benchmarks-run-priority/${benchmarksRunId}`, { Priority: priority });
     }
 
     getAllBenchmarksRunResults(benchmarksRunId: string): Observable<BenchmarkResultDescription[]> {
@@ -31,13 +48,15 @@ export class BenchmarksApiHttpClientService {
         return this.http.get<BenchmarkResultDetailsDescription>(`${environment.baseApiUrl}/benchmark-result-details/${benchmarkResultId}`);
     }
 
-    getAllBenchmarksRuns(name: string, timespan: number, result: string, limit: number) {
+    /** Benchmarks runs, newest first. Hidden runs are left out unless `showHidden` asks for them. */
+    getAllBenchmarksRuns(name: string, timespan: number, result: string, limit: number, showHidden = false) {
         return this.http.get<BenchmarksRunDescription[]>(`${environment.baseApiUrl}/benchmarks-runs`, {
             params: {
                 name: name,
                 timespan: timespan.toString(),
                 result: result,
-                limit: limit.toString()
+                limit: limit.toString(),
+                showHidden: String(showHidden)
             }
         });
     }

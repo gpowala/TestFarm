@@ -1,16 +1,21 @@
 import { Component, OnInit, OnDestroy, Input, Output, EventEmitter, ViewChild, ElementRef, AfterViewInit } from '@angular/core';
-import { Chart, ChartConfiguration, registerables } from 'chart.js';
+import { Chart } from 'chart.js';
+import { Subscription, skip } from 'rxjs';
+import { TrendSeries, createTrendChart, readChartTheme } from '../../../charts';
+import { ThemeService } from '../../../services/theme.service';
 import { SuiteStatisticsResponse, SuiteStatisticsEntry, SuiteRunArtifact } from '../../../models/suite-statistics';
+import { MultiSelectOption } from '../../shared/multi-select/multi-select.component';
+import { DEFAULT_TESTS_BRANCH, branchFilterOptions, describeTestsBranch } from '../tests-branch';
 import { TestsApiHttpClientService } from '../../../services/tests-api-http-cient-service';
 
-Chart.register(...registerables);
+/** 07/12/26 — compact enough for an axis tick. */
+const shortDate = (value: string | number | Date) =>
+  new Date(value).toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: '2-digit' });
 
-interface ArtifactFilterOption {
-  repository: string;
-  branch: string;
-  label: string;
-  selected: boolean;
-}
+const percent = (value: number) => `${Math.round(value * 10) / 10}%`;
+
+/** One tested build line: the artifact's repository and branch. */
+const artifactKey = (artifact: SuiteRunArtifact) => `${artifact.repository}|${artifact.branch}`;
 
 @Component({
   selector: 'app-suite-statistics-dialog',
@@ -40,13 +45,24 @@ export class SuiteStatisticsDialogComponent implements OnInit, AfterViewInit, On
   showDiffFailingLine: boolean = false;
   dateRange: 'all' | 'week' | 'month' | '3months' = 'month';
 
-  // Artifact filtering
-  artifactFilterOptions: ArtifactFilterOption[] = [];
-  showArtifactFilter: boolean = false;
+  // Tests-branch filter: every branch found in the data, all of them shown until the user narrows it.
+  branchOptions: MultiSelectOption[] = [];
+  selectedBranches: string[] = [];
+
+  // Artifact filter: the builds (repository / branch) the runs tested.
+  artifactOptions: MultiSelectOption[] = [];
+  selectedArtifacts: string[] = [];
+
+  /** False when the selected date range holds no runs: the plot gives way to a message. */
+  hasChartData = false;
 
   private viewInitialized = false;
+  private themeSubscription: Subscription | null = null;
 
-  constructor(private testsApiHttpClientService: TestsApiHttpClientService) {}
+  constructor(
+    private testsApiHttpClientService: TestsApiHttpClientService,
+    private themeService: ThemeService
+  ) {}
 
   ngOnInit(): void {
     this.fetchStatistics();
@@ -57,15 +73,14 @@ export class SuiteStatisticsDialogComponent implements OnInit, AfterViewInit, On
     if (this.statisticsData) {
       setTimeout(() => this.createCharts(), 0);
     }
+    // A canvas cannot follow CSS variables: redraw when the theme flips.
+    this.themeSubscription = this.themeService.theme$.pipe(skip(1)).subscribe(() => this.createCharts());
   }
 
   ngOnDestroy(): void {
-    if (this.progressChart) {
-      this.progressChart.destroy();
-    }
-    if (this.durationChart) {
-      this.durationChart.destroy();
-    }
+    this.progressChart?.destroy();
+    this.durationChart?.destroy();
+    this.themeSubscription?.unsubscribe();
   }
 
   fetchStatistics(): void {
@@ -75,7 +90,7 @@ export class SuiteStatisticsDialogComponent implements OnInit, AfterViewInit, On
     this.testsApiHttpClientService.getSuiteStatistics(this.repositoryName, this.suiteName).subscribe(
       (data: SuiteStatisticsResponse) => {
         this.statisticsData = data;
-        this.buildArtifactFilterOptions();
+        this.buildFilterOptions();
         this.isLoading = false;
 
         if (this.viewInitialized) {
@@ -90,44 +105,21 @@ export class SuiteStatisticsDialogComponent implements OnInit, AfterViewInit, On
     );
   }
 
-  private buildArtifactFilterOptions(): void {
+  /** Both filters start with everything ticked, i.e. showing every run. */
+  private buildFilterOptions(): void {
     if (!this.statisticsData) return;
 
-    const uniqueArtifacts = new Map<string, ArtifactFilterOption>();
+    this.branchOptions = branchFilterOptions(this.statisticsData.statistics.map(entry => entry.testRun.branch));
+    this.selectedBranches = this.branchOptions.map(option => option.value);
 
+    const artifacts = new Map<string, string>();
     for (const entry of this.statisticsData.statistics) {
       for (const artifact of entry.artifacts) {
-        const key = `${artifact.repository}|${artifact.branch}`;
-        if (!uniqueArtifacts.has(key)) {
-          uniqueArtifacts.set(key, {
-            repository: artifact.repository,
-            branch: artifact.branch,
-            label: `${artifact.repository} / ${artifact.branch}`,
-            selected: true
-          });
-        }
+        artifacts.set(artifactKey(artifact), `${artifact.repository} / ${artifact.branch}`);
       }
     }
-
-    this.artifactFilterOptions = Array.from(uniqueArtifacts.values());
-  }
-
-  toggleArtifactFilter(): void {
-    this.showArtifactFilter = !this.showArtifactFilter;
-  }
-
-  onArtifactFilterChange(): void {
-    this.createCharts();
-  }
-
-  selectAllArtifacts(): void {
-    this.artifactFilterOptions.forEach(opt => opt.selected = true);
-    this.createCharts();
-  }
-
-  deselectAllArtifacts(): void {
-    this.artifactFilterOptions.forEach(opt => opt.selected = false);
-    this.createCharts();
+    this.artifactOptions = Array.from(artifacts, ([value, label]) => ({ value, label }));
+    this.selectedArtifacts = this.artifactOptions.map(option => option.value);
   }
 
   private getFilteredStatistics(): SuiteStatisticsEntry[] {
@@ -135,16 +127,16 @@ export class SuiteStatisticsDialogComponent implements OnInit, AfterViewInit, On
 
     let stats = [...this.statisticsData.statistics];
 
-    // Apply artifact filter
-    const selectedArtifacts = this.artifactFilterOptions.filter(opt => opt.selected);
-    if (selectedArtifacts.length > 0 && selectedArtifacts.length < this.artifactFilterOptions.length) {
-      stats = stats.filter(entry => {
-        return entry.artifacts.some(artifact =>
-          selectedArtifacts.some(filter =>
-            filter.repository === artifact.repository && filter.branch === artifact.branch
-          )
-        );
-      });
+    // Tests branch: only the ticked branches (nothing ticked = nothing to show).
+    if (this.selectedBranches.length < this.branchOptions.length) {
+      stats = stats.filter(entry => this.selectedBranches.includes(entry.testRun.branch ?? DEFAULT_TESTS_BRANCH));
+    }
+
+    // Artifacts: with everything ticked no run is dropped, so runs without artifacts stay visible.
+    if (this.selectedArtifacts.length < this.artifactOptions.length) {
+      stats = stats.filter(entry =>
+        entry.artifacts.some(artifact => this.selectedArtifacts.includes(artifactKey(artifact)))
+      );
     }
 
     // Apply date range filter
@@ -182,295 +174,114 @@ export class SuiteStatisticsDialogComponent implements OnInit, AfterViewInit, On
     this.createDurationChart();
   }
 
+  /** Facts about one run, shown under the values in both charts' tooltips. */
+  private describeRun(stat: SuiteStatisticsEntry): string[] {
+    const lines = [
+      `Tests branch: ${describeTestsBranch(stat.testRun.branch, stat.testRun.revision)}`,
+      `Status: ${stat.testRun.overallStatus}`
+    ];
+    if (stat.artifacts.length > 0) {
+      lines.push(`Build: ${stat.artifacts[0].buildName}`);
+    }
+    return lines;
+  }
+
   private createProgressChart(): void {
-    if (!this.progressChartRef || !this.progressChartRef.nativeElement) {
-      console.log('Canvas element not found');
+    const canvas = this.progressChartRef?.nativeElement;
+    const stats = this.getFilteredStatistics();
+
+    this.progressChart?.destroy();
+    this.progressChart = null;
+    this.hasChartData = stats.length > 0;
+
+    if (!canvas || !this.hasChartData) {
       return;
     }
 
-    const filteredStats = this.getFilteredStatistics();
-
-    if (filteredStats.length === 0) {
-      if (this.progressChart) {
-        this.progressChart.destroy();
-        this.progressChart = null;
-      }
-      return;
-    }
-
-    // Destroy existing chart if any
-    if (this.progressChart) {
-      this.progressChart.destroy();
-    }
-
-    const ctx = this.progressChartRef.nativeElement;
-
-    // Prepare data
-    const labels = filteredStats.map(s => {
-      const date = new Date(s.testRun.timestamp);
-      return date.toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: '2-digit' });
-    });
-
-    const testPassingData = filteredStats.map(s => s.testStatistics.passedPercentage);
-    const testFailingData = filteredStats.map(s => {
-      const failRate = s.testStatistics.total > 0
-        ? (s.testStatistics.failed / s.testStatistics.total) * 100
-        : 0;
-      return Math.round(failRate * 100) / 100;
-    });
-    const diffPassingData = filteredStats.map(s => s.diffStatistics.passingPercentage ?? 0);
-    const diffFailingData = filteredStats.map(s => {
-      if (s.diffStatistics.passingPercentage === null) return 0;
-      return 100 - s.diffStatistics.passingPercentage;
-    });
-
-    const datasets: any[] = [];
-
+    // Tests and diffs are two different measures: each gets its own stack
+    // (pass + fail = 100%) and its own pair of colours.
+    const theme = readChartTheme();
+    const series: TrendSeries[] = [];
     if (this.showTestPassingLine) {
-      datasets.push({
-        label: 'Tests Passing %',
-        data: testPassingData,
-        borderColor: '#4caf50',
-        backgroundColor: this.chartType === 'bar' ? 'rgba(76, 175, 80, 0.7)' : 'rgba(76, 175, 80, 0.1)',
-        fill: this.chartType === 'line',
-        tension: 0.3,
-        pointRadius: 4,
-        pointHoverRadius: 6
+      series.push({
+        label: 'Tests pass',
+        data: stats.map(s => s.testStatistics.passedPercentage),
+        color: theme.status.pass,
+        stack: 'tests'
       });
     }
-
     if (this.showTestFailingLine) {
-      datasets.push({
-        label: 'Tests Failing %',
-        data: testFailingData,
-        borderColor: '#f44336',
-        backgroundColor: this.chartType === 'bar' ? 'rgba(244, 67, 54, 0.7)' : 'rgba(244, 67, 54, 0.1)',
-        fill: this.chartType === 'line',
-        tension: 0.3,
-        pointRadius: 4,
-        pointHoverRadius: 6
+      series.push({
+        label: 'Tests fail',
+        data: stats.map(s => s.testStatistics.total > 0
+          ? Math.round((s.testStatistics.failed / s.testStatistics.total) * 10000) / 100
+          : 0),
+        color: theme.status.fail,
+        stack: 'tests'
       });
     }
-
     if (this.showDiffPassingLine) {
-      datasets.push({
-        label: 'Diffs Passing %',
-        data: diffPassingData,
-        borderColor: '#2196f3',
-        backgroundColor: this.chartType === 'bar' ? 'rgba(33, 150, 243, 0.7)' : 'rgba(33, 150, 243, 0.1)',
-        fill: this.chartType === 'line',
-        tension: 0.3,
-        pointRadius: 4,
-        pointHoverRadius: 6
+      series.push({
+        label: 'Diffs pass',
+        data: stats.map(s => s.diffStatistics.passingPercentage ?? 0),
+        color: theme.series[0],
+        stack: 'diffs'
       });
     }
-
     if (this.showDiffFailingLine) {
-      datasets.push({
-        label: 'Diffs Failing %',
-        data: diffFailingData,
-        borderColor: '#ff9800',
-        backgroundColor: this.chartType === 'bar' ? 'rgba(255, 152, 0, 0.7)' : 'rgba(255, 152, 0, 0.1)',
-        fill: this.chartType === 'line',
-        tension: 0.3,
-        pointRadius: 4,
-        pointHoverRadius: 6
+      series.push({
+        label: 'Diffs fail',
+        data: stats.map(s => s.diffStatistics.passingPercentage === null ? 0 : 100 - s.diffStatistics.passingPercentage),
+        color: theme.series[1],
+        stack: 'diffs'
       });
     }
 
-    const config: ChartConfiguration = {
+    this.progressChart = createTrendChart(canvas, {
       type: this.chartType,
-      data: {
-        labels: labels,
-        datasets: datasets
-      },
-      options: {
-        responsive: true,
-        maintainAspectRatio: false,
-        interaction: {
-          intersect: false,
-          mode: 'index'
-        },
-        plugins: {
-          legend: {
-            display: true,
-            position: 'top',
-            labels: {
-              padding: 15,
-              usePointStyle: true,
-              font: {
-                size: 12,
-                weight: 500
-              }
-            }
-          },
-          tooltip: {
-            backgroundColor: 'rgba(0, 0, 0, 0.8)',
-            titleColor: '#ffffff',
-            bodyColor: '#ffffff',
-            borderColor: '#ffffff',
-            borderWidth: 1,
-            cornerRadius: 8,
-            callbacks: {
-              afterBody: (context) => {
-                const index = context[0].dataIndex;
-                const stat = filteredStats[index];
-                const lines = [
-                  '',
-                  `Tests: ${stat.testStatistics.passed}/${stat.testStatistics.total} passed`,
-                  `Diffs: ${stat.diffStatistics.passing}/${stat.diffStatistics.total} passing`,
-                  '',
-                  `Run: ${stat.testRun.name}`,
-                  `Status: ${stat.testRun.overallStatus}`
-                ];
-                if (stat.artifacts.length > 0) {
-                  lines.push(`Build: ${stat.artifacts[0].buildName}`);
-                }
-                return lines;
-              }
-            }
-          }
-        },
-        scales: {
-          y: {
-            beginAtZero: true,
-            max: 100,
-            ticks: {
-              callback: (value) => value + '%'
-            },
-            grid: {
-              color: 'rgba(0, 0, 0, 0.05)'
-            }
-          },
-          x: {
-            grid: {
-              display: false
-            }
-          }
-        }
-      }
-    };
-
-    this.progressChart = new Chart(ctx, config);
+      labels: stats.map(s => shortDate(s.testRun.timestamp)),
+      series,
+      max: 100,
+      format: percent,
+      title: index => stats[index].testRun.name,
+      foot: index => [
+        `Tests: ${stats[index].testStatistics.passed}/${stats[index].testStatistics.total} passed`,
+        `Diffs: ${stats[index].diffStatistics.passing}/${stats[index].diffStatistics.total} passing`,
+        ...this.describeRun(stats[index])
+      ]
+    });
   }
 
   private createDurationChart(): void {
-    if (!this.durationChartRef || !this.durationChartRef.nativeElement) {
+    const canvas = this.durationChartRef?.nativeElement;
+    const stats = this.getFilteredStatistics();
+
+    this.durationChart?.destroy();
+    this.durationChart = null;
+
+    if (!canvas || stats.length === 0) {
       return;
     }
 
-    const filteredStats = this.getFilteredStatistics();
+    const theme = readChartTheme();
 
-    if (this.durationChart) {
-      this.durationChart.destroy();
-      this.durationChart = null;
-    }
-
-    if (filteredStats.length === 0) {
-      return;
-    }
-
-    const ctx = this.durationChartRef.nativeElement;
-
-    const labels = filteredStats.map(s => {
-      const date = new Date(s.testRun.timestamp);
-      return date.toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: '2-digit' });
-    });
-
-    // Plot minutes; null (unfinished runs) leaves a gap.
-    const durationMinutes = filteredStats.map(s => {
-      const ms = s.durationStatistics?.durationMs ?? null;
-      return ms != null ? Math.round((ms / 60000) * 100) / 100 : null;
-    });
-
-    const config: ChartConfiguration = {
+    this.durationChart = createTrendChart(canvas, {
       type: this.chartType,
-      data: {
-        labels: labels,
-        datasets: [{
-          label: 'Run Duration',
-          data: durationMinutes as any,
-          borderColor: '#673ab7',
-          backgroundColor: this.chartType === 'bar' ? 'rgba(103, 58, 183, 0.7)' : 'rgba(103, 58, 183, 0.1)',
-          fill: this.chartType === 'line',
-          tension: 0.3,
-          pointRadius: 4,
-          pointHoverRadius: 6,
-          spanGaps: true
-        }]
-      },
-      options: {
-        responsive: true,
-        maintainAspectRatio: false,
-        interaction: {
-          intersect: false,
-          mode: 'index'
-        },
-        plugins: {
-          legend: {
-            display: true,
-            position: 'top',
-            labels: {
-              padding: 15,
-              usePointStyle: true,
-              font: {
-                size: 12,
-                weight: 500
-              }
-            }
-          },
-          tooltip: {
-            backgroundColor: 'rgba(0, 0, 0, 0.8)',
-            titleColor: '#ffffff',
-            bodyColor: '#ffffff',
-            borderColor: '#ffffff',
-            borderWidth: 1,
-            cornerRadius: 8,
-            callbacks: {
-              label: (context) => {
-                const stat = filteredStats[context.dataIndex];
-                const ms = stat.durationStatistics?.durationMs ?? null;
-                return ms != null ? `Duration: ${this.formatDuration(ms)}` : 'Duration: N/A (not finished)';
-              },
-              afterBody: (context) => {
-                const stat = filteredStats[context[0].dataIndex];
-                const lines = [
-                  '',
-                  `Run: ${stat.testRun.name}`,
-                  `Status: ${stat.testRun.overallStatus}`
-                ];
-                if (stat.artifacts.length > 0) {
-                  lines.push(`Build: ${stat.artifacts[0].buildName}`);
-                }
-                return lines;
-              }
-            }
-          }
-        },
-        scales: {
-          y: {
-            beginAtZero: true,
-            title: {
-              display: true,
-              text: 'Minutes'
-            },
-            ticks: {
-              callback: (value) => value + 'm'
-            },
-            grid: {
-              color: 'rgba(0, 0, 0, 0.05)'
-            }
-          },
-          x: {
-            grid: {
-              display: false
-            }
-          }
-        }
-      }
-    };
-
-    this.durationChart = new Chart(ctx, config);
+      labels: stats.map(s => shortDate(s.testRun.timestamp)),
+      series: [{
+        label: 'Run duration',
+        // Plotted in minutes; null (unfinished run) leaves a gap.
+        data: stats.map(s => {
+          const ms = s.durationStatistics?.durationMs ?? null;
+          return ms != null ? Math.round((ms / 60000) * 100) / 100 : null;
+        }),
+        color: theme.series[6]
+      }],
+      format: value => `${Math.round(value * 10) / 10}m`,
+      tooltipValue: (_series, index) => this.formatDuration(stats[index].durationStatistics?.durationMs ?? null),
+      title: index => stats[index].testRun.name,
+      foot: index => this.describeRun(stats[index])
+    });
   }
 
   formatDuration(ms: number | null): string {
@@ -552,7 +363,4 @@ export class SuiteStatisticsDialogComponent implements OnInit, AfterViewInit, On
     return 'stable';
   }
 
-  getSelectedArtifactCount(): number {
-    return this.artifactFilterOptions.filter(o => o.selected).length;
-  }
 }

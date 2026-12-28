@@ -1,17 +1,16 @@
-import { Component, Input, OnInit } from '@angular/core';
-import { MatDialog, MatDialogConfig } from '@angular/material/dialog';
-import { RepositoriesApiHttpClientService } from '../../services/repositories-api-http-cient-service';
-import { RepositoryDescription } from '../../models/repository-description';
-import { ConfirmationMessageDescription } from '../../models/confirmation-message-description';
+import { Component, OnDestroy, OnInit } from '@angular/core';
 import { ArtifactsApiHttpClientService } from 'src/app/services/artifacts-api-http-cient-service';
 import { ArtifactDefinition } from 'src/app/models/artifact-definition';
-import { Artifact } from 'src/app/models/artifact';
+import { Artifact, commitSubject } from 'src/app/models/artifact';
 import { ActivatedRoute } from '@angular/router';
-import { catchError, tap, of } from 'rxjs';
+import { catchError, tap, of, Subscription } from 'rxjs';
 
 class ArtifactRow {
   active: boolean = false;
   checked: boolean = false;
+  hovering: boolean = false;
+  /** Its details - the commit message in full, the links, the tags - are shown under the row. */
+  open: boolean = false;
 
   constructor(public artifact: Artifact) {}
 }
@@ -21,8 +20,8 @@ class ArtifactRow {
   templateUrl: './artifacts.component.html',
   styleUrls: ['./artifacts.component.css']
 })
-export class ArtifactsComponent implements OnInit {
-  artifactDefinition!: ArtifactDefinition;
+export class ArtifactsComponent implements OnInit, OnDestroy {
+  artifactDefinition?: ArtifactDefinition;
 
   artifacts: Artifact[] = [];
   artifactsRows: ArtifactRow[] = [];
@@ -37,15 +36,36 @@ export class ArtifactsComponent implements OnInit {
 
   searchTerm: string = '';
 
+  showAddArtifactDialog: boolean = false;
+
+  /**
+   * The artifact the page was opened for (/artifacts/<definition>?artifact=<id>, the link of a run's
+   * details): it is shown with its details open, marked as the current row and scrolled into view.
+   */
+  private focusedArtifactId: number | null = null;
+  private querySubscription: Subscription | null = null;
+
   constructor(private route: ActivatedRoute, private artifactsApiHttpClientService: ArtifactsApiHttpClientService) {}
+
   ngOnInit() {
     let artifactDefinitionId = this.route.snapshot.paramMap.get('artifactDefinitionId');
+
+    this.querySubscription = this.route.queryParamMap.subscribe(params => {
+      const artifactId = Number(params.get('artifact'));
+      this.focusedArtifactId = Number.isInteger(artifactId) && artifactId > 0 ? artifactId : null;
+      this.focusArtifact();
+    });
 
     if (artifactDefinitionId) {
       this.loadArtifactDefinition(+artifactDefinitionId);
       this.loadArtifactsFromDefinition(+artifactDefinitionId);
     }
   }
+
+  ngOnDestroy() {
+    this.querySubscription?.unsubscribe();
+  }
+
   loadArtifactDefinition(artifactDefinitionId: number) {
     this.artifactsApiHttpClientService.getArtifactDefinitionById(artifactDefinitionId).subscribe(
       (data: ArtifactDefinition) => {
@@ -74,6 +94,10 @@ export class ArtifactsComponent implements OnInit {
 
           this.sortDirection = { 'createdAt': 'asc' };
           this.sortTable('createdAt');
+
+          // The list is filtered again, so a search typed while it loaded still holds.
+          this.filterData();
+          this.focusArtifact();
         }
       }),
       catchError((error: any) => {
@@ -83,54 +107,67 @@ export class ArtifactsComponent implements OnInit {
     ).subscribe();
   }
 
-  renderAllRows(): void {
-    // Use setTimeout to ensure DOM has been updated
-    setTimeout(() => {
-      // Get all table rows and update their styles based on current state
-      const tableRows = document.querySelectorAll('#artifactsTable tbody tr#artifact');
-      tableRows.forEach((rowElement, index) => {
-        if (index < this.filteredArtifactsRows.length) {
-          const row = this.filteredArtifactsRows[index];
-          this.updateRowClass(rowElement as HTMLElement, row, false);
-        }
-      });
-    }, 0);
+  /** Opens and marks the artifact the page was asked for, once it is among the loaded rows. */
+  private focusArtifact(): void {
+    const artifactId = this.focusedArtifactId;
+    const row = artifactId === null ? undefined : this.artifactsRows.find(candidate => candidate.artifact.Id === artifactId);
+    if (!row) {
+      return;
+    }
+
+    // A search that hides the artifact would make the link lead nowhere.
+    if (!this.filteredArtifactsRows.includes(row)) {
+      this.searchTerm = '';
+      this.filterData();
+    }
+
+    this.artifactsRows.forEach(other => other.active = false);
+    row.active = true;
+    row.checked = true;
+    row.open = true;
+
+    // After the rows are in the DOM.
+    setTimeout(() => document.getElementById(this.rowId(row))?.scrollIntoView({ block: 'center' }), 0);
   }
 
-  updateRowClass(element: HTMLElement, row: ArtifactRow, isHovering: boolean): void {
-    if (row.checked && row.active) {
-      element.className = isHovering ? 'row-checked-and-active-hovering' : 'row-checked-and-active';
-    } else if (row.checked && !row.active) {
-      element.className = isHovering ? 'row-checked-hovering' : 'row-checked';
-    } else if (!row.checked && row.active) {
-      element.className = isHovering ? 'row-active-hovering' : 'row-active';
-    } else {
-      element.className = isHovering ? 'row-inactive-hovering' : 'row-inactive';
-    }
+  rowId(row: ArtifactRow): string {
+    return `artifact-${row.artifact.Id}`;
+  }
+
+  trackByRow(_index: number, row: ArtifactRow): number {
+    return row.artifact.Id;
+  }
+
+  /** Clicking a row marks it reviewed (checked) and current (active); the class also carries the hover. */
+  rowClass(row: ArtifactRow): string {
+    const state = row.checked && row.active ? 'row-checked-and-active'
+      : row.checked ? 'row-checked'
+      : row.active ? 'row-active'
+      : 'row-inactive';
+    return row.hovering ? `${state}-hovering` : state;
   }
 
   markRowReviewed(row: ArtifactRow, event: MouseEvent): void {
     row.checked = true;
 
-    this.filteredArtifactsRows.forEach(row => row.active = false);
+    this.artifactsRows.forEach(row => row.active = false);
     row.active = true;
-
-    this.renderAllRows();
   }
 
   removeRowFromReviewed(row: ArtifactRow, event: MouseEvent): void {
     row.checked = false;
-    this.filteredArtifactsRows.forEach(row => row.active = false);
-
-    this.renderAllRows();
+    this.artifactsRows.forEach(row => row.active = false);
   }
 
-  onRowMouseOver(row: ArtifactRow, event: MouseEvent): void {
-    this.updateRowClass(event.currentTarget as HTMLElement, row, true);
+  /** Shows or hides the details of an artifact; the click is not a review of the row. */
+  toggleDetails(row: ArtifactRow, event: MouseEvent): void {
+    event.stopPropagation();
+    row.open = !row.open;
   }
 
-  onRowMouseOut(row: ArtifactRow, event: MouseEvent): void {
-    this.updateRowClass(event.currentTarget as HTMLElement, row, false);
+  /** First line of a commit message: what the list has room for. */
+  subjectOf(message: string | null | undefined): string {
+    return commitSubject(message);
   }
 
   sortTable(column: string): void {
@@ -138,7 +175,7 @@ export class ArtifactsComponent implements OnInit {
     const direction: 'asc' | 'desc' = isCurrentSort === 'asc' ? 'desc' : 'asc';
     this.sortDirection = { [column]: direction };
 
-    this.filteredArtifactsRows.sort((a, b) => {
+    const compare = (a: ArtifactRow, b: ArtifactRow): number => {
       let aValue: any;
       let bValue: any;
 
@@ -179,17 +216,19 @@ export class ArtifactsComponent implements OnInit {
 
       if (typeof aValue === 'string') {
         aValue = aValue.toLowerCase();
-        bValue = bValue.toLowerCase();
+        bValue = (bValue ?? '').toString().toLowerCase();
       }
 
       if (aValue < bValue) return direction === 'asc' ? -1 : 1;
       if (aValue > bValue) return direction === 'asc' ? 1 : -1;
       return 0;
-    });
+    };
+
+    // Both lists, so that the order survives a change of the search.
+    this.artifactsRows.sort(compare);
+    this.filteredArtifactsRows.sort(compare);
 
     this.updateSortIndicators(column, direction);
-
-    this.renderAllRows();
   }
 
   updateSortIndicators(activeColumn: string, direction: 'asc' | 'desc'): void {
@@ -219,12 +258,14 @@ export class ArtifactsComponent implements OnInit {
   }
 
   onSearchChange(event: any): void {
-    this.searchTerm = event.target.value.toLowerCase();
+    this.searchTerm = event.target.value;
     this.filterData();
   }
 
   filterData(): void {
-    if (!this.searchTerm.trim()) {
+    const term = this.searchTerm.trim().toLowerCase();
+
+    if (!term) {
       this.filteredArtifactsRows = [...this.artifactsRows];
     } else {
       this.filteredArtifactsRows = this.artifactsRows.filter(row => {
@@ -236,13 +277,47 @@ export class ArtifactsComponent implements OnInit {
           artifact.BuildName || '',
           artifact.Repository || '',
           artifact.Branch || '',
-          artifact.Revision || ''
+          artifact.Revision || '',
+          artifact.CommitMessage || ''
         ].join(' ').toLowerCase();
 
-        return searchableContent.includes(this.searchTerm);
+        return searchableContent.includes(term);
       });
     }
+  }
 
-    this.renderAllRows();
+  addArtifact() {
+    this.showAddArtifactDialog = true;
+  }
+
+  artifactAdded(result: any) {
+    this.showAddArtifactDialog = false;
+
+    this.artifactsApiHttpClientService.addArtifact(
+      result.ArtifactDefinitionId,
+      result.BuildId,
+      result.BuildName,
+      result.Repository,
+      result.Branch,
+      result.Revision,
+      result.WorkItemUrl,
+      result.BuildPageUrl,
+      result.Tags,
+      result.CommitMessage
+    ).subscribe(
+      (data: any) => {
+        if (this.artifactDefinition) {
+          this.loadArtifactsFromDefinition(this.artifactDefinition.Id);
+        }
+        console.log('Artifact added successfully:', data);
+      },
+      (error: any) => {
+        console.error('Error adding artifact:', error);
+      }
+    );
+  }
+
+  artifactDialogClosed() {
+    this.showAddArtifactDialog = false;
   }
 }

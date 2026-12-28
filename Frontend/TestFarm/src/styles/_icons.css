@@ -1,0 +1,88 @@
+/* ==========================================================================
+   Icons — sizing for SVG icons rendered via <app-icon>.
+   The host element carries size and colour; the inner <svg> fills it and
+   inherits currentColor. Prefer a class from here over an inline size.
+   ========================================================================== */
+
+app-icon {
+  display: inline-flex;
+  flex-shrink: 0;
+  line-height: 0;
+}
+
+app-icon > svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+/* Sidebar nav icons */
+.nav-icon {
+  width: 19px;
+  height: 19px;
+  flex-shrink: 0;
+}
+
+/* Island header icon */
+.island-icon {
+  width: 18px;
+  height: 18px;
+  color: var(--tf-accent);
+}
+
+/* Breadcrumb separator chevron */
+.breadcrumb-separator {
+  width: 13px;
+  height: 13px;
+  color: var(--tf-text-disabled);
+  stroke-width: 2.5;
+}
+
+/* Sort-direction arrow in sortable column headers. The components set the
+   inner <svg> inline opacity (0.5 idle, 1 for the sorted column); the rule
+   below is only the pre-interaction default. */
+.icon-sort {
+  width: 11px;
+  height: 11px;
+  margin-left: 0.3rem;
+  vertical-align: -1px;
+}
+
+.icon-sort > svg {
+  opacity: 0.5;
+}
+
+.icon-action {
+  width: 18px;
+  height: 18px;
+}
+
+.icon-btn {
+  width: 16px;
+  height: 16px;
+}
+
+.icon-sm {
+  width: 14px;
+  height: 14px;
+}
+
+.icon-md {
+  width: 18px;
+  height: 18px;
+}
+
+.icon-lg {
+  width: 22px;
+  height: 22px;
+}
+
+/* A column whose order is set from the template: the sorted one shows a chevron,
+   down for ascending ("smallest on top"), flipped for descending. */
+.icon-sort.sorted > svg {
+  opacity: 1;
+}
+
+.icon-sort.descending {
+  transform: rotate(180deg);
+}

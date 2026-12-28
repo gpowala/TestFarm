@@ -12,6 +12,7 @@ const execFileAsync = util.promisify(execFile);
 
 const { appSettings } = require('./appsettings');
 const { Test, TestRun, TestResult, TestResultDiff, Repository } = require('./database');
+const { DEFAULT_BRANCH, isValidBranchName, repositoryConnectionString, redactRepositorySecrets } = require('./tests-repository');
 
 // Diff statuses that represent a mismatch whose ".new" artifact should replace the ".gold" baseline.
 // ("no new file" is intentionally excluded - there is nothing to promote in that case.)
@@ -81,6 +82,7 @@ router.post('/rebaseline', async (req, res) => {
   const authorEmail = (User && User.Email) ? User.Email : 'testfarm@local';
 
   let cloneDir = null;
+  let repository = null;
   const extractDirs = [];
 
   try {
@@ -111,21 +113,51 @@ router.post('/rebaseline', async (req, res) => {
       return;
     }
 
-    const repository = await Repository.findOne({ where: { Name: repositoryName } });
+    repository = await Repository.findOne({ where: { Name: repositoryName } });
     if (!repository) {
       await send({ type: 'error', message: `Repository "${repositoryName}" does not exist.` });
       return;
     }
 
-    await send({ type: 'run-start', repositoryName, total: results.length });
+    // Gold files are promoted on the branch the run was executed from. Pushing them anywhere else (the
+    // default branch in particular) would overwrite that branch's baselines with another branch's output.
+    const testRun = await TestRun.findByPk(testRunId);
+    const branch = (testRun && testRun.Branch) ? testRun.Branch : DEFAULT_BRANCH;
+    if (!isValidBranchName(branch)) {
+      await send({ type: 'error', message: `Tests run #${testRunId} has an unusable branch name: "${branch}".` });
+      return;
+    }
 
-    // Fresh full clone of the default branch so we have the gold files and can push.
+    await send({ type: 'run-start', repositoryName, branch, total: results.length });
+
+    // Fresh full clone of the run's branch so we have the gold files and can push.
     cloneDir = path.join(appSettings.storage.repositories, `rebaseline_${testRunId}_${Date.now()}`);
-    const connectionString = `https://${repository.User}:${repository.Token}@${repository.Url.replace(/^https?:\/\//, '')}`;
+    const connectionString = repositoryConnectionString(repository);
 
-    await send({ type: 'clone', message: `Cloning ${repositoryName}...` });
+    await send({ type: 'clone', message: `Cloning ${repositoryName} (${branch})...` });
     fs.mkdirSync(appSettings.storage.repositories, { recursive: true });
-    await execFileAsync('git', ['clone', connectionString, cloneDir]);
+    try {
+      await execFileAsync('git', ['clone', '--branch', branch, '--single-branch', connectionString, cloneDir]);
+    } catch (e) {
+      if (/Remote branch .* not found/i.test(`${e.stderr || ''}${e.message || ''}`)) {
+        await send({ type: 'error', message: `Branch "${branch}" no longer exists in ${repositoryName} - there is nowhere to push the new baselines.` });
+        return;
+      }
+      throw e;
+    }
+
+    // A commit cannot be pushed to, so baselines are promoted on the current head of the branch. When the
+    // branch has moved since the run, say so: the gold files being replaced may differ from the ones the
+    // run was compared against.
+    if (testRun && testRun.Revision) {
+      const head = (await git(cloneDir, ['rev-parse', 'HEAD'])).stdout.trim();
+      if (head !== testRun.Revision) {
+        await send({
+          type: 'clone',
+          message: `Note: ${branch} has moved since this run (run: ${testRun.Revision.slice(0, 8)}, now: ${head.slice(0, 8)}). Baselines are applied on top of the current branch head.`
+        });
+      }
+    }
     // Author identity used for the rebaseline commit.
     await git(cloneDir, ['config', 'user.name', authorName]);
     await git(cloneDir, ['config', 'user.email', authorEmail]);
@@ -260,13 +292,14 @@ router.post('/rebaseline', async (req, res) => {
     await git(cloneDir, ['commit', '-m', commitMessage, '--author', `${authorName} <${authorEmail}>`]);
 
     await send({ type: 'push', message: 'Pushing to repository...' });
-    await git(cloneDir, ['push']);
+    await git(cloneDir, ['push', 'origin', `HEAD:refs/heads/${branch}`]);
 
-    await send({ type: 'complete', committed: true, filesChanged: totalFilesStaged, message: `Pushed ${totalFilesStaged} rebaselined file(s) to ${repositoryName}.` });
+    await send({ type: 'complete', committed: true, filesChanged: totalFilesStaged, message: `Pushed ${totalFilesStaged} rebaselined file(s) to ${repositoryName} (${branch}).` });
   } catch (error) {
     console.error('Error during rebaseline:', error);
     const detail = (error.stderr && error.stderr.toString()) || error.message || String(error);
-    await send({ type: 'error', message: `Rebaseline failed: ${detail}` });
+    // git echoes the remote URL, credentials included, in its errors.
+    await send({ type: 'error', message: `Rebaseline failed: ${redactRepositorySecrets(detail, repository)}` });
   } finally {
     rmDir(cloneDir);
     extractDirs.forEach(rmDir);

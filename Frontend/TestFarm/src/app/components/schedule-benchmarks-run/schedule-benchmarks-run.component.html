@@ -1,0 +1,155 @@
+<div>
+  <div class="breadcrumb-island">
+      <nav class="breadcrumb">
+          <div class="breadcrumb-item">
+              <a href="#">TestFarm</a>
+          </div>
+          <app-icon name="chevron-right" class="breadcrumb-separator"></app-icon>
+          <div class="breadcrumb-item">
+              <a routerLink="/benchmarks-runs">Benchmarks Runs</a>
+          </div>
+          <app-icon name="chevron-right" class="breadcrumb-separator"></app-icon>
+          <div class="breadcrumb-item active">
+              New run
+          </div>
+      </nav>
+  </div>
+
+  <div class="editor-grid">
+      <div class="island">
+          <div class="island-header">
+              <h3 class="island-title">
+                  <app-icon name="play" class="island-icon"></app-icon>
+                  Benchmarks run
+              </h3>
+          </div>
+
+          <div class="form-field">
+              <label class="form-label" for="benchRepository">Repository <span class="required">*</span></label>
+              <select id="benchRepository" class="tf-select wide" [(ngModel)]="repositoryName" (ngModelChange)="onRepositoryChange()" [disabled]="submitting || !!scheduled">
+                  <option value="" disabled>Choose a repository</option>
+                  <option *ngIf="repositoryName && repositories.length === 0" [value]="repositoryName">{{ repositoryName }}</option>
+                  <option *ngFor="let repository of repositories" [value]="repository.Name">{{ repository.Name }}</option>
+              </select>
+              <div class="form-hint">Benchmarks run on the default branch of their repository.</div>
+          </div>
+
+          <div class="form-field">
+              <label class="form-label" for="benchSuite">Suite <span class="required">*</span></label>
+              <select id="benchSuite" class="tf-select wide" [(ngModel)]="suiteId" (ngModelChange)="onSuiteChange()" [disabled]="!repositoryName || submitting || !!scheduled">
+                  <option [ngValue]="null" disabled>{{ !repositoryName ? 'Choose the repository first' : (suitesLoaded ? (suites.length > 0 ? 'Choose a suite' : 'No benchmarks suite is defined') : 'Reading the suites…') }}</option>
+                  <option *ngFor="let suite of suites" [ngValue]="suite.Id">{{ suite.Name }}</option>
+              </select>
+              <div class="form-hint" *ngIf="repositoryName && suitesLoaded && suites.length === 0">
+                  No benchmarks suite is defined for {{ repositoryName }} yet.
+                  <a class="row-link" routerLink="/suites" [queryParams]="{ kind: 'benchmarks' }">Define or import one</a>.
+              </div>
+          </div>
+
+          <div class="form-field">
+              <label class="form-label" for="benchGrid">Grid <span class="required">*</span></label>
+              <select id="benchGrid" class="tf-select wide" [(ngModel)]="gridName" [disabled]="submitting || !!scheduled">
+                  <option value="" disabled>{{ gridsLoaded ? (grids.length > 0 ? 'Choose a grid' : 'No grid has a host registered') : 'Reading the grids…' }}</option>
+                  <option *ngIf="gridIsUnknown" [value]="gridName">{{ gridName }} (no host registered)</option>
+                  <option *ngFor="let grid of grids" [value]="grid.Name">{{ describeGrid(grid) }}</option>
+              </select>
+          </div>
+
+          <div class="form-field">
+              <span class="form-label">Artifacts</span>
+              <app-artifacts-picker [disabled]="submitting || !!scheduled" (selectedChange)="artifactIds = $event"
+                                    (incompleteChange)="artifactsIncomplete = $event"></app-artifacts-picker>
+              <div class="form-hint">
+                  The builds each host installs before the benchmarks. Without any, they measure whatever the host has installed.
+              </div>
+          </div>
+
+          <div class="form-field">
+              <label class="form-label" for="benchName">Run name <span class="required">*</span></label>
+              <input id="benchName" type="text" class="form-input" [(ngModel)]="name" (input)="onNameInput()" maxlength="200" [disabled]="submitting || !!scheduled"
+                     placeholder="What the run is listed under">
+          </div>
+
+          <div class="form-field">
+              <label class="form-label" for="benchTeams">Teams notification</label>
+              <input id="benchTeams" type="url" class="form-input" [(ngModel)]="teamsNotificationUrl" maxlength="1000" [disabled]="submitting || !!scheduled"
+                     placeholder="Webhook address of the channel to tell when the run finishes">
+          </div>
+
+          <div *ngIf="submitError" class="notice notice-error" role="alert">{{ submitError }}</div>
+
+          <div *ngIf="scheduled as run" class="notice notice-log" role="status">
+              <strong>Run #{{ run.Id }} is scheduled.</strong>
+              {{ run.failedRegistrations!.length === 1 ? 'One benchmark' : run.failedRegistrations!.length + ' benchmarks' }} of the suite could not be queued:
+              <ul class="problem-list">
+                  <li *ngFor="let problem of run.failedRegistrations">{{ problem.path }} <span class="problem-reason">{{ problem.error }}</span></li>
+              </ul>
+          </div>
+
+          <div class="editor-actions" *ngIf="!scheduled">
+              <span class="editor-actions-hint" *ngIf="scheduleHint && !submitting">{{ scheduleHint }}</span>
+              <button class="btn btn-secondary" (click)="cancel()" [disabled]="submitting">Cancel</button>
+              <button class="btn btn-primary" (click)="schedule()" [disabled]="!canSchedule">
+                  <app-icon class="icon-btn" name="play"></app-icon>
+                  {{ submitting ? 'Scheduling…' : 'Schedule run' }}
+              </button>
+          </div>
+          <div class="editor-actions" *ngIf="scheduled as run">
+              <a class="btn btn-secondary" routerLink="/benchmarks-runs">All runs</a>
+              <a class="btn btn-primary" [routerLink]="['/benchmarks-run-results', run.Id]">Open the run</a>
+          </div>
+      </div>
+
+      <!-- The benchmarks the run will consist of -->
+      <div class="island">
+          <div class="island-header">
+              <h3 class="island-title">
+                  <app-icon name="benchmark" class="island-icon"></app-icon>
+                  Benchmarks of the suite
+              </h3>
+              <a *ngIf="selectedSuite as suite" class="row-link" [routerLink]="['/suites', suite.Id]">Edit the suite</a>
+          </div>
+
+          <div class="empty-state compact" *ngIf="!selectedSuite && !contentLoading">
+              {{ !repositoryName ? 'Choose a repository and a suite to see its benchmarks.' : 'Choose a suite to see the benchmarks it selects.' }}
+          </div>
+
+          <div class="empty-state" *ngIf="contentLoading" role="status">
+              <span class="spinner spinner-lg"></span>
+              <span>Reading the benchmarks of the repository…</span>
+              <span class="empty-state-note">The first time a commit is read can take a while; after that it is instant.</span>
+          </div>
+
+          <div class="notice notice-error with-action" *ngIf="contentError && !contentLoading" role="alert">
+              <span>{{ contentError }}</span>
+              <button class="btn btn-secondary" (click)="retryContent()">Try again</button>
+          </div>
+
+          <ng-container *ngIf="preview as list">
+              <div class="tests-summary" [class.none]="list.matched.length === 0">
+                  <span class="tests-summary-count">{{ list.matched.length }}</span>
+                  <span>
+                      of {{ list.total }} {{ list.total === 1 ? 'benchmark' : 'benchmarks' }} on
+                      <span class="mono">{{ list.branch }}</span> at <span class="mono" [title]="'Commit ' + list.revision">{{ list.revision | slice:0:8 }}</span>
+                  </span>
+              </div>
+
+              <div class="notice notice-log" *ngIf="list.matched.length === 0">
+                  The suite selects no benchmark, so there is nothing to run.
+              </div>
+
+              <div class="tests-list" *ngIf="list.matched.length > 0">
+                  <div class="tests-list-item" *ngFor="let benchmark of list.matched">
+                      <div class="tests-list-main">
+                          <span class="tests-list-path">{{ benchmark.path }}</span>
+                          <span class="test-problem" *ngIf="benchmark.problems.length > 0" [title]="'This benchmark can not be queued: ' + benchmark.problems.join('; ')">
+                              <app-icon class="icon-md" name="warning-sm"></app-icon>
+                          </span>
+                      </div>
+                      <span class="tests-list-note" *ngIf="benchmark.name" [title]="benchmark.name">{{ benchmark.name }}</span>
+                  </div>
+              </div>
+          </ng-container>
+      </div>
+  </div>
+</div>

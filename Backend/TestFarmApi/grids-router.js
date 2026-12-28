@@ -1,4 +1,7 @@
 const { sequelize, Grid, Host } = require('./database');
+const { recoverJobsOfRestartedHost } = require('./tests-completion');
+const { normalizeMaxParallelTests, heldJobsOfHosts } = require('./parallel-tests');
+const { normalizeAgentFeatures } = require('./run-preparations');
 const express = require('express');
 const router = express.Router();
 
@@ -30,6 +33,9 @@ const router = express.Router();
  *                 type: integer
  *               RAM:
  *                 type: integer
+ *               MaxParallelTests:
+ *                 type: integer
+ *                 description: How many tests of one run the host may execute at once (default 1)
  *     responses:
  *       201:
  *         description: Created
@@ -43,6 +49,12 @@ const router = express.Router();
 router.post('/register-host', async (req, res) => {
     try {
       const { GridName, Type, Hostname, Cores, RAM } = req.body;
+
+      // How many tests of one run the agent may execute at once, as it is configured. An agent that
+      // predates this says nothing and keeps running one test at a time.
+      const maxParallelTests = normalizeMaxParallelTests(req.body.MaxParallelTests);
+      // What the agent can do beyond tests and benchmarks ('prepare': take part in a client-server run).
+      const agentFeatures = normalizeAgentFeatures(req.body.AgentFeatures);
   
       let grid = await Grid.findOne({ where: { Name: GridName } });
       if (!grid) {
@@ -63,12 +75,31 @@ router.post('/register-host', async (req, res) => {
           Hostname: Hostname,
           Cores: Cores,
           RAM: RAM,
+          MaxParallelTests: maxParallelTests,
+          AgentFeatures: agentFeatures,
           CreationTimestamp: new Date(),
           LastUpdateTimestamp: new Date()
         });
+      } else if (host.MaxParallelTests !== maxParallelTests || (host.AgentFeatures || null) !== agentFeatures) {
+        // The agent's configuration was changed, or the agent was updated, and it restarted: the row of
+        // a host that never unregistered (it crashed, or the machine was switched off) must not keep
+        // what the old agent said.
+        host.MaxParallelTests = maxParallelTests;
+        host.AgentFeatures = agentFeatures;
+        await host.save();
       }
       
-      // console.log(host);
+      // An agent registers when it starts, so whatever this host was doing before is lost: the process that
+      // would have reported the result is gone. Close the test it was running and give back the job it had
+      // only reserved. Registration itself must never fail because of this.
+      try {
+        const recovered = await recoverJobsOfRestartedHost(Hostname, GridName);
+        if (recovered.closedTests > 0 || recovered.requeuedJobs > 0) {
+          console.log(`Host ${Hostname} registered again: closed ${recovered.closedTests} test(s) it was running, requeued ${recovered.requeuedJobs} job(s) it had reserved.`);
+        }
+      } catch (recoveryError) {
+        console.error(`Error recovering jobs of host ${Hostname}:`, recoveryError);
+      }
 
       res.status(201).json(host);
     } catch (error) {
@@ -210,8 +241,15 @@ router.post('/register-host', async (req, res) => {
           as: 'Hosts'
         }]
       });
-  
-      res.status(200).json(grids);
+
+      // Each host with how many jobs it holds right now (RunningJobs), beside how many tests it may
+      // execute at once (MaxParallelTests).
+      const heldJobs = await heldJobsOfHosts(grids.flatMap(grid => grid.Hosts.map(host => host.Hostname)));
+
+      res.status(200).json(grids.map(grid => ({
+        ...grid.toJSON(),
+        Hosts: grid.Hosts.map(host => ({ ...host.toJSON(), RunningJobs: heldJobs.get(host.Hostname) || 0 }))
+      })));
     } catch (error) {
       console.error('Error fetching grids with hosts:', error);
       res.status(500).json({ error: 'Internal Server Error' });
@@ -248,6 +286,12 @@ router.post('/register-host', async (req, res) => {
    *           type: integer
    *         RAM:
    *           type: integer
+   *         MaxParallelTests:
+   *           type: integer
+   *           description: How many tests of one run the host may execute at once
+   *         RunningJobs:
+   *           type: integer
+   *           description: How many jobs the host holds right now (in the list of grids)
    *         CreationTimestamp:
    *           type: string
    *           format: date-time

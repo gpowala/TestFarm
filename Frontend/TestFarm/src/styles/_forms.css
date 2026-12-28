@@ -1,0 +1,818 @@
+/* ==========================================================================
+   Forms, dialogs, dropdown menus, tags.
+   ========================================================================== */
+
+/* ---- Text fields --------------------------------------------------------- */
+.form-input,
+.form-textarea,
+.search-input,
+.tf-select,
+.filter-select {
+  width: 100%;
+  height: var(--tf-control-h);
+  padding: 0 0.8rem;
+  background: var(--tf-surface-2);
+  border: 1px solid var(--tf-border-strong);
+  border-radius: var(--tf-radius-md);
+  color: var(--tf-text);
+  font-size: var(--tf-fs-sm);
+  transition: border-color 0.15s ease, box-shadow 0.15s ease, background 0.15s ease;
+}
+
+.form-input::placeholder,
+.form-textarea::placeholder,
+.search-input::placeholder {
+  color: var(--tf-text-3);
+}
+
+.form-input:hover,
+.form-textarea:hover,
+.search-input:hover,
+.tf-select:hover,
+.filter-select:hover {
+  border-color: var(--tf-text-3);
+}
+
+.form-input:focus,
+.form-textarea:focus,
+.search-input:focus,
+.tf-select:focus,
+.filter-select:focus {
+  outline: none;
+  border-color: var(--tf-accent);
+  box-shadow: 0 0 0 3px var(--tf-accent-ring);
+}
+
+.form-textarea {
+  height: auto;
+  min-height: 132px;
+  padding: 0.65rem 0.8rem;
+  resize: vertical;
+  font-family: var(--tf-font-mono);
+  font-size: var(--tf-fs-xs);
+  line-height: 1.6;
+}
+
+/* Search field: magnifier drawn with a mask so it follows the text colour */
+.search-field {
+  position: relative;
+}
+
+.search-field::before {
+  content: '';
+  position: absolute;
+  left: 0.75rem;
+  top: 50%;
+  width: 15px;
+  height: 15px;
+  transform: translateY(-50%);
+  background: var(--tf-text-3);
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='m20 20-3.5-3.5'/%3E%3C/svg%3E") center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='m20 20-3.5-3.5'/%3E%3C/svg%3E") center / contain no-repeat;
+  pointer-events: none;
+}
+
+.search-field .search-input {
+  padding-left: 2.2rem;
+}
+
+select.tf-select,
+select.filter-select {
+  width: auto;
+  min-width: 140px;
+  padding-right: 2rem;
+  cursor: pointer;
+  appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%237c829c' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 0.65rem center;
+  background-size: 14px;
+}
+
+select option {
+  background: var(--tf-surface-raised);
+  color: var(--tf-text);
+}
+
+input[type="checkbox"],
+input[type="radio"] {
+  width: 15px;
+  height: 15px;
+  accent-color: var(--tf-accent-solid);
+  cursor: pointer;
+  vertical-align: middle;
+}
+
+/* ---- Form layout --------------------------------------------------------- */
+.form-field {
+  margin-bottom: 1.15rem;
+}
+
+.form-field:last-child {
+  margin-bottom: 0;
+}
+
+.form-label {
+  display: block;
+  margin-bottom: 0.4rem;
+  color: var(--tf-text-2);
+  font-size: var(--tf-fs-sm);
+  font-weight: 500;
+}
+
+.required {
+  color: var(--tf-fail);
+}
+
+.form-input-error,
+.form-input-error:hover {
+  border-color: var(--tf-fail);
+}
+
+.form-input-error:focus {
+  border-color: var(--tf-fail);
+  box-shadow: 0 0 0 3px var(--tf-fail-soft);
+}
+
+.form-error {
+  margin-top: 0.35rem;
+  color: var(--tf-fail);
+  font-size: var(--tf-fs-xs);
+  font-weight: 500;
+}
+
+.form-hint {
+  margin-top: 0.35rem;
+  color: var(--tf-text-3);
+  font-size: var(--tf-fs-xs);
+  line-height: 1.5;
+}
+
+/* A select that takes the width of its field instead of its content */
+select.tf-select.wide {
+  width: 100%;
+}
+
+/* A textarea for a sentence or two of prose, not for a script */
+.form-textarea.prose {
+  height: auto;
+  min-height: 64px;
+  padding-top: 0.55rem;
+  padding-bottom: 0.55rem;
+  font-family: inherit;
+  font-size: var(--tf-fs-sm);
+  line-height: 1.5;
+}
+
+/* ---- Editor pages -------------------------------------------------------- */
+/* A page that defines one thing (a suite, a run, a group): the form on the left,
+   what it amounts to on the right; one column when there is no room for both. */
+.editor-grid {
+  display: grid;
+  grid-template-columns: minmax(380px, 5fr) minmax(360px, 6fr);
+  gap: 1.25rem;
+  align-items: start;
+}
+
+@media (max-width: 1100px) {
+  .editor-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.editor-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.6rem;
+  margin-top: 1.25rem;
+}
+
+/* Why the main action is not available yet, at the far end from it */
+.editor-actions-hint {
+  margin-right: auto;
+  color: var(--tf-text-3);
+  font-size: var(--tf-fs-xs);
+}
+
+.editor-grid .form-field + .notice {
+  margin-top: 1rem;
+}
+
+/* Input with a trailing icon button (show / hide secret) */
+.password-input-container {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.password-input {
+  padding-right: 2.5rem;
+}
+
+.toggle-password-btn {
+  position: absolute;
+  right: 4px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border: none;
+  border-radius: var(--tf-radius-sm);
+  background: none;
+  color: var(--tf-text-3);
+  cursor: pointer;
+  transition: color 0.15s ease, background 0.15s ease;
+}
+
+.toggle-password-btn:hover {
+  background: var(--tf-surface-3);
+  color: var(--tf-text);
+}
+
+.toggle-password-btn app-icon {
+  width: 16px;
+  height: 16px;
+}
+
+/* ---- Tags ---------------------------------------------------------------- */
+.tag-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  height: 22px;
+  padding: 0 0.5rem;
+  background: var(--tf-surface-3);
+  border-radius: var(--tf-radius-sm);
+  color: var(--tf-text-2);
+  font-size: var(--tf-fs-xs);
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.tags-container {
+  padding: 0.6rem;
+  background: var(--tf-surface-2);
+  border: 1px solid var(--tf-border-strong);
+  border-radius: var(--tf-radius-md);
+}
+
+.tags-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin-bottom: 0.6rem;
+}
+
+.tags-list:empty {
+  display: none;
+}
+
+.tag-remove {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-right: -0.2rem;
+  padding: 2px;
+  border: none;
+  border-radius: 50%;
+  background: none;
+  color: var(--tf-text-3);
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.tag-remove:hover {
+  background: var(--tf-fail-soft);
+  color: var(--tf-fail);
+}
+
+.tag-input-container {
+  display: flex;
+  gap: 0.5rem;
+  align-items: stretch;
+}
+
+.tag-input {
+  flex: 1;
+  background: var(--tf-surface-1);
+}
+
+.add-tag-btn {
+  height: var(--tf-control-h);
+  padding: 0 0.85rem;
+  background: var(--tf-surface-1);
+  border: 1px solid var(--tf-border-strong);
+  border-radius: var(--tf-radius-md);
+  color: var(--tf-text);
+  font-size: var(--tf-fs-xs);
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.add-tag-btn:hover:not(:disabled) {
+  background: var(--tf-surface-3);
+  border-color: var(--tf-text-3);
+}
+
+.add-tag-btn:disabled {
+  color: var(--tf-text-disabled);
+  cursor: not-allowed;
+}
+
+/* ---- Choice list -----------------------------------------------------------
+   Radio options that each need a line of explanation:
+
+     <label class="choice">
+       <input type="radio" …>
+       <span><span class="choice-title">…</span><span class="choice-hint">…</span></span>
+     </label>                                                                  */
+.choice {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.65rem;
+  padding: 0.65rem 0.8rem;
+  border: 1px solid var(--tf-border);
+  border-radius: var(--tf-radius-md);
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.choice + .choice {
+  margin-top: 0.5rem;
+}
+
+.choice:hover {
+  border-color: var(--tf-border-strong);
+}
+
+.choice:has(input:checked) {
+  border-color: var(--tf-accent-solid);
+  background: var(--tf-accent-soft);
+}
+
+.choice:has(input:focus-visible) {
+  box-shadow: 0 0 0 3px var(--tf-accent-ring);
+}
+
+.choice input {
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+.choice-title,
+.choice-hint {
+  display: block;
+}
+
+.choice-title {
+  color: var(--tf-text);
+  font-size: var(--tf-fs-sm);
+  font-weight: 500;
+}
+
+.choice-hint {
+  margin-top: 0.15rem;
+  color: var(--tf-text-3);
+  font-size: var(--tf-fs-xs);
+  line-height: 1.5;
+}
+
+/* A choice that carries a field of its own (a select for "another branch"): the text column takes the
+   width, so the field can fill it */
+.choice-body {
+  flex: 1;
+  min-width: 0;
+}
+
+.choice-body select.tf-select {
+  display: block;
+  margin: 0.4rem 0 0.25rem;
+}
+
+/* The sentence a dialog opens with: what is about to happen */
+.dialog-lead {
+  margin: 0 0 1rem;
+  color: var(--tf-text-2);
+  font-size: var(--tf-fs-sm);
+  line-height: 1.55;
+}
+
+/* ---- Dialogs ------------------------------------------------------------- */
+.dialog-overlay,
+.confirmation-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1.5rem;
+  background: var(--tf-overlay);
+  backdrop-filter: blur(6px);
+  animation: tf-fade-in 0.15s ease-out;
+}
+
+.dialog-container,
+.confirmation-dialog {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: 640px;
+  max-height: calc(100vh - 3rem);
+  overflow: hidden;
+  background: var(--tf-surface-1);
+  border: 1px solid var(--tf-border-strong);
+  border-radius: var(--tf-radius-xl);
+  box-shadow: inset 0 1px 0 var(--tf-highlight), var(--tf-shadow-2);
+  animation: tf-dialog-in 0.2s var(--tf-ease);
+}
+
+.confirmation-dialog {
+  max-width: 460px;
+}
+
+.dialog-container.dialog-large {
+  max-width: 980px;
+}
+
+.confirmation-dialog.wide {
+  max-width: 640px;
+}
+
+.dialog-header,
+.confirmation-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 1.1rem 1.1rem 1.1rem 1.5rem;
+  border-bottom: 1px solid var(--tf-border);
+}
+
+.dialog-title,
+.confirmation-header h3 {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  margin: 0;
+  color: var(--tf-text);
+  font-size: var(--tf-fs-lg);
+  font-weight: 650;
+  letter-spacing: -0.02em;
+}
+
+.dialog-title app-icon {
+  width: 20px;
+  height: 20px;
+  color: var(--tf-accent);
+}
+
+.dialog-subtitle {
+  margin-top: 0.2rem;
+  color: var(--tf-text-3);
+  font-size: var(--tf-fs-sm);
+}
+
+.close-btn,
+.close-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 32px;
+  height: 32px;
+  border: none;
+  border-radius: var(--tf-radius-md);
+  background: none;
+  color: var(--tf-text-3);
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.close-btn:hover,
+.close-button:hover {
+  background: var(--tf-surface-3);
+  color: var(--tf-text);
+}
+
+.close-btn:disabled,
+.close-button:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.close-btn app-icon,
+.close-button app-icon {
+  width: 18px;
+  height: 18px;
+}
+
+.dialog-content {
+  flex: 1;
+  padding: 1.5rem;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+
+.dialog-actions,
+.confirmation-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.6rem;
+  padding: 1rem 1.5rem;
+  border-top: 1px solid var(--tf-border);
+  background: var(--tf-surface-2);
+}
+
+/* Why the main action of a dialog is not available yet, said beside it */
+.dialog-actions-note {
+  align-self: center;
+  margin-right: auto;
+  color: var(--tf-text-3);
+  font-size: var(--tf-fs-xs);
+}
+
+.confirmation-body {
+  padding: 1.5rem;
+  text-align: center;
+}
+
+.confirmation-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 48px;
+  height: 48px;
+  margin-bottom: 1rem;
+  border-radius: 50%;
+  background: var(--tf-run-soft);
+  color: var(--tf-run);
+}
+
+.confirmation-icon app-icon {
+  width: 22px;
+  height: 22px;
+}
+
+.confirmation-message {
+  margin: 0;
+  color: var(--tf-text);
+  font-size: var(--tf-fs-base);
+  line-height: 1.5;
+}
+
+@keyframes tf-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes tf-dialog-in {
+  from { opacity: 0; transform: translateY(8px) scale(0.985); }
+  to { opacity: 1; transform: none; }
+}
+
+/* ---- Dropdown menus ------------------------------------------------------
+   Toolbar filters, column pickers, row menus. Trigger looks like a secondary
+   button; the menu is a raised sheet.                                        */
+.tf-dropdown {
+  position: relative;
+  display: inline-block;
+}
+
+.tf-dropdown-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  height: var(--tf-control-h);
+  padding: 0 0.8rem;
+  background: var(--tf-surface-2);
+  border: 1px solid var(--tf-border-strong);
+  border-radius: var(--tf-radius-md);
+  box-shadow: inset 0 1px 0 var(--tf-highlight);
+  color: var(--tf-text);
+  font-size: var(--tf-fs-sm);
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease, box-shadow 0.15s ease;
+}
+
+.tf-dropdown-trigger:hover {
+  background: var(--tf-surface-3);
+  border-color: var(--tf-text-3);
+}
+
+.tf-dropdown-trigger.active,
+.tf-dropdown-trigger:focus-visible {
+  outline: none;
+  border-color: var(--tf-accent);
+  box-shadow: 0 0 0 3px var(--tf-accent-ring);
+}
+
+.tf-dropdown-trigger app-icon {
+  width: 14px;
+  height: 14px;
+  color: var(--tf-text-3);
+}
+
+/* Used like a <select> (label + chevron): keeps a stable width while the
+   chosen label changes. */
+.tf-dropdown-trigger.as-select {
+  min-width: 150px;
+  justify-content: space-between;
+}
+
+.tf-dropdown-trigger.compact {
+  height: 28px;
+  min-width: 56px;
+  padding: 0 0.5rem;
+}
+
+.tf-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 1000;
+  width: max-content;
+  min-width: 100%;
+  max-height: 320px;
+  padding: 4px;
+  overflow-y: auto;
+  background: var(--tf-surface-raised);
+  border: 1px solid var(--tf-border-strong);
+  border-radius: 10px;
+  box-shadow: var(--tf-shadow-2);
+  text-align: left;
+  animation: tf-menu-in 0.12s var(--tf-ease);
+}
+
+@keyframes tf-menu-in {
+  from { opacity: 0; transform: translateY(-4px); }
+  to { opacity: 1; transform: none; }
+}
+
+.tf-menu-header {
+  padding: 0.45rem 0.6rem 0.3rem;
+  color: var(--tf-text-3);
+  font-size: var(--tf-fs-2xs);
+  font-weight: 600;
+}
+
+.tf-menu-item,
+.tf-menu-check {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  width: 100%;
+  min-height: 32px;
+  padding: 0 0.6rem;
+  border: none;
+  border-radius: var(--tf-radius-sm);
+  background: transparent;
+  color: var(--tf-text);
+  font-size: var(--tf-fs-sm);
+  font-weight: 450;
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 0.1s ease, color 0.1s ease;
+}
+
+.tf-menu-item:hover:not(:disabled),
+.tf-menu-check:hover {
+  background: var(--tf-accent-soft);
+  color: var(--tf-accent);
+}
+
+.tf-menu-item.danger:hover:not(:disabled) {
+  background: var(--tf-fail-soft);
+  color: var(--tf-fail);
+}
+
+.tf-menu-item:disabled {
+  color: var(--tf-text-disabled);
+  cursor: not-allowed;
+}
+
+.tf-menu-item app-icon {
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+  color: var(--tf-text-3);
+}
+
+.tf-menu-item:hover:not(:disabled) app-icon {
+  color: inherit;
+}
+
+/* Secret field with a show/hide button inside it */
+.password-input-container {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.password-input-container .form-input {
+  padding-right: 2.6rem;
+}
+
+.toggle-password-btn {
+  position: absolute;
+  right: 0.35rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--tf-radius-sm);
+  background: transparent;
+  color: var(--tf-text-3);
+  cursor: pointer;
+}
+
+.toggle-password-btn:hover {
+  background: var(--tf-surface-3);
+  color: var(--tf-text);
+}
+
+.toggle-password-btn app-icon {
+  width: 16px;
+  height: 16px;
+}
+
+.dialog-subtitle {
+  flex-basis: 100%;
+  margin-top: 0.15rem;
+  color: var(--tf-text-3);
+  font-size: var(--tf-fs-sm);
+  font-weight: 400;
+}
+
+/* Line between the "All" row and the options of a checklist menu (<app-multi-select>) */
+.tf-menu-divider {
+  height: 1px;
+  margin: 4px 0;
+  background: var(--tf-border);
+}
+
+.tf-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 0.3rem;
+  border-radius: 999px;
+  background: var(--tf-accent-solid);
+  color: var(--tf-accent-on);
+  font-size: var(--tf-fs-2xs);
+  font-weight: 700;
+}
+
+@media (max-width: 768px) {
+  .dialog-overlay,
+  .confirmation-overlay {
+    padding: 0.75rem;
+  }
+
+  .dialog-actions {
+    flex-direction: column-reverse;
+  }
+}
+
+/* ---- Check field -------------------------------------------------------------
+   A yes/no setting of a form that needs a sentence of explanation:
+
+     <label class="check-field">
+       <input type="checkbox" …>
+       <span><span class="check-field-title">…</span><span class="form-hint">…</span></span>
+     </label>                                                                  */
+.check-field {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.65rem;
+  cursor: pointer;
+}
+
+.check-field input {
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+.check-field-title {
+  display: block;
+  color: var(--tf-text);
+  font-size: var(--tf-fs-sm);
+  font-weight: 500;
+}
+
+.check-field .form-hint {
+  display: block;
+  margin-top: 0.15rem;
+}

@@ -1,0 +1,127 @@
+<div>
+  <div class="breadcrumb-island">
+      <nav class="breadcrumb">
+          <div class="breadcrumb-item">
+              <a href="#">TestFarm</a>
+          </div>
+          <app-icon name="chevron-right" class="breadcrumb-separator"></app-icon>
+          <div class="breadcrumb-item">
+              <a routerLink="/group-runs">Group Runs</a>
+          </div>
+          <app-icon name="chevron-right" class="breadcrumb-separator"></app-icon>
+          <div class="breadcrumb-item active">
+              New group run
+          </div>
+      </nav>
+  </div>
+
+  <div class="editor-grid">
+      <div class="island">
+          <div class="island-header">
+              <h3 class="island-title">
+                  <app-icon name="play" class="island-icon"></app-icon>
+                  Group run
+              </h3>
+          </div>
+
+          <div *ngIf="groupsError" class="notice notice-error" role="alert">{{ groupsError }}</div>
+
+          <div class="form-field">
+              <label class="form-label" for="runGroup">Group <span class="required">*</span></label>
+              <select id="runGroup" class="tf-select wide" [(ngModel)]="groupId" (ngModelChange)="onGroupChange()" [disabled]="submitting || !!scheduled">
+                  <option [ngValue]="null" disabled>{{ groupsLoaded ? (groups.length > 0 ? 'Choose a group' : 'No group is defined yet') : 'Reading the groups…' }}</option>
+                  <option *ngFor="let group of groups" [ngValue]="group.Id">{{ group.Name }}</option>
+              </select>
+              <div class="form-hint" *ngIf="selectedGroup?.Description as description">{{ description }}</div>
+          </div>
+
+          <!-- A group does not say which state of the tests to run: that is chosen per repository, per run -->
+          <div class="form-field" *ngIf="repositories.length > 0">
+              <span class="form-label">Tests {{ repositories.length === 1 ? 'branch' : 'branches' }}</span>
+              <div class="branch-rows">
+                  <div class="branch-row" *ngFor="let repository of repositories">
+                      <span class="branch-repository" [title]="repository.name">{{ repository.name }}</span>
+                      <select class="tf-select branch-select" [(ngModel)]="repository.branch" (ngModelChange)="onBranchChange()" [disabled]="submitting || !!scheduled"
+                              [attr.aria-label]="'Tests branch of ' + repository.name">
+                          <option [ngValue]="null">Default branch{{ repository.defaultBranch ? ' (' + repository.defaultBranch + ')' : '' }}</option>
+                          <option *ngFor="let branch of repository.branches" [ngValue]="branch.name">{{ branch.name }}</option>
+                      </select>
+                  </div>
+              </div>
+              <div class="form-hint" *ngIf="hasBenchmarks">The benchmarks suites of the group run on the default branch of their repository.</div>
+          </div>
+          <div class="form-field" *ngIf="repositories.length === 0 && hasBenchmarks">
+              <span class="form-label">Branch</span>
+              <div class="form-hint">Benchmarks run on the default branch of their repository; there is no branch to choose.</div>
+          </div>
+
+          <div class="form-field">
+              <span class="form-label">Artifacts</span>
+              <app-artifacts-picker [disabled]="submitting || !!scheduled" (selectedChange)="onArtifactsChange($event)"
+                                    (incompleteChange)="artifactsIncomplete = $event"></app-artifacts-picker>
+              <div class="form-hint">
+                  The builds every run of the group installs first. Without any, the runs use whatever the hosts have installed.
+              </div>
+          </div>
+
+          <div class="form-field">
+              <label class="form-label" for="groupRunName">Run name <span class="required">*</span></label>
+              <input id="groupRunName" type="text" class="form-input" [(ngModel)]="name" (input)="onNameInput()" maxlength="150" [disabled]="submitting || !!scheduled"
+                     placeholder="What the group run is listed under">
+              <div class="form-hint">Each run of a suite is named after it: "{{ name.trim() || 'name' }} / suite".</div>
+          </div>
+
+          <div class="form-field">
+              <label class="form-label" for="groupRunTeams">Teams notification</label>
+              <input id="groupRunTeams" type="url" class="form-input" [(ngModel)]="teamsNotificationUrl" maxlength="1000" [disabled]="submitting || !!scheduled"
+                     placeholder="Webhook address of the channel to tell when the whole group has finished">
+          </div>
+
+          <div *ngIf="submitError" class="notice notice-error" role="alert">
+              {{ submitError }}
+              <ul class="problem-list" *ngIf="problems.length > 0">
+                  <li *ngFor="let problem of problems"><strong>{{ problem.suiteName ?? 'Suite #' + problem.suiteId }}</strong> <span class="problem-reason">{{ problem.error }}</span></li>
+              </ul>
+          </div>
+
+          <div *ngIf="scheduled as run" class="notice notice-log" role="status">
+              <strong>Group run #{{ run.Id }} is scheduled with {{ run.Runs.length }} of its {{ run.Runs.length + run.failedRuns.length }} suites.</strong>
+              Left out:
+              <ul class="problem-list">
+                  <li *ngFor="let problem of run.failedRuns">{{ problem.suiteName }} <span class="problem-reason">{{ problem.error }}</span></li>
+              </ul>
+          </div>
+
+          <div class="editor-actions" *ngIf="!scheduled">
+              <span class="editor-actions-hint" *ngIf="scheduleHint && !submitting">{{ scheduleHint }}</span>
+              <button class="btn btn-secondary" (click)="cancel()" [disabled]="submitting">Cancel</button>
+              <button class="btn btn-primary" (click)="schedule()" [disabled]="!canSchedule">
+                  <app-icon class="icon-btn" name="play"></app-icon>
+                  {{ submitting ? 'Scheduling…' : 'Run the group' }}
+              </button>
+          </div>
+          <div class="editor-actions" *ngIf="scheduled as run">
+              <a class="btn btn-secondary" routerLink="/group-runs">All group runs</a>
+              <a class="btn btn-primary" [routerLink]="['/group-runs', run.Id]">Open the group run</a>
+          </div>
+      </div>
+
+      <!-- What the run will consist of, on the chosen branches -->
+      <div class="island">
+          <div class="island-header">
+              <h3 class="island-title">
+                  <app-icon name="flask" class="island-icon"></app-icon>
+                  What will run
+              </h3>
+              <a *ngIf="selectedGroup as group" class="row-link" [routerLink]="['/groups', group.Id]">Edit the group</a>
+          </div>
+
+          <div class="empty-state compact" *ngIf="!selectedGroup">
+              Choose a group to see its suites and grids.
+          </div>
+
+          <app-group-plan *ngIf="selectedGroup" [entries]="planEntries" [suites]="suites" [suitesLoaded]="suitesLoaded" [grids]="grids" [branches]="planBranches"
+                          (blockedChange)="planBlocked = $event" (loadingChange)="planLoading = $event"></app-group-plan>
+      </div>
+  </div>
+</div>

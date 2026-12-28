@@ -1,389 +1,133 @@
-.runs-container {
-    margin: 0 10px 0 10px
-}
+/* Tables, dialogs, the donut and the progress meter are shared styles
+   (src/styles/). Page-unique: the rebaseline progress list and the list of
+   tests in the rerun dialog. */
 
-.runs-header {
-    margin: 20px 0 20px 0;
-    font-size: x-large;
-    color: rgb(70,78,178);
-
-    text-decoration: underline;
-    text-decoration-color: rgb(255,75,130);
-    text-decoration-thickness: 3px;
-}
-
-
-.row-checked-and-active {
-  background: linear-gradient(315deg, rgba(108, 123, 138, 0.15) 0%, rgba(108, 123, 138, 0.10) 100%);
-}
-
-.row-checked {
-  background: linear-gradient(315deg, rgba(108, 123, 138, 0.06) 0%, rgba(108, 123, 138, 0.03) 100%);
-}
-
-.row-active {
-  background: linear-gradient(315deg, rgba(108, 123, 138, 0.10) 0%, rgba(108, 123, 138, 0.06) 100%);
-}
-
-.row-inactive {
-  background: 'transparent'
-}
-
-.row-checked-and-active-hovering {
-  background: linear-gradient(315deg, rgba(108, 123, 138, 0.20) 0%, rgba(108, 123, 138, 0.15) 100%);
-}
-
-.row-checked-hovering {
-  background: linear-gradient(315deg, rgba(108, 123, 138, 0.10) 0%, rgba(108, 123, 138, 0.06) 100%);
-}
-
-.row-active-hovering {
-  background: linear-gradient(180deg, rgba(108, 123, 138, 0.15) 0%, rgba(108, 123, 138, 0.10) 100%);
-}
-
-.row-inactive-hovering {
-  background: linear-gradient(180deg, rgba(213, 94, 0, 0.005) 0%, rgba(213, 94, 0, 0.03) 100%);
-  /* box-shadow: 3px 3px 10px rgba(0, 0, 0, 0.1); */
-}
-
-.cell {
-  padding: 0.5rem; font-weight: 500; color: #2c3e50; text-align: center;
-}
-
-.row-link {
-  text-decoration: none;
-  color: #d55e00;
-}
-
-.row-link:hover {
-  text-decoration: underline;
-}
-
-.action-item {
-  display: inline-block;
-  margin: 0 10px;
-}
-
-.row-action-link {
-  display: inline-flex;
+/* A test's name followed by its tags, wrapping together */
+.name-with-tags {
+  display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  justify-content: center;
-  width: 30px;
-  height: 30px;
-  color: #6c757d;
-  text-decoration: none;
-  transition: all 0.3s ease;
+  gap: 0.3rem 0.3rem;
 }
 
-.row-action-link:hover {
-  color: #d55e00;
+/* The name stands a little apart from what follows it */
+.name-with-tags > span:first-child {
+  margin-right: 0.15rem;
 }
 
-.column {
-  padding: 1rem; font-weight: 600; color: #2c3e50; cursor: pointer; user-select: none; transition: all 0.2s ease; position: relative; text-align: center;
+.name-with-tags .tag-chip {
+  font-weight: 500;
 }
 
-.column-sortable {
-  padding: 1rem; font-weight: 600; color: #2c3e50; cursor: pointer; user-select: none; transition: all 0.2s ease; position: relative; text-align: center;
+.rerun-list {
+  max-height: 200px;
+  margin-bottom: 1.15rem;
+  overflow-y: auto;
+  border: 1px solid var(--tf-border);
+  border-radius: var(--tf-radius-md);
+  background: var(--tf-surface-inset);
 }
 
-.column-sortable:hover {
-  color: #d55e00;
-  box-shadow: inset 0 -3px 0 rgba(213, 94, 0, 0.3);
+.rerun-item {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.5rem 0.9rem;
+  border-bottom: 1px solid var(--tf-border);
 }
 
-.column.fit-content {
-  white-space: nowrap; width: 1%;
+.rerun-item:last-child {
+  border-bottom: none;
 }
 
-.column-sortable.fit-content {
-  white-space: nowrap;
-  width: 1%;
+.rerun-name {
+  color: var(--tf-text);
+  font-size: var(--tf-fs-sm);
+  font-weight: 600;
+  overflow-wrap: anywhere;
 }
 
-/* .builds-container {
-  margin: 0 10px 0 10px
+.rerun-path {
+  color: var(--tf-text-3);
+  font-family: var(--tf-font-mono);
+  font-size: var(--tf-fs-xs);
+  text-align: right;
+  overflow-wrap: anywhere;
 }
 
-.builds-header {
-  margin: 20px 0 20px 0;
-  font-size: x-large;
-  color: rgb(70,78,178);
-
-  text-decoration: underline;
-  text-decoration-color: rgb(255,75,130);
-  text-decoration-thickness: 3px;
+.rerun-list + .notice,
+.notice + .form-field,
+.form-field + .notice {
+  margin-top: 0.9rem;
 }
 
-.add-build-form {
-  margin-top: 20px;
-  margin-bottom: 20px;
+.notice + .form-field {
+  margin-top: 1.15rem;
+}
+
+.notice-list {
+  margin: 0.5rem 0 0;
+  padding-left: 1.1rem;
+  font-weight: 400;
+}
+
+.rebaseline-list {
+  max-height: 320px;
+  overflow-y: auto;
+  border: 1px solid var(--tf-border);
+  border-radius: var(--tf-radius-md);
+  background: var(--tf-surface-inset);
+}
+
+.rebaseline-item {
   display: flex;
   align-items: flex-start;
+  gap: 0.75rem;
+  padding: 0.6rem 0.9rem;
+  border-bottom: 1px solid var(--tf-border);
 }
 
-.form-fields-container {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  flex-wrap: nowrap;
-  margin: 10px 0 10px 0;
+.rebaseline-item:last-child {
+  border-bottom: none;
 }
 
-.form-field {
+.rebaseline-state {
+  flex-shrink: 0;
+  display: inline-flex;
+  margin-top: 2px;
+}
+
+.rebaseline-text {
   flex: 1;
   min-width: 0;
 }
 
-.form-field label {
-  display: block;
-  font-size: 11px;
-  color: #666;
-  margin-bottom: 2px;
-  padding-left: 4px;
-}
-
-.form-field input {
-  height: 36px;
-  width: 100%;
-  padding: 0 12px;
-  border: 1px solid #ccc;
-  border-radius: 2px;
-  font-size: 14px;
-  box-sizing: border-box;
-}
-
-.mat-mdc-button {
-  min-width: 0px !important;
-}
-
-button[mat-raised-button] {
-  height: 36px;
-  padding: 0 16px;
-  align-self: flex-end;
-  box-shadow: none;
-
-  margin-right: 10px;
-}
-
-button[mat-raised-button]:active {
-  box-shadow: none !important;
-
-  margin-right: 10px;
-}
-
-.mat-mdc-button>.mat-icon {
-  margin-right: 0;
-}
-
-.mat-mdc-standard-chip {
-  margin-left: 4px !important;
-} */
-
-/* Confirmation Dialog Styles */
-.confirmation-overlay {
-  position: fixed;
-  top: 0;
-  left: 0;
-  width: 100vw;
-  height: 100vh;
-  background: rgba(0, 0, 0, 0.5);
-  backdrop-filter: blur(4px);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  z-index: 1000;
-  animation: fadeIn 0.2s ease-out;
-}
-
-.confirmation-dialog {
-  background: linear-gradient(315deg, #ffffff 0%, #f8f9fa 100%);
-  border-radius: 16px;
-  box-shadow: 0 20px 40px rgba(0, 0, 0, 0.15),
-              inset 0 1px 0 rgba(255, 255, 255, 0.9),
-              inset 1px 0 0 rgba(255, 255, 255, 0.7),
-              inset 0 -1px 0 rgba(0, 0, 0, 0.05),
-              inset -1px 0 0 rgba(0, 0, 0, 0.05);
-  border: 1px solid #e9ecef;
-  max-width: 480px;
-  width: 90vw;
-  padding: 0;
-  animation: slideIn 0.3s ease-out;
-  overflow: hidden;
-}
-
-.confirmation-header {
-  padding: 1.5rem 2rem 1rem 2rem;
-  border-bottom: 1px solid #e9ecef;
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  background: linear-gradient(315deg, #f8f9fa 0%, #ffffff 100%);
-}
-
-.confirmation-header h3 {
-  margin: 0;
-  color: #2c3e50;
-  font-size: 1.25rem;
+.rebaseline-name {
+  color: var(--tf-text);
+  font-size: var(--tf-fs-sm);
   font-weight: 600;
+  overflow-wrap: anywhere;
 }
 
-.close-button {
-  background: none;
-  border: none;
-  padding: 0.5rem;
-  cursor: pointer;
-  color: #6c757d;
-  border-radius: 8px;
-  transition: all 0.2s ease;
-  display: flex;
-  align-items: center;
-  justify-content: center;
+.rebaseline-detail {
+  color: var(--tf-text-3);
+  font-size: var(--tf-fs-xs);
+  overflow-wrap: anywhere;
 }
 
-.close-button:hover {
-  background: rgba(108, 117, 125, 0.1);
-  color: #2c3e50;
+.rebaseline-list + .notice,
+.notice + .notice {
+  margin-top: 0.9rem;
 }
 
-.confirmation-body {
-  padding: 2rem;
-  text-align: center;
+/* Under the builds of the rerun dialog: whether they are still the builds of this run */
+.rerun-builds-hint {
+  margin-top: 0.55rem;
 }
 
-.confirmation-icon {
-  margin-bottom: 1.5rem;
-  color: #ff6b35;
-}
-
-.confirmation-message {
-  color: #2c3e50;
-  font-size: 1rem;
-  line-height: 1.5;
-  margin: 0;
-}
-
-.confirmation-actions {
-  padding: 1rem 2rem 2rem 2rem;
-  display: flex;
-  gap: 1rem;
-  justify-content: flex-end;
-}
-
-/* .btn {
-  padding: 0.75rem 1.5rem;
-  border: none;
-  border-radius: 8px;
-  font-size: 0.875rem;
-  font-weight: 500;
-  cursor: pointer;
-  transition: all 0.2s ease;
-  min-width: 100px;
-}
-
-.btn-cancel {
-  background: linear-gradient(315deg, #f8f9fa 0%, #e9ecef 100%);
-  color: #6c757d;
-  border: 1px solid #dee2e6;
-}
-
-.btn-cancel:hover {
-  background: linear-gradient(315deg, #e9ecef 0%, #dee2e6 100%);
-  color: #2c3e50;
-  transform: translateY(-1px);
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
-}
-
-.btn-confirm {
-  background: linear-gradient(315deg, #dc3545 0%, #c82333 100%);
-  color: white;
-  border: 1px solid #dc3545;
-}
-
-.btn-confirm:hover {
-  background: linear-gradient(315deg, #c82333 0%, #bd2130 100%);
-  transform: translateY(-1px);
-  box-shadow: 0 4px 12px rgba(220, 53, 69, 0.3);
-} */
-
-@keyframes fadeIn {
-  from {
-    opacity: 0;
-  }
-  to {
-    opacity: 1;
-  }
-}
-
-@keyframes slideIn {
-  from {
-    opacity: 0;
-    transform: translateY(-20px) scale(0.95);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0) scale(1);
-  }
-}
-
-/* Progress Bar Styles */
-.progress-bar-container {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 2px;
-  min-width: 80px;
-  padding: 0.15rem 0.25rem;
-}
-
-.progress-bar-wrapper {
-  position: relative;
-  width: 100%;
-  height: 10px;
-  border-radius: 5px;
-  background: linear-gradient(to right, #ff6b6b 0%, #ffb347 25%, #ffd93d 50%, #9ed36a 75%, #6bcf6b 100%);
-  overflow: visible;
-}
-
-.progress-bar-indicator {
-  position: absolute;
-  top: 50%;
-  transform: translate(-50%, -50%);
-  width: 2px;
-  height: 14px;
-  background: #333;
-  border: none;
-  border-radius: 0;
-  z-index: 1;
-}
-
-.progress-bar-labels {
-  display: flex;
-  justify-content: space-between;
-  width: 100%;
-  font-size: 0.6rem;
-  color: #6c757d;
-  font-weight: 500;
-}
-
-.progress-bar-tooltip {
-  font-size: 0.65rem;
-  color: #495057;
-  font-weight: 600;
-  margin-top: 1px;
-}
-
-/* Rebaseline progress spinner */
-.rebaseline-spinner {
-  display: inline-block;
-  width: 16px;
-  height: 16px;
-  border: 2px solid #cfd8dc;
-  border-top-color: #2196f3;
-  border-radius: 50%;
-  animation: rebaseline-spin 0.8s linear infinite;
-}
-
-@keyframes rebaseline-spin {
-  to { transform: rotate(360deg); }
+/* Why an installation of a client-server run failed, beside its status */
+.preparation-reason {
+  font-size: var(--tf-fs-xs);
+  overflow-wrap: anywhere;
 }

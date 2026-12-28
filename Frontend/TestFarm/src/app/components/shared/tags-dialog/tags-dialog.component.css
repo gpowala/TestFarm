@@ -1,0 +1,46 @@
+/* The dialog shell, chips and the tag input are shared styles (src/styles/_forms.css).
+   Dialog-unique: the states of a chip while a change is being prepared. */
+
+/* A tag marked to be taken off: still there to be un-marked, visibly on its way out */
+.tag-removed {
+  background: var(--tf-fail-soft);
+  color: var(--tf-fail);
+  text-decoration: line-through;
+}
+
+.tag-removed .tag-remove {
+  text-decoration: none;
+}
+
+/* A tag about to be added */
+.tag-added {
+  background: var(--tf-accent-soft);
+  color: var(--tf-accent);
+}
+
+/* "3 of 5": only some of the selected tests carry the tag */
+.tag-share {
+  color: var(--tf-text-3);
+  font-weight: 400;
+}
+
+.tags-none,
+.tags-hint {
+  color: var(--tf-text-3);
+  font-size: var(--tf-fs-xs);
+}
+
+.tags-hint {
+  margin-top: 0.4rem;
+}
+
+.notice + .form-field,
+.form-field + .notice {
+  margin-top: 0.9rem;
+}
+
+.notice-list {
+  margin: 0.5rem 0 0;
+  padding-left: 1.1rem;
+  font-weight: 400;
+}

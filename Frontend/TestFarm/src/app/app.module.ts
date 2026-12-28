@@ -24,6 +24,29 @@ import { BenchmarksRunResultsComponent } from './components/benchmarks-run-resul
 import { TestHistoryComponent } from './components/test-history/test-history.component';
 import { ConsoleOutputToHtmlPipe } from './pipes/console-output-to-html-pipe';
 import { RepositoriesComponent } from './components/repositories/repositories.component';
+import { RepositoryTestsComponent } from './components/repository-tests/repository-tests.component';
+import { SuitesComponent } from './components/suites/suites.component';
+import { SuiteEditorComponent } from './components/suite-editor/suite-editor.component';
+import { ScheduleRunComponent } from './components/schedule-run/schedule-run.component';
+import { ArtifactsPickerComponent } from './components/shared/artifacts-picker/artifacts-picker.component';
+import { GroupPlanComponent } from './components/shared/group-plan/group-plan.component';
+import { GroupEditorComponent } from './components/group-editor/group-editor.component';
+import { ScheduleGroupRunComponent } from './components/schedule-group-run/schedule-group-run.component';
+import { GroupRunComponent } from './components/group-run/group-run.component';
+import { GroupRunsComponent } from './components/group-runs/group-runs.component';
+import { RunKindComponent } from './components/shared/run-kind/run-kind.component';
+import { GroupRunChipComponent } from './components/shared/group-run-chip/group-run-chip.component';
+import { RunPriorityToggleComponent } from './components/shared/run-priority-toggle/run-priority-toggle.component';
+import { RunHiddenToggleComponent } from './components/shared/run-hidden-toggle/run-hidden-toggle.component';
+import { ArtifactLinksComponent } from './components/shared/artifact-links/artifact-links.component';
+import { PopoverHostComponent } from './components/shared/popover-host/popover-host.component';
+import { NoteMarkComponent } from './components/shared/note-mark/note-mark.component';
+import { NoteDialogComponent } from './components/shared/note-dialog/note-dialog.component';
+import { WorkItemChipsComponent } from './components/shared/work-item-chips/work-item-chips.component';
+import { WorkItemsDialogComponent } from './components/shared/work-items-dialog/work-items-dialog.component';
+import { IntegrationsDialogComponent } from './components/integrations-dialog/integrations-dialog.component';
+import { TestHistoryPageComponent } from './components/test-history-page/test-history-page.component';
+import { ScheduleBenchmarksRunComponent } from './components/schedule-benchmarks-run/schedule-benchmarks-run.component';
 import { MatDialogModule } from '@angular/material/dialog';
 import { MatInputModule } from '@angular/material/input';
 import { MatFormFieldModule } from '@angular/material/form-field';
@@ -42,6 +65,12 @@ import { LoginComponent } from './components/auth/login/login.component';
 import { RegisterComponent } from './components/auth/register/register.component';
 import { ConfirmEmailComponent } from './components/auth/confirm-email/confirm-email.component';
 import { UserProfileComponent } from './components/user-profile/user-profile.component';
+import { IconComponent } from './components/shared/icon/icon.component';
+import { BrandComponent } from './components/shared/brand/brand.component';
+import { MultiSelectComponent } from './components/shared/multi-select/multi-select.component';
+import { SuiteLabelComponent } from './components/shared/suite-label/suite-label.component';
+import { TagsDialogComponent } from './components/shared/tags-dialog/tags-dialog.component';
+import { StatusDonutComponent } from './charts/status-donut.component';
 
 @NgModule({  declarations: [
     AppComponent,
@@ -58,6 +87,29 @@ import { UserProfileComponent } from './components/user-profile/user-profile.com
     TestHistoryComponent,
     ConsoleOutputToHtmlPipe,
     RepositoriesComponent,
+    RepositoryTestsComponent,
+    SuitesComponent,
+    SuiteEditorComponent,
+    ScheduleRunComponent,
+    ArtifactsPickerComponent,
+    GroupPlanComponent,
+    GroupEditorComponent,
+    ScheduleGroupRunComponent,
+    GroupRunComponent,
+    GroupRunsComponent,
+    RunKindComponent,
+    GroupRunChipComponent,
+    RunPriorityToggleComponent,
+    RunHiddenToggleComponent,
+    ArtifactLinksComponent,
+    PopoverHostComponent,
+    NoteMarkComponent,
+    NoteDialogComponent,
+    WorkItemChipsComponent,
+    WorkItemsDialogComponent,
+    IntegrationsDialogComponent,
+    TestHistoryPageComponent,
+    ScheduleBenchmarksRunComponent,
     AddArtifactDialogComponent,
     EditArtifactDefinitionDialogComponent,
     AddArtifactDefinitionDialogComponent,
@@ -68,7 +120,13 @@ import { UserProfileComponent } from './components/user-profile/user-profile.com
     LoginComponent,
     RegisterComponent,
     ConfirmEmailComponent,
-    UserProfileComponent
+    UserProfileComponent,
+    IconComponent,
+    BrandComponent,
+    MultiSelectComponent,
+    SuiteLabelComponent,
+    TagsDialogComponent,
+    StatusDonutComponent
   ],
   imports: [
     BrowserModule,

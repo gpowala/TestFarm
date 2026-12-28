@@ -1,18 +1,26 @@
 import * as pako from 'pako';
 
-import { Component, OnInit, AfterViewInit, ElementRef, ViewChild, OnDestroy } from '@angular/core';
-import { ActivatedRoute } from '@angular/router';
+import { Component, OnInit, OnDestroy, HostListener } from '@angular/core';
+import { ActivatedRoute, Router } from '@angular/router';
 import { TestsRunResultDescription } from '../../models/tests-run-result-description';
 import { TestsApiHttpClientService } from '../../services/tests-api-http-cient-service';
-import { catchError, retry, tap, throwError, of } from 'rxjs';
+import { catchError, retry, tap, throwError, of, Subscription } from 'rxjs';
 import { TestsRunResultDiffDescription } from 'src/app/models/tests-run-result-diff-description';
-import { TestsRunDetailsDescription } from 'src/app/models/tests-run-details-description';
-import { Chart, ChartConfiguration, registerables } from 'chart.js';
-import { Artifact } from 'src/app/models/artifact';
+import { RunPreparation, TestsRunDetailsDescription } from 'src/app/models/tests-run-details-description';
+import { StatusSegment } from 'src/app/charts';
 import { AuthService } from 'src/app/services/auth.service';
 import { RebaselineProgressEvent } from 'src/app/models/rebaseline-progress-event';
+import { ChangeTagsResponse } from 'src/app/models/test-tags';
+import { TagsDialogTest } from '../shared/tags-dialog/tags-dialog.component';
+import { RunPriority } from 'src/app/models/run-priority';
+import { Note } from 'src/app/models/note';
+import { WorkItemLink } from 'src/app/models/work-item';
+import { RepositoryBranch } from 'src/app/models/repository-tests';
+import { RepositoriesApiHttpClientService } from 'src/app/services/repositories-api-http-cient-service';
 
-Chart.register(...registerables);
+
+/** How often a client-server run is read again while its hosts are installing. */
+const PREPARATION_REFRESH_MS = 5000;
 
 class TestsRunResultDescriptionRow {
   active: boolean = false;
@@ -41,9 +49,7 @@ class RebaselineItemProgress {
   templateUrl: './tests-run-results.component.html',
   styleUrls: ['./tests-run-results.component.css']
 })
-export class TestsRunResultsComponent implements OnInit, AfterViewInit, OnDestroy {
-  @ViewChild('resultsChart', { static: false }) statusChartRef!: ElementRef<HTMLCanvasElement>;
-
+export class TestsRunResultsComponent implements OnInit, OnDestroy {
   testsRunId: string | null = null;
 
   testsRunDetails: TestsRunDetailsDescription | null = null;
@@ -57,8 +63,8 @@ export class TestsRunResultsComponent implements OnInit, AfterViewInit, OnDestro
 
   searchTerm: string = '';
 
-  statusChart: Chart | null = null;
-  private viewInitialized = false;
+  /** Tests by state, for the ring in the Results island (first one is the headline). */
+  statusSegments: StatusSegment[] = [];
 
   showColumnSelector: boolean = false;
   columnVisibility = {
@@ -75,6 +81,9 @@ export class TestsRunResultsComponent implements OnInit, AfterViewInit, OnDestro
   // Confirmation dialog properties
   showConfirmationDialog: boolean = false;
   confirmationMessage: string = '';
+
+  /** Why the last change of priority did not happen. */
+  priorityError: string = '';
 
   // Statistics dialog properties
   showStatisticsDialog: boolean = false;
@@ -97,41 +106,94 @@ export class TestsRunResultsComponent implements OnInit, AfterViewInit, OnDestro
   rebaselineSummary: string = '';
   private rebaselineSubscription: any = null;
 
+  // Rerun dialog
+  showRerunDialog: boolean = false;
+  /** Rows that will run again: the selection, with child tests replaced by their parent, each test once. */
+  rerunRows: TestsRunResultDescriptionRow[] = [];
+  /** Selected tests left out because they have not finished in this run. */
+  rerunSkippedPending: number = 0;
+  /** True when a selected child test was replaced by its parent. */
+  rerunReplacedChildren: boolean = false;
+  /** Which sources the tests run on: the commit of this run, the head of its branch, or another branch. */
+  rerunRevision: 'same' | 'latest' | 'branch' = 'same';
+  /** The other branch, when that is what was chosen. */
+  rerunBranch: string | null = null;
+  /** The branches of the tests repository other than this run's; read when the dialog opens. */
+  rerunBranches: RepositoryBranch[] = [];
+  rerunBranchesState: 'loading' | 'ready' | 'failed' = 'loading';
+  /** The builds chosen in the dialog; null until the picker has said what it holds. */
+  rerunArtifactIds: number[] | null = null;
+  rerunArtifactsIncomplete: boolean = false;
+  rerunName: string = '';
+  rerunInProgress: boolean = false;
+  rerunErrorMessage: string | null = null;
+  /** Tests the backend refused, with the reason for each. */
+  rerunProblems: { path: string; error?: string; name?: string }[] = [];
+
+  // Tags dialog
+  showTagsDialog: boolean = false;
+  tagsDialogTests: TagsDialogTest[] = [];
+  /** Selected rows left out of the tags dialog because they are child tests. */
+  tagsDialogSkippedChildren: number = 0;
+
+  private routeSubscription: Subscription | null = null;
+  private rerunBranchesSubscription: Subscription | null = null;
+  /** Reads the run again while hosts of a client-server run are still installing. */
+  private preparationTimer: ReturnType<typeof setTimeout> | null = null;
+
   constructor(
     private route: ActivatedRoute,
+    private router: Router,
     private testsApiHttpClientService: TestsApiHttpClientService,
+    private repositoriesApiHttpClientService: RepositoriesApiHttpClientService,
     private authService: AuthService
   ) {}
 
   ngOnInit() {
-    this.testsRunId = this.route.snapshot.paramMap.get('testsRunId');
-    console.log('Fetched testsRunId:', this.testsRunId);
-
     this.loadColumnVisibilityPreferences();
-    this.fetchTestsRunDetailsData();
-    this.fetchTestsRunResultsData();
+
+    // One instance of this component serves every run: following a link from a run to its rerun (or
+    // back) only changes the route parameter, so the page is loaded from the parameter stream and not
+    // from a snapshot taken once.
+    this.routeSubscription = this.route.paramMap.subscribe(params => {
+      this.testsRunId = params.get('testsRunId');
+
+      this.resetRunState();
+      this.fetchTestsRunDetailsData();
+      this.fetchTestsRunResultsData();
+    });
   }
 
-  ngAfterViewInit() {
-    this.viewInitialized = true;
-    console.log('View initialized, statusChartRef:', this.statusChartRef);
+  /** Clears everything that belongs to the run that was shown before. */
+  private resetRunState(): void {
+    this.testsRunDetails = null;
+    this.testsRunResults = [];
+    this.testsRunResultsRows = [];
+    this.filteredTestsRunResultsRows = [];
+    this.statusSegments = [];
+    this.searchTerm = '';
+    this.priorityError = '';
+    this.stopWatchingPreparation();
 
-    // Use setTimeout to ensure the view is fully rendered
-    setTimeout(() => {
-      if (this.testsRunDetails) {
-        this.createStatusChart(this.testsRunDetails);
-      }
-    }, 0);
+    this.showActionsMenu = false;
+    this.showColumnSelector = false;
+    this.showStatisticsDialog = false;
+    this.showSuiteStatisticsDialog = false;
+    this.showRerunDialog = false;
+    this.showTagsDialog = false;
   }
 
   ngOnDestroy() {
-    if (this.statusChart) {
-      this.statusChart.destroy();
+    if (this.routeSubscription) {
+      this.routeSubscription.unsubscribe();
+      this.routeSubscription = null;
     }
     if (this.rebaselineSubscription) {
       this.rebaselineSubscription.unsubscribe();
       this.rebaselineSubscription = null;
     }
+    this.rerunBranchesSubscription?.unsubscribe();
+    this.stopWatchingPreparation();
   }
 
   private unpackResults(results: TestsRunResultDescription[]): TestsRunResultDescription[] | null {
@@ -196,15 +258,27 @@ export class TestsRunResultsComponent implements OnInit, AfterViewInit, OnDestro
     if (this.testsRunId) {
       this.testsApiHttpClientService.getTestsRunDetails(this.testsRunId).subscribe(
         (data: TestsRunDetailsDescription) => {
+          const wasPreparing = this.preparing;
           this.testsRunDetails = data;
           console.log('Fetched tests run details:', this.testsRunDetails);
 
-          // Only create chart if view is initialized, with a small delay to ensure DOM is ready
-          if (this.viewInitialized) {
-            setTimeout(() => {
-              this.createStatusChart(data);
-            }, 100);
+          // A client-server run that is being prepared changes without anybody touching the page: read
+          // it again in a few seconds, and once the last host is done read its tests too - they are in
+          // the queue now, or were closed because an installation failed.
+          this.stopWatchingPreparation();
+          if (this.preparing) {
+            this.preparationTimer = setTimeout(() => this.fetchTestsRunDetailsData(), PREPARATION_REFRESH_MS);
+          } else if (wasPreparing) {
+            this.fetchTestsRunResultsData();
           }
+
+          this.statusSegments = [
+            { label: 'Passed', status: 'pass', value: data.PassedTests },
+            { label: 'Failed', status: 'fail', value: data.FailedTests },
+            { label: 'Errored', status: 'error', value: data.ErrorTests ?? 0 },
+            { label: 'Running', status: 'run', value: data.RunningTests },
+            { label: 'Queued', status: 'queue', value: data.QueuedTests }
+          ];
         },
         (error: any) => {
           console.error('Error fetching tests run details data:', error);
@@ -213,124 +287,75 @@ export class TestsRunResultsComponent implements OnInit, AfterViewInit, OnDestro
     }
   }
 
-  private createStatusChart(testsRunDetails: TestsRunDetailsDescription) {
-    if (!testsRunDetails) {
-      console.log('No test run details available for chart creation.');
-      return;
-    }
+  // --- client-server runs -------------------------------------------------------
 
-    console.log('Attempting to create chart, statusChartRef:', this.statusChartRef);
-
-    if (!this.statusChartRef || !this.statusChartRef.nativeElement) {
-      console.log('Canvas element not found via ViewChild, trying direct DOM access as fallback...');
-
-      // Fallback to direct DOM access
-      const ctx = document.querySelector('canvas[data-chart="results"]') as HTMLCanvasElement;
-      if (!ctx) {
-        console.error('No canvas element found for chart creation - neither ViewChild nor DOM query worked');
-        return;
-      }
-
-      console.log('Using fallback canvas element');
-      this.createChartWithContext(ctx, testsRunDetails);
-      return;
-    }
-
-    const ctx = this.statusChartRef.nativeElement;
-    console.log('Creating status chart with ViewChild canvas, data:', testsRunDetails);
-    this.createChartWithContext(ctx, testsRunDetails);
+  /** Whether this run installs servers on one grid and runs its tests on the clients of another. */
+  get clientServer(): boolean {
+    return this.testsRunDetails?.Topology === 'client-server';
   }
 
-  private createChartWithContext(ctx: HTMLCanvasElement, testsRunDetails: TestsRunDetailsDescription) {
-    const testCounts = [
-      testsRunDetails.PassedTests,
-      testsRunDetails.FailedTests,
-      testsRunDetails.RunningTests,
-      testsRunDetails.QueuedTests,
-      0
-    ];
+  get preparations(): RunPreparation[] {
+    return this.testsRunDetails?.Preparations ?? [];
+  }
 
-    const data = {
-      labels: [
-        `Passed (${testsRunDetails.PassedTests})`,
-        `Failed (${testsRunDetails.FailedTests})`,
-        `Running (${testsRunDetails.RunningTests})`,
-        `Queued (${testsRunDetails.QueuedTests})`,
-        `Total (${testsRunDetails.PassedTests + testsRunDetails.FailedTests + testsRunDetails.RunningTests + testsRunDetails.QueuedTests})`
-      ],
-      datasets: [{
-        data: testCounts,
-        backgroundColor: [
-          '#4caf50', // Green for passed
-          '#f44336', // Red for failed
-          '#ff9800', // Orange for running
-          '#2196f3', // Blue for queued
-          '#ffffff00' // Transparent for total
-        ],
-        // borderColor: '#ffffff',
-        // borderWidth: 3,
-        cutout: '60%',
-        hoverOffset: 8,
-        // hoverBorderWidth: 4
-      }]
-    };
+  /** True while a host has not finished installing: the tests of the run are still waiting for it. */
+  get preparing(): boolean {
+    return this.clientServer && this.preparations.some(preparation => preparation.Status === 'queued' || preparation.Status === 'installing');
+  }
 
-    const config: ChartConfiguration<'doughnut'> = {
-      type: 'doughnut',
-      data: data,
-      options: {
-        responsive: true,
-        maintainAspectRatio: false,
-        plugins: {
-          legend: {
-            display: true,
-            position: 'right',
-            labels: {
-              padding: 15,
-              usePointStyle: true,
-              pointStyle: 'circle',
-              font: {
-                size: 13,
-                weight: 500
-              }
-            }
-          },
-          tooltip: {
-            backgroundColor: 'rgba(0, 0, 0, 0.8)',
-            titleColor: '#ffffff',
-            bodyColor: '#ffffff',
-            borderColor: '#ffffff',
-            borderWidth: 1,
-            cornerRadius: 8,
-            displayColors: true,
-            callbacks: {
-              label: (context) => {
-                const label = context.label || '';
-                const value = context.parsed;
-                const total = this.testsRunDetails!.TotalTests;
-                const percentage = total > 0 ? ((value / total) * 100).toFixed(1) : '0';
-                return `${label}: ${value} tests (${percentage}%)`;
-              }
-            }
-          }
-        },
-        elements: {
-          arc: {
-            borderRadius: 4
-          }
-        },
-        layout: {
-          padding: {
-            top: 20,
-            bottom: 20,
-            left: 10,
-            right: 10
-          }
-        }
-      }
-    };
+  private stopWatchingPreparation(): void {
+    if (this.preparationTimer !== null) {
+      clearTimeout(this.preparationTimer);
+      this.preparationTimer = null;
+    }
+  }
 
-    this.statusChart = new Chart(ctx, config);
+  /** Where the preparation of the run stands, in a line. */
+  get preparationSummary(): string {
+    const all = this.preparations;
+    const failed = all.filter(preparation => preparation.Status === 'failed');
+
+    if (failed.length > 0) {
+      return `Installation failed on ${failed.map(preparation => preparation.Hostname).join(', ')}; the tests were not run.`;
+    }
+    if (this.preparing) {
+      const done = all.filter(preparation => preparation.Status === 'ready').length;
+      return `${done} of ${all.length} hosts ready. The tests start when all of them are; this updates every few seconds.`;
+    }
+    if (all.some(preparation => preparation.Status === 'canceled')) {
+      return 'The run was cancelled before every host had installed.';
+    }
+    return all.some(preparation => preparation.Role === 'server' && preparation.Status === 'ready')
+      ? 'Every host is ready. The servers stay with the run until it has ended.'
+      : 'Every host was ready; the servers were released when the run ended.';
+  }
+
+  /** What a host's installation is called. A server that is ready is serving the run. */
+  preparationStatusWord(preparation: RunPreparation): string {
+    return preparation.Role === 'server' && preparation.Status === 'ready' ? 'serving' : preparation.Status;
+  }
+
+  /** The status colour of an installation, from the ones every status of the app uses. */
+  preparationStatusClass(preparation: RunPreparation): string {
+    switch (preparation.Status) {
+      case 'installing': return 'running';
+      case 'ready': return 'passed';
+      case 'failed': return 'failed';
+      case 'released': return 'completed';
+      case 'canceled': return 'canceled';
+      default: return 'queued';
+    }
+  }
+
+  preparationStatusHint(preparation: RunPreparation): string | null {
+    switch (preparation.Status) {
+      case 'queued': return 'Waiting for the host to take it';
+      case 'installing': return 'The host is installing its builds';
+      case 'ready': return preparation.Role === 'server' ? 'Installed; the host stays with the run until it has ended' : 'Installed';
+      case 'released': return 'Served the run until it ended';
+      case 'canceled': return 'Never installed: the run ended first';
+      default: return null;
+    }
   }
 
   downloadTempDirArchive(testResultId: number) {
@@ -483,10 +508,16 @@ export class TestsRunResultsComponent implements OnInit, AfterViewInit, OnDestro
       this.filteredTestsRunResultsRows = this.testsRunResultsRows.filter(row => {
         const testsRun = row.result;
 
-        // Search across all relevant fields
+        // Search across all relevant fields: what the test is, and what people and the farm attached to it
         const searchableContent = [
           testsRun.TestPath || '',
           testsRun.TestName || '',
+          ...(testsRun.TestTags || []),
+          testsRun.Status || '',
+          testsRun.FailureHash || '',
+          testsRun.TestNote?.Text || '',
+          testsRun.Note?.Text || '',
+          ...(testsRun.TestWorkItems || []).map(item => `${item.Label} ${item.Title || ''}`)
         ].join(' ').toLowerCase();
 
         return searchableContent.includes(this.searchTerm);
@@ -518,15 +549,11 @@ export class TestsRunResultsComponent implements OnInit, AfterViewInit, OnDestro
 
     const total = result.Diffs.length;
     const passed = result.Diffs.filter(diff => diff.Status === 'passed' || diff.Status === 'pass').length;
-    const percentage = Math.round((passed / total) * 100);
+    // Rounding must not claim "all" or "none" when that is not the case
+    const exact = (passed / total) * 100;
+    const percentage = passed === total ? 100 : passed === 0 ? 0 : Math.min(99, Math.max(1, Math.round(exact)));
 
     return { percentage, passed, total };
-  }
-
-  getProgressGradient(percentage: number): string {
-    // Creates a gradient from red (0%) through yellow (50%) to green (100%)
-    // The indicator position is based on the percentage
-    return `linear-gradient(to right, #ff6b6b 0%, #ffd93d 50%, #6bcf6b 100%)`;
   }
 
 
@@ -578,8 +605,18 @@ export class TestsRunResultsComponent implements OnInit, AfterViewInit, OnDestro
     );
   }
 
-  getArtifactNames(artifacts: Artifact[]): string {
-    return artifacts.map(artifact => artifact.BuildName).join(', ');
+  /** The "!" beside the run's name changed the priority. */
+  onPriorityChanged(priority: RunPriority): void {
+    this.priorityError = '';
+    if (this.testsRunDetails) {
+      this.testsRunDetails = { ...this.testsRunDetails, Priority: priority };
+    }
+  }
+
+  /** The backend refused the change - usually because the run ended in the meantime: show it as it is now. */
+  onPriorityRefused(reason: string): void {
+    this.priorityError = reason;
+    this.fetchTestsRunDetailsData();
   }
 
   testsRunningOrQueued(): boolean {
@@ -668,6 +705,264 @@ export class TestsRunResultsComponent implements OnInit, AfterViewInit, OnDestro
 
   toggleActionsMenu(): void {
     this.showActionsMenu = !this.showActionsMenu;
+    this.showColumnSelector = false;
+  }
+
+  @HostListener('document:click', ['$event'])
+  onDocumentClick(event: MouseEvent): void {
+    const target = event.target as HTMLElement;
+    if (!target.closest('.tf-dropdown')) {
+      this.showActionsMenu = false;
+      this.showColumnSelector = false;
+    }
+  }
+
+  // --- Tags -------------------------------------------------------------------
+
+  /** Opens the tags dialog for the selected rows (Actions menu) or for one row (its Tags action). */
+  openTagsDialog(rows: TestsRunResultDescriptionRow[] = this.selectedRows): void {
+    this.showActionsMenu = false;
+
+    if (rows.length === 0) {
+      return;
+    }
+
+    // A tag goes on a test of the repository. A child test (a unit test or Playwright case) is not
+    // something a suite can select, so it has none - and tagging its parent because a child was ticked
+    // would be a surprise, so children are simply left out.
+    const taggable = rows.filter(row => !row.result.TestParentTestId);
+
+    // Each test once, however many of its rows were selected.
+    const byTestId = new Map<number, TestsRunResultDescriptionRow>();
+    taggable.forEach(row => byTestId.set(row.result.TestId, row));
+
+    this.tagsDialogSkippedChildren = rows.length - taggable.length;
+    this.tagsDialogTests = Array.from(byTestId.values()).map(row => ({
+      testId: row.result.TestId,
+      path: row.result.TestPath,
+      name: row.result.TestName,
+      tags: row.result.TestTags || []
+    }));
+    this.showTagsDialog = true;
+  }
+
+  closeTagsDialog(): void {
+    this.showTagsDialog = false;
+    this.tagsDialogTests = [];
+  }
+
+  onTagsChanged(response: ChangeTagsResponse): void {
+    const tagsByTestId = new Map(response.tests.map(test => [test.testId, test.tags]));
+
+    for (const row of this.testsRunResultsRows) {
+      const tags = tagsByTestId.get(row.result.TestId);
+      if (tags && !row.result.TestParentTestId) {
+        row.result.TestTags = tags;
+      }
+    }
+  }
+
+  // --- Descriptions, notes and work items -------------------------------------
+
+  /** The description of a test is on every row of that test (a child test's parent is another test). */
+  onTestNoteChanged(testId: number, note: Note | null): void {
+    for (const row of this.testsRunResultsRows) {
+      if (row.result.TestId === testId) {
+        row.result.TestNote = note;
+      }
+    }
+  }
+
+  onTestWorkItemsChanged(testId: number, items: WorkItemLink[]): void {
+    for (const row of this.testsRunResultsRows) {
+      if (row.result.TestId === testId) {
+        row.result.TestWorkItems = items;
+      }
+    }
+  }
+
+  // --- Rerun ------------------------------------------------------------------
+
+  /** Opens the rerun dialog for the selected rows. */
+  openRerunDialog(): void {
+    this.showActionsMenu = false;
+
+    const selected = this.selectedRows;
+    if (selected.length === 0) {
+      return;
+    }
+
+    // A child test (a unit test or Playwright case) can not run on its own: its runner is the parent test,
+    // so a selected child stands for its parent. Each test is rerun once however it was selected.
+    const byTestId = new Map<number, TestsRunResultDescriptionRow>();
+    this.rerunReplacedChildren = false;
+
+    for (const row of selected) {
+      const runnable = this.findRunnableRow(row);
+      if (runnable !== row) {
+        this.rerunReplacedChildren = true;
+      }
+      byTestId.set(runnable.result.TestId, runnable);
+    }
+
+    const tests = Array.from(byTestId.values());
+    const finished = tests.filter(row => !this.isPending(row));
+
+    this.rerunRows = finished;
+    this.rerunSkippedPending = tests.length - finished.length;
+    this.rerunRevision = this.testsRunDetails?.Revision ? 'same' : 'latest';
+    this.rerunBranch = null;
+    this.rerunArtifactIds = null;
+    this.rerunArtifactsIncomplete = false;
+    this.rerunName = this.defaultRerunName();
+    this.rerunInProgress = false;
+    this.rerunErrorMessage = null;
+    this.rerunProblems = [];
+    this.showRerunDialog = true;
+
+    this.loadRerunBranches();
+  }
+
+  /** The branches the tests could run on instead of this run's. Only "Another branch" needs them. */
+  private loadRerunBranches(): void {
+    this.rerunBranchesSubscription?.unsubscribe();
+    this.rerunBranches = [];
+    this.rerunBranchesState = 'loading';
+
+    const repositoryName = this.testsRunDetails?.RepositoryName;
+    if (!repositoryName) {
+      this.rerunBranchesState = 'failed';
+      return;
+    }
+
+    this.rerunBranchesSubscription = this.repositoriesApiHttpClientService.getRepositoryBranches(repositoryName).subscribe({
+      next: response => {
+        const own = this.testsRunDetails?.Branch;
+        this.rerunBranches = response.branches.filter(branch => branch.schedulable && branch.name !== own);
+        this.rerunBranchesState = 'ready';
+      },
+      error: error => {
+        console.error('Error fetching repository branches:', error);
+        this.rerunBranchesState = 'failed';
+      }
+    });
+  }
+
+  /** Choosing a branch in the list is choosing "Another branch". */
+  onRerunBranchChange(): void {
+    if (this.rerunBranch) {
+      this.rerunRevision = 'branch';
+    }
+  }
+
+  onRerunArtifactsChange(artifactIds: number[]): void {
+    this.rerunArtifactIds = artifactIds;
+  }
+
+  /** The builds this run installed, in the order they were given. */
+  private get runArtifactIds(): number[] {
+    return (this.testsRunDetails?.Artifacts ?? []).map(artifact => artifact.Id);
+  }
+
+  /** True when the dialog holds other builds than this run installed. */
+  get rerunArtifactsChanged(): boolean {
+    const chosen = this.rerunArtifactIds;
+    const own = this.runArtifactIds;
+    return chosen !== null && (chosen.length !== own.length || chosen.some((id, index) => id !== own[index]));
+  }
+
+  /** Why the rerun can not be scheduled yet; null when it can. */
+  get rerunBlockedReason(): string | null {
+    if (this.rerunRevision === 'branch' && !this.rerunBranch) {
+      return 'Choose the branch to run on.';
+    }
+    if (this.rerunArtifactsIncomplete) {
+      return 'An artifact has no build chosen; choose one or remove the row.';
+    }
+    return null;
+  }
+
+  /** What the new run differs in from this one, for the line under the heading. */
+  get rerunSummary(): string {
+    const sources = this.rerunRevision === 'same'
+      ? 'the same tests sources'
+      : this.rerunRevision === 'latest'
+        ? `the latest commit of ${this.testsRunDetails?.Branch || 'its branch'}`
+        : (this.rerunBranch ? `branch ${this.rerunBranch}` : 'another branch');
+    const builds = this.rerunArtifactsChanged
+      ? ((this.rerunArtifactIds ?? []).length === 0 ? 'no build installed' : 'other builds')
+      : (this.runArtifactIds.length === 0 ? 'no build installed' : 'the same builds');
+
+    return `On ${sources}, with ${builds}, on the same grid.`;
+  }
+
+  /** The row of the test that actually runs: the row itself, or the top-most parent of a child test. */
+  private findRunnableRow(row: TestsRunResultDescriptionRow): TestsRunResultDescriptionRow {
+    let current = row;
+    for (let depth = 0; current.result.TestParentTestId && depth < 10; depth++) {
+      const parent = this.testsRunResultsRows.find(candidate => candidate.result.TestId === current.result.TestParentTestId);
+      if (!parent) {
+        break; // parent is not in this run's results; the backend resolves it
+      }
+      current = parent;
+    }
+    return current;
+  }
+
+  private isPending(row: TestsRunResultDescriptionRow): boolean {
+    const status = (row.result.Status || '').toLowerCase();
+    return status === 'queued' || status === 'running';
+  }
+
+  private defaultRerunName(): string {
+    const name = this.testsRunDetails?.Name || `Run ${this.testsRunId}`;
+    return /\(rerun\)$/.test(name) ? name : `${name} (rerun)`;
+  }
+
+  get rerunCommit(): string {
+    return (this.testsRunDetails?.Revision || '').slice(0, 8);
+  }
+
+  confirmRerun(): void {
+    if (this.rerunRows.length === 0 || this.rerunInProgress || this.rerunBlockedReason) {
+      return;
+    }
+
+    this.rerunInProgress = true;
+    this.rerunErrorMessage = null;
+    this.rerunProblems = [];
+
+    const testResultIds = this.rerunRows.map(row => row.result.Id);
+
+    this.testsApiHttpClientService.rerunTests(testResultIds, {
+      // Another branch is always run at its head.
+      revision: this.rerunRevision === 'same' ? 'same' : 'latest',
+      branch: this.rerunRevision === 'branch' ? this.rerunBranch : null,
+      // Sent only when they differ: left out, the backend takes the builds of this run as they are.
+      artifacts: this.rerunArtifactsChanged ? this.rerunArtifactIds : null,
+      testRunName: this.rerunName.trim()
+    }).subscribe({
+      next: (testsRun) => {
+        this.rerunInProgress = false;
+        this.showRerunDialog = false;
+        // Straight to the new run: that is where the tests can be watched.
+        this.router.navigate(['/tests-run-results', testsRun.Id]);
+      },
+      error: (error: any) => {
+        console.error('Error rerunning tests:', error);
+        this.rerunInProgress = false;
+        this.rerunErrorMessage = error?.error?.error || 'The tests could not be scheduled.';
+        this.rerunProblems = error?.error?.invalidTests || error?.error?.pendingTests || [];
+      }
+    });
+  }
+
+  closeRerunDialog(): void {
+    if (this.rerunInProgress) {
+      return; // the request is on its way; the dialog closes when it answers
+    }
+    this.showRerunDialog = false;
+    this.rerunBranchesSubscription?.unsubscribe();
   }
 
   // --- Rebaseline -------------------------------------------------------------
@@ -789,25 +1084,12 @@ export class TestsRunResultsComponent implements OnInit, AfterViewInit, OnDestro
 
   toggleColumnSelector(): void {
     this.showColumnSelector = !this.showColumnSelector;
+    this.showActionsMenu = false;
   }
 
   toggleColumn(column: keyof typeof this.columnVisibility): void {
     this.columnVisibility[column] = !this.columnVisibility[column];
     this.saveColumnVisibilityPreferences();
-  }
-
-  onLabelMouseEnter(event: Event): void {
-    const target = event.currentTarget as HTMLElement;
-    if (target) {
-      target.style.backgroundColor = '#f8f9fa';
-    }
-  }
-
-  onLabelMouseLeave(event: Event): void {
-    const target = event.currentTarget as HTMLElement;
-    if (target) {
-      target.style.backgroundColor = 'transparent';
-    }
   }
 
   onColumnVisibilityChange(): void {

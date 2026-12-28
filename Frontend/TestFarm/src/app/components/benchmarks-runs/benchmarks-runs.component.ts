@@ -1,4 +1,4 @@
-import { Component, OnInit } from '@angular/core';
+import { Component, OnInit, HostListener } from '@angular/core';
 import { BenchmarksApiHttpClientService } from '../../services/benchmarks-api-http-cient-service';
 import { BenchmarksRunDescription } from '../../models/benchmarks-run-description';
 import { catchError, of, tap } from 'rxjs';
@@ -6,6 +6,7 @@ import { catchError, of, tap } from 'rxjs';
 class BenchmarksRunDescriptionRow {
   active: boolean = false;
   checked: boolean = false;
+  hovering: boolean = false;
 
   constructor(public benchmarksRun: BenchmarksRunDescription) {}
 }
@@ -44,6 +45,11 @@ export class BenchmarksRunsComponent implements OnInit {
   public toDate: string = '';
   public limit: number = 40;
 
+  /** Lists hidden runs beside the others. */
+  showHidden = false;
+  /** The run that was hidden last, while it is gone from the list: what the "Show again" line is about. */
+  lastHidden: { id: number; name: string } | null = null;
+
   constructor(private benchmarksApiHttpClientService: BenchmarksApiHttpClientService) {}
 
   ngOnInit() {
@@ -65,10 +71,37 @@ export class BenchmarksRunsComponent implements OnInit {
     }
   }
 
+  openFilter: 'timespan' | 'result' | null = null;
+
+  toggleFilter(name: 'timespan' | 'result'): void {
+    this.openFilter = this.openFilter === name ? null : name;
+  }
+
+  selectTimespan(key: string): void {
+    this.selectedTimespan = key;
+    this.openFilter = null;
+    this.fetchBenchmarksRuns();
+  }
+
+  selectResult(key: string): void {
+    this.selectedResult = key;
+    this.openFilter = null;
+    this.fetchBenchmarksRuns();
+  }
+
+  @HostListener('document:click', ['$event'])
+  onDocumentClick(event: MouseEvent): void {
+    const target = event.target as HTMLElement;
+    if (!target.closest('.tf-dropdown')) {
+      this.openFilter = null;
+    }
+  }
+
   fetchBenchmarksRuns() {
-    this.benchmarksApiHttpClientService.getAllBenchmarksRuns(this.searchName, this.getTimespanInHours(this.selectedTimespan), this.selectedResult, this.limit).pipe(
+    this.benchmarksApiHttpClientService.getAllBenchmarksRuns(this.searchName, this.getTimespanInHours(this.selectedTimespan), this.selectedResult, this.limit, this.showHidden).pipe(
       tap({
         next: (data: BenchmarksRunDescription[]) => {
+          this.lastHidden = null;
           this.benchmarksRuns = data;
           this.benchmarksRunsRows = data.map(benchmarksRun => new BenchmarksRunDescriptionRow(benchmarksRun));
           this.filteredBenchmarksRunsRows = [...this.benchmarksRunsRows];
@@ -83,54 +116,44 @@ export class BenchmarksRunsComponent implements OnInit {
     ).subscribe();
   }
 
-  renderAllRows(): void {
-    // Use setTimeout to ensure DOM has been updated
-    setTimeout(() => {
-      // Get all table rows and update their styles based on current state
-      const tableRows = document.querySelectorAll('#benchmarksRunsTable tbody tr');
-      tableRows.forEach((rowElement, index) => {
-        if (index < this.filteredBenchmarksRunsRows.length) {
-          const row = this.filteredBenchmarksRunsRows[index];
-          this.updateRowClass(rowElement as HTMLElement, row, false);
-        }
-      });
-    }, 0);
+  /** Clicking a row marks it reviewed (checked) and current (active); the class also carries the hover. */
+  rowClass(row: BenchmarksRunDescriptionRow): string {
+    const state = row.checked && row.active ? 'row-checked-and-active'
+      : row.checked ? 'row-checked'
+      : row.active ? 'row-active'
+      : 'row-inactive';
+    return row.hovering ? `${state}-hovering` : state;
   }
 
-  updateRowClass(element: HTMLElement, row: BenchmarksRunDescriptionRow, isHovering: boolean): void {
-    if (row.checked && row.active) {
-      element.className = isHovering ? 'row-checked-and-active-hovering' : 'row-checked-and-active';
-    } else if (row.checked && !row.active) {
-      element.className = isHovering ? 'row-checked-hovering' : 'row-checked';
-    } else if (!row.checked && row.active) {
-      element.className = isHovering ? 'row-active-hovering' : 'row-active';
-    } else {
-      element.className = isHovering ? 'row-inactive-hovering' : 'row-inactive';
+  /** A run was hidden or shown from its row. A run that is hidden leaves a list that does not show hidden ones. */
+  onHiddenChange(row: BenchmarksRunDescriptionRow, hidden: boolean): void {
+    row.benchmarksRun.Hidden = hidden;
+    this.lastHidden = null;
+
+    if (hidden && !this.showHidden) {
+      this.benchmarksRuns = this.benchmarksRuns.filter(run => run !== row.benchmarksRun);
+      this.benchmarksRunsRows = this.benchmarksRunsRows.filter(other => other !== row);
+      this.filteredBenchmarksRunsRows = this.filteredBenchmarksRunsRows.filter(other => other !== row);
+      this.lastHidden = { id: row.benchmarksRun.Id, name: row.benchmarksRun.Name };
     }
+  }
+
+  /** "Show again" was used: the run is back among the others. */
+  onHidingUndone(): void {
+    this.lastHidden = null;
+    this.fetchBenchmarksRuns();
   }
 
   markRowReviewed(row: BenchmarksRunDescriptionRow, event: MouseEvent): void {
     row.checked = true;
 
-    this.filteredBenchmarksRunsRows.forEach(row => row.active = false);
+    this.benchmarksRunsRows.forEach(row => row.active = false);
     row.active = true;
-
-    this.renderAllRows();
   }
 
   removeRowFromReviewed(row: BenchmarksRunDescriptionRow, event: MouseEvent): void {
     row.checked = false;
-    this.filteredBenchmarksRunsRows.forEach(row => row.active = false);
-
-    this.renderAllRows();
-  }
-
-  onRowMouseOver(row: BenchmarksRunDescriptionRow, event: MouseEvent): void {
-    this.updateRowClass(event.currentTarget as HTMLElement, row, true);
-  }
-
-  onRowMouseOut(row: BenchmarksRunDescriptionRow, event: MouseEvent): void {
-    this.updateRowClass(event.currentTarget as HTMLElement, row, false);
+    this.benchmarksRunsRows.forEach(row => row.active = false);
   }
 
   sortTable(column: string): void {
@@ -180,8 +203,6 @@ export class BenchmarksRunsComponent implements OnInit {
     });
 
     this.updateSortIndicators(column, direction);
-
-    this.renderAllRows();
   }
 
   updateSortIndicators(activeColumn: string, direction: 'asc' | 'desc'): void {
@@ -226,6 +247,9 @@ export class BenchmarksRunsComponent implements OnInit {
         const searchableContent = [
           benchmarksRun.Id?.toString() || '',
           benchmarksRun.Name || '',
+          // A run of a group run is also found by the group run and the group it is marked with
+          benchmarksRun.GroupRun?.Name || '',
+          benchmarksRun.GroupRun?.GroupName || '',
           benchmarksRun.RepositoryName || '',
           benchmarksRun.SuiteName || '',
           benchmarksRun.GridName || ''
@@ -234,8 +258,6 @@ export class BenchmarksRunsComponent implements OnInit {
         return searchableContent.includes(this.searchTerm);
       });
     }
-
-    this.renderAllRows();
   }
 
   increaseLimit() {

@@ -6,8 +6,13 @@ set REPO_URL=%1
 set TARGET_DIR=%2
 set EXTENSION=%3
 
+:: Optional 4th argument: the branch to clone. Without it the repository's default branch is used,
+:: which keeps callers that pass three arguments working unchanged.
+set BRANCH_ARGS=
+if not "%~4"=="" set BRANCH_ARGS=--branch "%~4" --single-branch
+
 :: Clone the repository without checking out files
-git clone --no-checkout %REPO_URL% %TARGET_DIR%
+git clone --no-checkout %BRANCH_ARGS% %REPO_URL% %TARGET_DIR%
 if %errorlevel% neq 0 exit /b %errorlevel%
 cd %TARGET_DIR%
 

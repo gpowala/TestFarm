@@ -1,13 +1,63 @@
-.groups-container {
-    margin: 0 10px 0 10px
+/* Toolbar, table, status pills, dialogs and states are shared styles (src/styles/).
+   Page-unique: how an entry of a group is written in the list. */
+
+.entries-cell {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.3rem;
+  min-width: 200px;
 }
 
-.groups-header {
-    margin: 20px 0 20px 0;
-    font-size: x-large;
-    color: rgb(70,78,178);
+/* One entry: the suite, and joined to it the grid that executes it. Two halves
+   of one chip, because neither means anything without the other. */
+.entry-chip {
+  display: inline-flex;
+  align-items: stretch;
+  height: 22px;
+  max-width: 260px;
+  border-radius: var(--tf-radius-sm);
+  overflow: hidden;
+  font-size: var(--tf-fs-xs);
+  white-space: nowrap;
+  cursor: help;
+}
 
-    text-decoration: underline;
-    text-decoration-color: rgb(255,75,130);
-    text-decoration-thickness: 3px;
+.entry-suite,
+.entry-grid {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0 0.5rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.entry-suite {
+  background: var(--tf-surface-3);
+  color: var(--tf-text);
+  font-weight: 500;
+}
+
+.entry-grid {
+  box-shadow: inset 0 0 0 1px var(--tf-surface-3);
+  color: var(--tf-text-3);
+  font-family: var(--tf-font-mono);
+}
+
+/* An entry whose suite is gone: the group can not be run until it is taken out */
+.entry-problem .entry-suite {
+  background: var(--tf-run-soft, var(--tf-surface-3));
+  color: var(--tf-run);
+  text-decoration: line-through;
+}
+
+.entry-more {
+  color: var(--tf-text-3);
+  font-size: var(--tf-fs-xs);
+  cursor: help;
+}
+
+.dialog-lead + .notice {
+  margin-top: 0.9rem;
 }

@@ -1,0 +1,95 @@
+/* Islands, form fields, the two-column editor layout, the tests list, buttons,
+   chips and states are shared styles (src/styles/). Page-unique: the rule rows. */
+
+.rules-hint {
+  margin: 0 0 0.7rem;
+}
+
+/* ---- Rules ---------------------------------------------------------------- */
+.rules {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  /* The rows lay themselves out by the width of this column, not of the window */
+  container-type: inline-size;
+}
+
+/* A rule: its kind, its value, and the way out. The bar on the left says which
+   way it works - filled for a rule that includes, hollow for an exception. */
+.rule-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding-left: 0.6rem;
+  border-left: 3px solid var(--tf-accent-solid);
+}
+
+.rule-row.rule-excluding {
+  border-left-style: dotted;
+  border-left-color: var(--tf-text-3);
+}
+
+.rule-type {
+  flex: 0 0 auto;
+  width: 190px;
+  min-width: 0;
+}
+
+/* Too narrow for kind and value side by side: the value takes a line of its
+   own, so a path is never squeezed into a few characters. */
+@container (max-width: 470px) {
+  .rule-row {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    row-gap: 0.35rem;
+  }
+
+  .rule-type {
+    width: 100%;
+  }
+
+  .rule-value {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+
+  .rule-no-value {
+    display: none;
+  }
+}
+
+.rule-value {
+  flex: 1;
+  min-width: 0;
+}
+
+.rule-no-value {
+  color: var(--tf-text-3);
+  font-size: var(--tf-fs-sm);
+}
+
+.rule-remove {
+  flex-shrink: 0;
+}
+
+.add-rule {
+  margin-top: 0.7rem;
+}
+
+/* ---- Preview -------------------------------------------------------------- */
+.island-header .tf-select {
+  max-width: 55%;
+}
+
+/* The rule responsible for a row says more on hover */
+.rule-note {
+  cursor: help;
+}
+
+.excluded-toggle {
+  margin-top: 0.9rem;
+}
+
+.excluded-list {
+  margin-top: 0.6rem;
+}

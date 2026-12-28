@@ -1,0 +1,454 @@
+/* ==========================================================================
+   Islands — the raised panels every page is built from — plus stat tiles,
+   key/value lists, meters, toolbars and empty states that live inside them.
+   ========================================================================== */
+
+.islands-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  gap: 1.25rem;
+  margin-bottom: 1.25rem;
+}
+
+.island {
+  min-width: 0;
+  padding: 1.35rem 1.5rem 1.5rem;
+  background: var(--tf-surface-1);
+  border: 1px solid var(--tf-border);
+  border-radius: var(--tf-radius-xl);
+  box-shadow: inset 0 1px 0 var(--tf-highlight), var(--tf-shadow-1);
+}
+
+.island-large {
+  grid-column: 1 / -1;
+}
+
+.island-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 0.9rem;
+}
+
+.island-title {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  font-size: var(--tf-fs-md);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--tf-text);
+}
+
+/* ---- Key / value list (run details, timeline) --------------------------- */
+.test-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1.5rem;
+  min-height: 40px;
+  padding: 0.5rem 0;
+  border-bottom: 1px solid var(--tf-border);
+  font-size: var(--tf-fs-sm);
+  /* What hangs under a value (the card of a build, see app-artifact-links) is placed against its row */
+  position: relative;
+}
+
+.test-item:last-child {
+  border-bottom: none;
+  padding-bottom: 0;
+}
+
+.test-name {
+  flex-shrink: 0;
+  color: var(--tf-text-3);
+}
+
+.kv-value {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-width: 0;
+  color: var(--tf-text);
+  font-weight: 500;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+
+.kv-value[title] {
+  cursor: help;
+  text-decoration: underline dotted var(--tf-text-3);
+  text-underline-offset: 3px;
+}
+
+/* What qualifies a value ("@ 7efa7abd", "of 6") stays in one piece when the value itself has to wrap */
+.kv-value .kv-note {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+/* A value that is a list of links (the reruns of a run) */
+.kv-links {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.15rem 0.6rem;
+}
+
+/* Secondary detail after a value (the commit after a branch name) */
+.kv-note {
+  color: var(--tf-text-3);
+  font-weight: 400;
+}
+
+.kv-note[title] {
+  cursor: help;
+}
+
+/* ---- Facts (what a dialog is about: name, path, repository …) -----------
+   <dl class="facts"><div class="fact"><dt>…</dt><dd>…</dd></div></dl>          */
+.facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 0.9rem 1.5rem;
+  margin: 0 0 1.25rem;
+  padding: 1rem 1.15rem;
+  background: var(--tf-surface-2);
+  border: 1px solid var(--tf-border);
+  border-radius: var(--tf-radius-lg);
+}
+
+.fact {
+  min-width: 0;
+}
+
+.fact-wide {
+  grid-column: 1 / -1;
+}
+
+.fact dt {
+  margin-bottom: 0.15rem;
+  color: var(--tf-text-3);
+  font-size: var(--tf-fs-xs);
+}
+
+.fact dd {
+  margin: 0;
+  color: var(--tf-text);
+  font-size: var(--tf-fs-sm);
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+/* ---- Stat tiles --------------------------------------------------------- */
+.stats-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 1.25rem;
+  margin-bottom: 1.25rem;
+}
+
+.stat-card {
+  display: flex;
+  flex-direction: column-reverse;   /* markup is value-then-label; read label first */
+  justify-content: flex-end;
+  gap: 0.35rem;
+  padding: 1.1rem 1.25rem 1.2rem;
+  background: var(--tf-surface-1);
+  border: 1px solid var(--tf-border);
+  border-radius: var(--tf-radius-xl);
+  box-shadow: inset 0 1px 0 var(--tf-highlight), var(--tf-shadow-1);
+}
+
+.stat-number {
+  font-size: var(--tf-fs-xl);
+  font-weight: 650;
+  line-height: 1.15;
+  letter-spacing: -0.025em;
+  color: var(--tf-text);
+  white-space: nowrap;
+}
+
+.stat-label {
+  font-size: var(--tf-fs-sm);
+  font-weight: 500;
+  color: var(--tf-text-3);
+}
+
+/* Inside a dialog the tiles are a summary strip: one row, lighter chrome */
+.dialog-content .stats-row {
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  gap: 0.75rem;
+}
+
+.dialog-content .stat-card {
+  padding: 0.8rem 1rem 0.9rem;
+  background: var(--tf-surface-2);
+  border-radius: var(--tf-radius-lg);
+  box-shadow: none;
+}
+
+.dialog-content .stat-number {
+  font-size: var(--tf-fs-lg);
+}
+
+/* ---- Meter -------------------------------------------------------------- */
+.progress-bar {
+  width: 100%;
+  height: 6px;
+  margin: 1rem 0;
+  border-radius: 999px;
+  background: var(--tf-chart-track);
+  overflow: hidden;
+}
+
+.progress-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--tf-accent-solid);
+  transition: width 0.3s ease;
+}
+
+/* ---- Toolbar (search + filters + actions above a table) ----------------- */
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem;
+  margin-bottom: 1rem;
+}
+
+.toolbar-grow {
+  flex: 1 1 240px;
+  min-width: 200px;
+}
+
+.toolbar-spacer {
+  flex: 1;
+}
+
+/* A switch in a toolbar that changes what the table lists ("Show hidden") */
+.toolbar-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  color: var(--tf-text-2);
+  font-size: var(--tf-fs-sm);
+  white-space: nowrap;
+  cursor: pointer;
+  user-select: none;
+}
+
+.toolbar-check input {
+  margin: 0;
+}
+
+/* Under the name of a run that is hidden from its list */
+.hidden-run-note {
+  margin: -0.15rem 0 0.5rem;
+}
+
+/* ---- Empty / loading / error states ------------------------------------- */
+.empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 3rem 1rem;
+  text-align: center;
+  color: var(--tf-text-3);
+  font-size: var(--tf-fs-sm);
+}
+
+.empty-state.compact {
+  padding: 1.25rem 1rem;
+}
+
+/* A second, quieter line under the message of an empty state */
+.empty-state-note {
+  color: var(--tf-text-disabled);
+  font-size: var(--tf-fs-xs);
+}
+
+.empty-state app-icon {
+  width: 36px;
+  height: 36px;
+  opacity: 0.6;
+}
+
+.spinner {
+  display: inline-block;
+  width: 16px;
+  height: 16px;
+  border: 2px solid var(--tf-border-strong);
+  border-top-color: var(--tf-accent);
+  border-radius: 50%;
+  animation: tf-spin 0.8s linear infinite;
+}
+
+.spinner-lg {
+  width: 36px;
+  height: 36px;
+  border-width: 3px;
+}
+
+@keyframes tf-spin {
+  to { transform: rotate(360deg); }
+}
+
+/* ---- Inline notices ------------------------------------------------------ */
+.notice {
+  padding: 0.65rem 0.9rem;
+  border-radius: var(--tf-radius-md);
+  font-size: var(--tf-fs-sm);
+  font-weight: 500;
+}
+
+/* A notice with a way out at its end ("Try again") */
+.notice.with-action {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.notice-error {
+  background: var(--tf-fail-soft);
+  color: var(--tf-fail);
+}
+
+.notice-success {
+  background: var(--tf-pass-soft);
+  color: var(--tf-pass);
+}
+
+/* Something the page did and wants known, without a verdict: "X is hidden" with the way back beside it */
+.notice-info {
+  margin-bottom: 0.8rem;
+  background: var(--tf-surface-inset);
+  border: 1px solid var(--tf-border);
+  color: var(--tf-text-2);
+  font-weight: 400;
+}
+
+.notice-info strong {
+  color: var(--tf-text);
+  font-weight: 600;
+}
+
+.notice-log {
+  background: var(--tf-surface-inset);
+  border: 1px solid var(--tf-border);
+  color: var(--tf-text-2);
+  font-family: var(--tf-font-mono);
+  font-size: var(--tf-fs-xs);
+  font-weight: 400;
+  line-height: 1.6;
+}
+
+/* ---- A list of tests inside an island ------------------------------------ */
+/* "4 of 8 tests on main": the count is the answer, the list below it the evidence */
+.tests-summary {
+  display: flex;
+  align-items: baseline;
+  gap: 0.6rem;
+  margin-bottom: 0.9rem;
+  color: var(--tf-text-2);
+  font-size: var(--tf-fs-sm);
+}
+
+.tests-summary-count {
+  color: var(--tf-text);
+  font-size: var(--tf-fs-xl);
+  font-weight: 650;
+  letter-spacing: -0.025em;
+  line-height: 1;
+}
+
+.tests-summary.none .tests-summary-count {
+  color: var(--tf-run);
+}
+
+.tests-summary + .notice {
+  margin-bottom: 0.9rem;
+}
+
+.tests-list {
+  max-height: 460px;
+  overflow-y: auto;
+  border: 1px solid var(--tf-border);
+  border-radius: var(--tf-radius-md);
+  background: var(--tf-surface-inset);
+  scrollbar-width: thin;
+}
+
+.tests-list-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.45rem 0.85rem;
+  border-bottom: 1px solid var(--tf-border);
+}
+
+.tests-list-item:last-child {
+  border-bottom: none;
+}
+
+.tests-list-main {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.3rem 0.45rem;
+  min-width: 0;
+}
+
+.tests-list-path {
+  color: var(--tf-text);
+  font-family: var(--tf-font-mono);
+  font-size: var(--tf-fs-xs);
+  overflow-wrap: anywhere;
+}
+
+/* What explains the row - the rule responsible, the test's name - quiet at its end */
+.tests-list-note {
+  flex-shrink: 0;
+  max-width: 45%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--tf-text-3);
+  font-size: var(--tf-fs-xs);
+}
+
+/* Tests that are listed because they are NOT part of it */
+.tests-list.struck .tests-list-path {
+  color: var(--tf-text-3);
+  text-decoration: line-through;
+}
+
+/* The warning beside a test whose description can not be executed */
+.test-problem {
+  display: inline-flex;
+  color: var(--tf-run);
+  cursor: help;
+}
+
+/* A list of what went wrong inside a notice: the thing, then why */
+.problem-list {
+  margin: 0.5rem 0 0;
+  padding-left: 1.1rem;
+  font-size: var(--tf-fs-xs);
+  font-weight: 400;
+  line-height: 1.7;
+}
+
+.problem-reason {
+  margin-left: 0.4rem;
+  opacity: 0.85;
+}
+
+/* A quiet word beside the title of an island */
+.island-note {
+  color: var(--tf-text-3);
+  font-size: var(--tf-fs-xs);
+}
