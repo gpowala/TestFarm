@@ -291,7 +291,7 @@ class TestFarmWindowsService:
         """Runs the install script of one artifact. Returns (exit code, problem) - (0, None) on success."""
         # The interpreter install scripts run with comes from the machine's configuration, not from PATH:
         # the account the executor runs under unattended does not have an interactive user's PATH.
-        python_exe = self.expand("$__TF_PYTHON_EXE")
+        python_exe = self.expand("$__TF_PYTHON_EXE__")
         script_path = self.expand("$__TF_TEMP_DIR__/artifact_install_script.py")
         log_path = self.expand("$__TF_TEMP_DIR__/artifact_install.log")
         timeout_seconds = self._config.execution.artifact_install_timeout_minutes * 60
