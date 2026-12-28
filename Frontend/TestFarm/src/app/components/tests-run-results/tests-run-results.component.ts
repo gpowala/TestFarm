@@ -6,7 +6,7 @@ import { TestsRunResultDescription } from '../../models/tests-run-result-descrip
 import { TestsApiHttpClientService } from '../../services/tests-api-http-cient-service';
 import { catchError, retry, tap, throwError, of, Subscription } from 'rxjs';
 import { TestsRunResultDiffDescription } from 'src/app/models/tests-run-result-diff-description';
-import { TestsRunDetailsDescription } from 'src/app/models/tests-run-details-description';
+import { RunPreparation, TestsRunDetailsDescription } from 'src/app/models/tests-run-details-description';
 import { StatusSegment } from 'src/app/charts';
 import { AuthService } from 'src/app/services/auth.service';
 import { RebaselineProgressEvent } from 'src/app/models/rebaseline-progress-event';
@@ -18,6 +18,9 @@ import { WorkItemLink } from 'src/app/models/work-item';
 import { RepositoryBranch } from 'src/app/models/repository-tests';
 import { RepositoriesApiHttpClientService } from 'src/app/services/repositories-api-http-cient-service';
 
+
+/** How often a client-server run is read again while its hosts are installing. */
+const PREPARATION_REFRESH_MS = 5000;
 
 class TestsRunResultDescriptionRow {
   active: boolean = false;
@@ -135,6 +138,8 @@ export class TestsRunResultsComponent implements OnInit, OnDestroy {
 
   private routeSubscription: Subscription | null = null;
   private rerunBranchesSubscription: Subscription | null = null;
+  /** Reads the run again while hosts of a client-server run are still installing. */
+  private preparationTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor(
     private route: ActivatedRoute,
@@ -168,6 +173,7 @@ export class TestsRunResultsComponent implements OnInit, OnDestroy {
     this.statusSegments = [];
     this.searchTerm = '';
     this.priorityError = '';
+    this.stopWatchingPreparation();
 
     this.showActionsMenu = false;
     this.showColumnSelector = false;
@@ -187,6 +193,7 @@ export class TestsRunResultsComponent implements OnInit, OnDestroy {
       this.rebaselineSubscription = null;
     }
     this.rerunBranchesSubscription?.unsubscribe();
+    this.stopWatchingPreparation();
   }
 
   private unpackResults(results: TestsRunResultDescription[]): TestsRunResultDescription[] | null {
@@ -251,8 +258,20 @@ export class TestsRunResultsComponent implements OnInit, OnDestroy {
     if (this.testsRunId) {
       this.testsApiHttpClientService.getTestsRunDetails(this.testsRunId).subscribe(
         (data: TestsRunDetailsDescription) => {
+          const wasPreparing = this.preparing;
           this.testsRunDetails = data;
           console.log('Fetched tests run details:', this.testsRunDetails);
+
+          // A client-server run that is being prepared changes without anybody touching the page: read
+          // it again in a few seconds, and once the last host is done read its tests too - they are in
+          // the queue now, or were closed because an installation failed.
+          this.stopWatchingPreparation();
+          if (this.preparing) {
+            this.preparationTimer = setTimeout(() => this.fetchTestsRunDetailsData(), PREPARATION_REFRESH_MS);
+          } else if (wasPreparing) {
+            this.fetchTestsRunResultsData();
+          }
+
           this.statusSegments = [
             { label: 'Passed', status: 'pass', value: data.PassedTests },
             { label: 'Failed', status: 'fail', value: data.FailedTests },
@@ -265,6 +284,77 @@ export class TestsRunResultsComponent implements OnInit, OnDestroy {
           console.error('Error fetching tests run details data:', error);
         }
       );
+    }
+  }
+
+  // --- client-server runs -------------------------------------------------------
+
+  /** Whether this run installs servers on one grid and runs its tests on the clients of another. */
+  get clientServer(): boolean {
+    return this.testsRunDetails?.Topology === 'client-server';
+  }
+
+  get preparations(): RunPreparation[] {
+    return this.testsRunDetails?.Preparations ?? [];
+  }
+
+  /** True while a host has not finished installing: the tests of the run are still waiting for it. */
+  get preparing(): boolean {
+    return this.clientServer && this.preparations.some(preparation => preparation.Status === 'queued' || preparation.Status === 'installing');
+  }
+
+  private stopWatchingPreparation(): void {
+    if (this.preparationTimer !== null) {
+      clearTimeout(this.preparationTimer);
+      this.preparationTimer = null;
+    }
+  }
+
+  /** Where the preparation of the run stands, in a line. */
+  get preparationSummary(): string {
+    const all = this.preparations;
+    const failed = all.filter(preparation => preparation.Status === 'failed');
+
+    if (failed.length > 0) {
+      return `Installation failed on ${failed.map(preparation => preparation.Hostname).join(', ')}; the tests were not run.`;
+    }
+    if (this.preparing) {
+      const done = all.filter(preparation => preparation.Status === 'ready').length;
+      return `${done} of ${all.length} hosts ready. The tests start when all of them are; this updates every few seconds.`;
+    }
+    if (all.some(preparation => preparation.Status === 'canceled')) {
+      return 'The run was cancelled before every host had installed.';
+    }
+    return all.some(preparation => preparation.Role === 'server' && preparation.Status === 'ready')
+      ? 'Every host is ready. The servers stay with the run until it has ended.'
+      : 'Every host was ready; the servers were released when the run ended.';
+  }
+
+  /** What a host's installation is called. A server that is ready is serving the run. */
+  preparationStatusWord(preparation: RunPreparation): string {
+    return preparation.Role === 'server' && preparation.Status === 'ready' ? 'serving' : preparation.Status;
+  }
+
+  /** The status colour of an installation, from the ones every status of the app uses. */
+  preparationStatusClass(preparation: RunPreparation): string {
+    switch (preparation.Status) {
+      case 'installing': return 'running';
+      case 'ready': return 'passed';
+      case 'failed': return 'failed';
+      case 'released': return 'completed';
+      case 'canceled': return 'canceled';
+      default: return 'queued';
+    }
+  }
+
+  preparationStatusHint(preparation: RunPreparation): string | null {
+    switch (preparation.Status) {
+      case 'queued': return 'Waiting for the host to take it';
+      case 'installing': return 'The host is installing its builds';
+      case 'ready': return preparation.Role === 'server' ? 'Installed; the host stays with the run until it has ended' : 'Installed';
+      case 'released': return 'Served the run until it ended';
+      case 'canceled': return 'Never installed: the run ended first';
+      default: return null;
     }
   }
 

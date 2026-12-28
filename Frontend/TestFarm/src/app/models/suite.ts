@@ -65,6 +65,13 @@ export function describeSuiteRule(rule: SuiteRule): string {
   return rule.type === 'ALL' ? 'ALL' : `${rule.type} ${rule.value ?? ''}`.trim();
 }
 
+/** Where the tests of a suite run: on one grid, or on clients against servers of a second grid. */
+export type SuiteTopology = 'single' | 'client-server';
+
+export function isClientServer(subject: { Topology?: string | null } | null | undefined): boolean {
+  return !!subject && subject.Topology === 'client-server';
+}
+
 export interface Suite {
   Id: number;
   RepositoryName: string;
@@ -78,6 +85,12 @@ export interface Suite {
    * suite: a benchmark measures the host it has to itself.
    */
   Parallel?: boolean;
+  /**
+   * 'single' - the tests run on the hosts of one grid; 'client-server' - servers are installed on the hosts
+   * of a second grid first and the tests run on the clients (experimental). Always 'single' for a benchmarks
+   * suite.
+   */
+  Topology?: SuiteTopology;
   CreatedBy: string | null;
   CreationTimestamp: string;
   UpdatedBy: string | null;
@@ -108,6 +121,8 @@ export interface SuiteDraft {
   Rules: SuiteRule[];
   /** Left out, the suite keeps what it has. */
   Parallel?: boolean;
+  /** Left out, the suite keeps what it has. */
+  Topology?: SuiteTopology;
 }
 
 /** How many tests each suite of a repository selects on a branch. */

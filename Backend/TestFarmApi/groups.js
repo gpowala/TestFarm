@@ -111,6 +111,11 @@ function describeEntryProblem(entry, suite) {
   if (suite.IsDeleted) {
     return `Suite "${suite.Name}" of ${suite.RepositoryName} was deleted.`;
   }
+  // A group gives a suite one grid and all its suites the same builds; a client-server suite needs a grid
+  // and builds for each side (see run-preparations.js).
+  if (suite.Topology === 'client-server') {
+    return `Suite "${suite.Name}" of ${suite.RepositoryName} is a client-server suite, which can not be part of a group yet.`;
+  }
   return null;
 }
 

@@ -9,6 +9,7 @@ const { MicroJobsQueue, Test, TestRun, TestResult } = require('./database');
 const { sendTestRunCompletionMessageToTeams } = require('./notifications');
 const { refreshGroupRunStatus } = require('./group-runs');
 const { refreshFailureHash } = require('./failure-hash');
+const { JOB_TYPE_PREPARE, isClientServer, releasePreparations, requeuePreparationOfJob } = require('./run-preparations');
 
 // Test statuses that make the whole run fail. 'error' is a test that could not be executed at all
 // (checkout, pre-step or runner failure): it proved nothing, so the run must not be reported as passed.
@@ -81,6 +82,11 @@ async function refreshTestsRunStatus(testRunId) {
   testsRun.OverallStatus = failingTests === 0 ? 'passed' : 'failed';
   await testsRun.save();
 
+  // The servers of a client-server run were held for it; it has ended, so they are free again.
+  if (isClientServer(testsRun)) {
+    await releasePreparations(testsRun.Id);
+  }
+
   if (testsRun.TeamsNotificationUrl) {
     // Fire and forget, as before: a slow or failing webhook must not delay the executor.
     Promise.resolve(sendTestRunCompletionMessageToTeams(testRunId))
@@ -106,6 +112,11 @@ async function cancelTestsRun(testsRun) {
 
   testsRun.OverallStatus = 'canceled';
   await testsRun.save();
+
+  // A client-server run: hosts that have not installed yet no longer have to, and its servers are free.
+  if (isClientServer(testsRun)) {
+    await releasePreparations(testsRun.Id);
+  }
 
   if (testsRun.GroupRunId) {
     await refreshGroupRunStatus(testsRun.GroupRunId);
@@ -159,6 +170,15 @@ async function recoverJobsOfRestartedHost(hostname, gridName) {
   let requeuedJobs = 0;
 
   for (const job of jobs) {
+    // What the host was installing, or serving, for a client-server run is prepared again by the host -
+    // it is running again - rather than lost (see run-preparations.js).
+    if (job.Type === JOB_TYPE_PREPARE) {
+      if (await requeuePreparationOfJob(job)) {
+        requeuedJobs++;
+      }
+      continue;
+    }
+
     if (job.Type === 'test') {
       const testResult = await TestResult.findByPk(job.ResultId);
 

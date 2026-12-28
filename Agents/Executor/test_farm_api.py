@@ -70,6 +70,11 @@ __all__ = [
     'get_next_job',
     'get_scheduled_test',
     'get_scheduled_benchmark',
+    'RunPreparation',
+    'AGENT_FEATURES',
+    'get_run_preparation',
+    'complete_run_preparation',
+    'get_run_preparation_state',
     'register_host',
     'unregister_host',
     'update_host_status',
@@ -264,6 +269,10 @@ class TestRun:
     # Ids of artifacts the run asks for that could not be fetched from the backend. A test must not run
     # without them: it would silently execute against whatever is installed on the host.
     missing_artifact_ids: List[int] = field(default_factory=list)
+    # For a client-server run: the hosts of each side, by name. The tests are executed on the clients;
+    # `artifacts` are then the clients' builds. Empty for any other run.
+    server_hosts: List[str] = field(default_factory=list)
+    client_hosts: List[str] = field(default_factory=list)
 
     @staticmethod
     def from_dict(config: Config, data: dict) -> 'TestRun':
@@ -291,7 +300,9 @@ class TestRun:
             artifacts=artifacts,
             overall_creation_timestamp=datetime.fromisoformat(data['OverallCreationTimestamp'].replace('Z', '+00:00')),
             overall_status=data['OverallStatus'],
-            missing_artifact_ids=missing_artifact_ids
+            missing_artifact_ids=missing_artifact_ids,
+            server_hosts=list(data.get('ServerHosts') or []),
+            client_hosts=list(data.get('ClientHosts') or [])
         )
     
 @dataclass
@@ -492,6 +503,102 @@ class BenchmarkResult:
             results=data['Results'] if data['Results'] else None,
         )
 
+# What this agent can do beyond tests and benchmarks; reported when it registers.
+#   prepare - take part in a client-server run: install the builds of its role when told to, and, as a
+#             server, stay with the run until it has ended.
+AGENT_FEATURES = ["prepare"]
+
+
+@dataclass
+class RunPreparation:
+    """What this host has to install before the tests of a client-server run may start."""
+    id: int
+    # "server" or "client".
+    role: str
+    test_run_id: int
+    test_run_name: str
+    # The builds of this host's role, in the order they are installed.
+    artifacts: list
+    missing_artifact_ids: List[int]
+    server_hosts: List[str]
+    client_hosts: List[str]
+
+    @staticmethod
+    def from_dict(config: Config, data: dict) -> 'RunPreparation':
+        artifacts = []
+        missing_artifact_ids = []
+        for artifact_id in data.get('Artifacts') or []:
+            artifact = get_artifact(config, artifact_id)
+            if artifact:
+                artifacts.append(artifact)
+            else:
+                missing_artifact_ids.append(artifact_id)
+
+        return RunPreparation(
+            id=data['Id'],
+            role=data['Role'],
+            test_run_id=data['TestRunId'],
+            test_run_name=data.get('TestRunName') or f"run {data['TestRunId']}",
+            artifacts=artifacts,
+            missing_artifact_ids=missing_artifact_ids,
+            server_hosts=list(data.get('ServerHosts') or []),
+            client_hosts=list(data.get('ClientHosts') or [])
+        )
+
+
+def get_run_preparation(config: Config, job: 'MicroJob') -> Optional[RunPreparation]:
+    """What the preparation behind a job asks of this host, or None when its run no longer needs it."""
+    response = RetryingHttpClient.request(
+        requests.get,
+        urljoin(config.test_farm_api.base_url, "get-run-preparation"),
+        params={'Id': job.result_id},
+        timeout=config.test_farm_api.timeout
+    )
+
+    return RunPreparation.from_dict(config, response.json()) if response.ok else None
+
+
+def complete_run_preparation(config: Config, preparation_id: int, status: str, reason: Optional[str] = None) -> bool:
+    """Reports the end of an installation: status "ready" or "failed". Returns whether the run has
+    released this host already - it was cancelled, or failed elsewhere, while the host was installing."""
+    payload = {"Id": preparation_id, "Status": status}
+    if reason:
+        payload["Reason"] = reason
+
+    response = RetryingHttpClient.request(
+        requests.post,
+        urljoin(config.test_farm_api.base_url, "complete-run-preparation"),
+        json=payload,
+        timeout=config.test_farm_api.timeout
+    )
+
+    if response.status_code == 404:
+        return True
+
+    if not response.ok:
+        raise RuntimeError(f"Failed to complete run preparation with status code: {response.status_code} and message: {response.reason}")
+
+    return bool(response.json().get('Released', False))
+
+
+def get_run_preparation_state(config: Config, preparation_id: int) -> bool:
+    """Whether the run still needs this host as a server. False once it was released (or is unknown)."""
+    response = RetryingHttpClient.request(
+        requests.get,
+        urljoin(config.test_farm_api.base_url, "run-preparation-state"),
+        params={'Id': preparation_id},
+        timeout=config.test_farm_api.timeout
+    )
+
+    if response.status_code == 404:
+        return False
+
+    if not response.ok:
+        raise RuntimeError(f"Failed to read the state of a run preparation with status code: {response.status_code} and message: {response.reason}")
+
+    return not bool(response.json().get('Released', True))
+
+
 def get_artifact(config: Config, artifact_id: int) -> Optional[Artifact]:
     response = RetryingHttpClient.request(
         requests.get,
@@ -559,7 +666,9 @@ def get_system_info(config: Config) -> Dict[str, any]:
         "Cores": cpu_cores,
         "Type": "tests",
         # A backend that predates parallel tests ignores it and keeps handing out one job at a time.
-        "MaxParallelTests": config.execution.max_parallel_tests
+        "MaxParallelTests": config.execution.max_parallel_tests,
+        # What this agent can do beyond tests and benchmarks (see AGENT_FEATURES).
+        "AgentFeatures": AGENT_FEATURES
     }
 
 def register_host(config: Config) -> Host:

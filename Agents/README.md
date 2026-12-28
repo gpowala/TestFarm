@@ -85,6 +85,28 @@ What tests of a parallel suite must not do is share anything outside those direc
 
 With more than one slot, log lines written for a test carry the slot (`[slot 2]`).
 
+## Client-server runs (experimental)
+
+A client-server suite tests a product that is installed in two places: servers on the hosts of one grid, clients on the hosts of another. The tests are executed on the clients and talk to the servers. Such a run is scheduled with two grids and two lists of builds.
+
+What an agent does for such a run depends on the grid it is in:
+
+- **Every host installs first.** Each host of both grids gets a *preparation*: a job addressed to that host that says "install the builds of your role". The tests of the run are held back until every host has reported that it is ready. An installation that fails fails the run - its tests end as errors that say which host and why.
+- **A server stays with the run.** After its installation a server host takes no other job until the run has ended or was cancelled; its status reads "Serving run ...". Nothing is executed on it meanwhile - the server is whatever its install script started - and it asks every 15 seconds whether it is still needed.
+- **A client is not held.** Once it is ready it takes jobs as usual, and the tests of the run when they are let into the queue. A client that ran something else in between installs the client builds again before its first test of the run, as for any run.
+
+Install scripts and tests of a client-server run find the other side in their environment:
+
+| Variable | Value |
+|----------|-------|
+| `TF_SERVER_HOSTS` | host names of the servers, comma-separated |
+| `TF_CLIENT_HOSTS` | host names of the clients, comma-separated |
+| `TF_RUN_ROLE` | `server` or `client`: the side of this host |
+
+A server's install script is the place to start the server and to wait until it answers: the host reports ready when the script exits with 0, and that is what the tests wait for.
+
+The hosts that take part are the hosts registered in the two grids when the run is scheduled. An agent that restarts while it installs or serves is prepared again instead of failing the run. Agents report that they know preparations when they register; a run is refused while a host of either grid still runs an older agent.
+
 Make sure the account the service runs under (`LocalSystem` by default) has write access to `LogDir` and to whatever repository/temp/work directories are resolved by the `testfarmutils` package.
 
 ## Running in debug mode (no service install)

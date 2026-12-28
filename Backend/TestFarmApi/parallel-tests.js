@@ -24,9 +24,10 @@
 // grid belongs to another run (it was scheduled earlier, or its priority was raised), the host gets nothing
 // more, finishes what it has, and then takes that job like any idle host.
 
-const { Sequelize } = require('sequelize');
+const { Sequelize, Op } = require('sequelize');
 
 const { sequelize, Host, MicroJobsQueue, TestRun } = require('./database');
+const { isServingRun } = require('./run-preparations');
 
 // More than this is a typo rather than a machine: every slot is a work directory, a clone of the tests
 // repository and a test using the same installed build.
@@ -94,10 +95,19 @@ async function reserveNextJob(gridName, hostname, alongsideRunId = null) {
     // The highest isolation level: two hosts must never be given the same job.
     isolationLevel: Sequelize.Transaction.ISOLATION_LEVELS.SERIALIZABLE
   }, async (t) => {
+    // A host that serves a client-server run is taken until that run has ended (see run-preparations.js).
+    if (await isServingRun(hostname, t)) {
+      return { job: null, reason: 'This host serves a client-server run until that run has ended' };
+    }
+
     // The next job of the grid: of the run with the highest priority, and the oldest among those. The jobs
-    // carry the rank of their run's priority, so the queue alone answers this (see run-priority.js).
+    // carry the rank of their run's priority, so the queue alone answers this (see run-priority.js). A job
+    // that is addressed to a host - the preparation of a client-server run - is a job for that host only.
     const job = await MicroJobsQueue.findOne({
-      where: { Status: 'queued', GridName: gridName },
+      where: {
+        Status: 'queued', GridName: gridName,
+        [Op.or]: hostname ? [{ TargetHostname: null }, { TargetHostname: hostname }] : [{ TargetHostname: null }]
+      },
       order: [['Priority', 'DESC'], ['Id', 'ASC']],
       lock: t.LOCK.UPDATE,
       transaction: t

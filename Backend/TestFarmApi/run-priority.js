@@ -57,7 +57,11 @@ async function setRunPriority(run, jobType, priority) {
   run.Priority = priority;
   await run.save();
 
-  await MicroJobsQueue.update({ Priority: rankOfRunPriority(priority) }, { where: { Type: jobType, RunId: run.Id } });
+  // The preparations of a client-server run are jobs of that tests run too (see run-preparations.js): a run
+  // that goes first is installed first.
+  const jobTypes = jobType === 'test' ? ['test', 'prepare'] : [jobType];
+
+  await MicroJobsQueue.update({ Priority: rankOfRunPriority(priority) }, { where: { Type: jobTypes, RunId: run.Id } });
 
   return run;
 }

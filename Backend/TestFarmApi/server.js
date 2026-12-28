@@ -17,6 +17,7 @@ const notesRouter = require('./notes-router');
 const workItemsRouter = require('./work-items-router');
 const { runPriorityOf } = require('./run-priority');
 const { wantsHiddenRuns } = require('./runs-visibility');
+const { TOPOLOGY_SINGLE, isClientServer, preparationsOfRun } = require('./run-preparations');
 const { NOTE_SUBJECT_TEST, NOTE_SUBJECT_TEST_RESULT, currentNotesOf, withArtifactNotes } = require('./notes');
 const { workItemsOfTests } = require('./work-items');
 const { groupRunsOfRuns } = require('./group-runs');
@@ -360,6 +361,8 @@ app.get('/tests-runs', async (req, res) => {
         'Priority',
         'Parallel',
         'Hidden',
+        'Topology',
+        'ServerGridName',
         'Name',
         'OverallCreationTimestamp',
         'OverallStatus'
@@ -818,6 +821,11 @@ app.get('/tests-run-details/:testsRunId', async (req, res) => {
       ? await GroupRun.findByPk(testsRun.GroupRunId, { attributes: ['Id', 'Name', 'GroupId', 'GroupName', 'OverallStatus'] })
       : null;
 
+    // A client-server run: the builds of its servers, and how far each host is with installing.
+    const serverArtifacts = isClientServer(testsRun)
+      ? await Artifact.findAll({ where: { Id: { [Sequelize.Op.in]: testsRun.ServerArtifacts || [] } } })
+      : [];
+
     const formattedDetails = {
       Id: testsRun.Id,
       RepositoryName: testsRun.RepositoryName,
@@ -842,6 +850,12 @@ app.get('/tests-run-details/:testsRunId', async (req, res) => {
       Parallel: Boolean(testsRun.Parallel),
       // Left out of the list of runs unless hidden ones are asked for (PUT /tests-run-hidden/:id).
       Hidden: Boolean(testsRun.Hidden),
+      // 'single', or 'client-server' (see run-preparations.js): GridName and Artifacts are then the
+      // clients', and these are the servers' - with what each host that takes part has to install.
+      Topology: testsRun.Topology || TOPOLOGY_SINGLE,
+      ServerGridName: testsRun.ServerGridName || null,
+      ServerArtifacts: await withArtifactNotes(serverArtifacts),
+      Preparations: isClientServer(testsRun) ? await preparationsOfRun(testsRun.Id) : [],
       TeamsNotificationUrl: testsRun.TeamsNotificationUrl,
       OverallCreationTimestamp: testsRun.OverallCreationTimestamp,
       OverallStatus: testsRun.OverallStatus,

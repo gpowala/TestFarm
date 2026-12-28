@@ -22,8 +22,13 @@ const { rankOfRunPriority } = require('./run-priority');
 const { FAILURE_STATUSES, hashOfText, refreshFailureHash } = require('./failure-hash');
 const { reserveNextJob } = require('./parallel-tests');
 const {
-  ScheduleError, normalizeArtifactIds, requireArtifactsExist, findInvalidTests, selectTestsOfSuite, readTestsOfFileSuite, isFileSuiteParallel, createTestsRun
+  ScheduleError, normalizeArtifactIds, requireArtifactsExist, findInvalidTests, selectTestsOfSuite, readTestsOfFileSuite, isFileSuiteParallel,
+  isFileSuiteClientServer, createTestsRun
 } = require('./tests-scheduling');
+const {
+  TOPOLOGY_SINGLE, TOPOLOGY_CLIENT_SERVER, JOB_STATUS_WAITING, PreparationError, isClientServer, planPreparations, createPreparations, sidesOfRun,
+  startPreparation, completePreparation, preparationState
+} = require('./run-preparations');
 
 requireRepositoryExists = (repository) => {
   if (repository == null)
@@ -131,6 +136,9 @@ router.post('/schedule-benchmarks-run', async (req, res) => {
 // Besides that a run needs TestRunName (what it is listed under) and GridName (whose hosts execute it).
 // Branch (default: main), Artifacts (ids of the builds to install first) and TeamsNotificationUrl are
 // optional.
+//
+// A client-server suite (see run-preparations.js) needs a second grid: ServerGridName, with ServerArtifacts
+// (ids of the builds to install on its hosts). GridName and Artifacts are then the clients'.
 router.post('/schedule-tests-run', async (req, res) => {
   console.log('Scheduling tests run:', req.body);
 
@@ -227,6 +235,21 @@ router.post('/schedule-tests-run', async (req, res) => {
     // parallel-tests.js). An ad-hoc list has no suite and nobody who vouched for its tests sharing a host.
     const parallel = isTempRun ? false : (suite ? Boolean(suite.Parallel) : isFileSuiteParallel(localRepositoryDir, SuiteName));
 
+    // So is whether the tests need servers on another grid (see run-preparations.js). Who takes part is
+    // settled now, and a run that could never start - no server grid, no hosts, an agent that does not
+    // know what a preparation is - is refused before anything is created.
+    const clientServer = !isTempRun && (suite ? isClientServer(suite) : isFileSuiteClientServer(localRepositoryDir, SuiteName));
+    let preparationPlan = null;
+    let serverArtifactIds = [];
+
+    if (clientServer) {
+      serverArtifactIds = normalizeArtifactIds(req.body.ServerArtifacts);
+      await requireArtifactsExist(serverArtifactIds);
+      preparationPlan = await planPreparations(GridName, req.body.ServerGridName);
+    } else if (typeof req.body.ServerGridName === 'string' && req.body.ServerGridName.trim() !== '') {
+      return res.status(400).json({ error: `ServerGridName was sent, but ${isTempRun ? 'an ad-hoc list of tests' : `suite "${suite ? suite.Name : SuiteName}"`} is not client-server; no run was created.` });
+    }
+
     const { testsRun, failedRegistrations } = await createTestsRun({
       RepositoryName: RepositoryName,
       SuiteName: isTempRun ? null : (suite ? suite.Name : SuiteName),
@@ -238,8 +261,11 @@ router.post('/schedule-tests-run', async (req, res) => {
       Name: TestRunName,
       TeamsNotificationUrl: TeamsNotificationUrl,
       Artifacts: artifactIds.length > 0 ? artifactIds : null,
-      Parallel: parallel
-    }, requestedTestsPaths, localRepositoryDir);
+      Parallel: parallel,
+      Topology: clientServer ? TOPOLOGY_CLIENT_SERVER : TOPOLOGY_SINGLE,
+      ServerGridName: clientServer ? String(req.body.ServerGridName).trim() : null,
+      ServerArtifacts: clientServer ? serverArtifactIds : null
+    }, requestedTestsPaths, localRepositoryDir, preparationPlan);
 
     if (!testsRun) {
       return res.status(500).json({ error: 'Failed to queue any tests for the scheduled run', failedRegistrations });
@@ -247,7 +273,7 @@ router.post('/schedule-tests-run', async (req, res) => {
 
     res.status(201).json({ ...testsRun.toJSON(), failedRegistrations });
   } catch (error) {
-    if (error instanceof BranchError || error instanceof ScheduleError) {
+    if (error instanceof BranchError || error instanceof ScheduleError || error instanceof PreparationError) {
       return res.status(400).json({ error: error.message, ...(error.details || {}) });
     }
     // A failed git command carries the clone URL (with the repository token) in its message.
@@ -417,6 +443,11 @@ router.post('/rerun-tests', async (req, res) => {
     }
 
     const gridName = typeof GridName === 'string' && GridName.trim() !== '' ? GridName : sourceRun.GridName;
+
+    // Tests of a client-server run need their servers again: the rerun is prepared like the run was, on
+    // the same server grid with the same server builds, by the hosts the two grids have now.
+    const preparationPlan = isClientServer(sourceRun) ? await planPreparations(gridName, sourceRun.ServerGridName) : null;
+
     const name = typeof TestRunName === 'string' && TestRunName.trim() !== ''
       ? TestRunName.trim()
       : (/\(rerun\)$/.test(sourceRun.Name) ? sourceRun.Name : `${sourceRun.Name} (rerun)`);
@@ -434,18 +465,25 @@ router.post('/rerun-tests', async (req, res) => {
       Artifacts: artifactIds.length > 0 ? artifactIds : null,
       // The tests are the source run's, so what its suite said about running them side by side still holds.
       Parallel: Boolean(sourceRun.Parallel),
+      Topology: preparationPlan ? TOPOLOGY_CLIENT_SERVER : TOPOLOGY_SINGLE,
+      ServerGridName: preparationPlan ? sourceRun.ServerGridName : null,
+      ServerArtifacts: preparationPlan ? sourceRun.ServerArtifacts : null,
       OverallCreationTimestamp: new Date(),
       OverallStatus: 'queued'
     });
 
     for (const test of tests) {
       const result = await TestResult.create({ TestRunId: testsRun.Id, TestId: test.Id, Status: 'queued', ExecutionStartTimestamp: null, ExecutionEndTimestamp: null, ExecutionOutput: null });
-      await MicroJobsQueue.create({ Type: 'test', Status: 'queued', GridName: gridName, RunId: testsRun.Id, ResultId: result.Id, Priority: rankOfRunPriority(testsRun.Priority) });
+      await MicroJobsQueue.create({ Type: 'test', Status: preparationPlan ? JOB_STATUS_WAITING : 'queued', GridName: gridName, RunId: testsRun.Id, ResultId: result.Id, Priority: rankOfRunPriority(testsRun.Priority) });
+    }
+
+    if (preparationPlan) {
+      await createPreparations(testsRun, preparationPlan);
     }
 
     res.status(201).json({ ...testsRun.toJSON(), TestsCount: tests.length });
   } catch (error) {
-    if (error instanceof BranchError || error instanceof ScheduleError) {
+    if (error instanceof BranchError || error instanceof ScheduleError || error instanceof PreparationError) {
       return res.status(400).json({ error: error.message });
     }
     console.error('Error rerunning tests:', error);
@@ -541,6 +579,58 @@ router.get('/get-next-job', async (req, res) => {
 
   } catch (error) {
     console.error('Error getting next job:', error);
+    res.status(500).json({ error: 'Internal Server Error', details: error.message });
+  }
+});
+
+// ---- client-server runs: what the hosts call (see run-preparations.js) --------------------------------------
+
+// A host took the job of a preparation and asks what to install: its role, the ids of the builds of that
+// role and the hosts of both sides. 404 when there is nothing to install any more.
+router.get('/get-run-preparation', async (req, res) => {
+  const preparationId = Number(req.query.Id);
+
+  try {
+    const preparation = Number.isInteger(preparationId) && preparationId > 0 ? await startPreparation(preparationId) : null;
+
+    return preparation
+      ? res.status(200).json(preparation)
+      : res.status(404).json({ message: 'This preparation does not exist, or its run no longer needs it' });
+  } catch (error) {
+    console.error('Error starting a run preparation:', error);
+    res.status(500).json({ error: 'Internal Server Error', details: error.message });
+  }
+});
+
+// The host reports the end of its installation: Status 'ready' or 'failed', with Reason when it failed.
+// Answers with the preparation as it stands - a host whose run was cancelled meanwhile learns it here.
+router.post('/complete-run-preparation', async (req, res) => {
+  const { Id, Status, Reason } = req.body || {};
+
+  if (Status !== 'ready' && Status !== 'failed') {
+    return res.status(400).json({ error: 'Status must be "ready" or "failed".' });
+  }
+
+  try {
+    const preparation = Number.isInteger(Number(Id)) ? await completePreparation(Number(Id), Status, Reason) : null;
+
+    return preparation
+      ? res.status(200).json({ Id: preparation.Id, Role: preparation.Role, Status: preparation.Status, Released: preparation.Status !== 'ready' })
+      : res.status(404).json({ message: 'This preparation does not exist' });
+  } catch (error) {
+    console.error('Error completing a run preparation:', error);
+    res.status(500).json({ error: 'Internal Server Error', details: error.message });
+  }
+});
+
+// What a server asks while it serves a run: Released says that the run has ended and the host is free.
+router.get('/run-preparation-state', async (req, res) => {
+  try {
+    const state = Number.isInteger(Number(req.query.Id)) ? await preparationState(Number(req.query.Id)) : null;
+
+    return state ? res.status(200).json(state) : res.status(404).json({ message: 'This preparation does not exist' });
+  } catch (error) {
+    console.error('Error reading the state of a run preparation:', error);
     res.status(500).json({ error: 'Internal Server Error', details: error.message });
   }
 });
@@ -753,6 +843,11 @@ router.get('/get-scheduled-test', async (req, res) => {
     if (outcome.test.TestRun && outcome.test.TestRun.GroupRunId) {
       await refreshGroupRunStatus(outcome.test.TestRun.GroupRunId)
         .catch(error => console.error('Error refreshing group run status:', error));
+    }
+
+    // A test of a client-server run is told who the servers and the clients are.
+    if (isClientServer(outcome.test.TestRun)) {
+      Object.assign(outcome.test.TestRun, await sidesOfRun(outcome.test.TestRun.Id));
     }
 
     res.status(200).json(outcome.test);

@@ -14,7 +14,7 @@ const { listBranches, listTests, listBenchmarks } = require('./repository-catalo
 const { RULE_PATH_INCLUDE, SuiteRulesError, normalizeRules } = require('./suite-rules');
 const {
   SUITE_KIND_TESTS, SUITE_KIND_BENCHMARKS, SuiteError, normalizeSuiteKind, requireRulesFitKind, normalizeSuiteName, normalizeSuiteDescription,
-  normalizeSuiteParallel, findSuite, resolveRulesOnTests, resolveRulesOnBenchmarks, describeSuite
+  normalizeSuiteParallel, normalizeSuiteTopology, findSuite, resolveRulesOnTests, resolveRulesOnBenchmarks, describeSuite
 } = require('./suites');
 const { groupsUsingSuites } = require('./groups');
 
@@ -209,6 +209,7 @@ router.post('/suites', requireSession, async (req, res) => {
     const rules = normalizeRules(req.body.Rules);
     requireRulesFitKind(kind, rules);
     const parallel = normalizeSuiteParallel(kind, req.body.Parallel);
+    const topology = normalizeSuiteTopology(kind, req.body.Topology);
 
     const repository = req.body.RepositoryName ? await Repository.findOne({ where: { Name: req.body.RepositoryName } }) : null;
     if (!repository) {
@@ -221,7 +222,7 @@ router.post('/suites', requireSession, async (req, res) => {
 
     const now = new Date();
     const suite = await Suite.create({
-      RepositoryName: repository.Name, Kind: kind, Name: name, Description: description, Rules: rules, Parallel: parallel, IsDeleted: false,
+      RepositoryName: repository.Name, Kind: kind, Name: name, Description: description, Rules: rules, Parallel: parallel, Topology: topology, IsDeleted: false,
       CreatedBy: req.user.username, CreationTimestamp: now, UpdatedBy: req.user.username, UpdateTimestamp: now
     });
 
@@ -247,6 +248,18 @@ router.put('/suites/:suiteId', requireSession, async (req, res) => {
     requireRulesFitKind(suite.Kind, rules);
     // A caller that does not know about it (an older page, a script) must not switch it off by saving.
     const parallel = req.body.Parallel === undefined ? Boolean(suite.Parallel) : normalizeSuiteParallel(suite.Kind, req.body.Parallel);
+    const topology = req.body.Topology === undefined ? (suite.Topology || 'single') : normalizeSuiteTopology(suite.Kind, req.body.Topology);
+
+    // A group gives each of its suites one grid; a client-server suite needs two.
+    if (topology === 'client-server' && suite.Topology !== 'client-server') {
+      const groups = (await groupsUsingSuites([suite.Id])).get(suite.Id) || [];
+      if (groups.length > 0) {
+        return res.status(409).json({
+          error: `Suite "${suite.Name}" is part of ${groups.length === 1 ? 'group' : 'groups'} ${groups.map(group => `"${group.Name}"`).join(', ')}, and a client-server suite can not be part of a group yet. Take it out of ${groups.length === 1 ? 'that group' : 'those groups'} first.`,
+          groups
+        });
+      }
+    }
 
     const sameName = await findSuite(suite.RepositoryName, suite.Kind, name);
     if (sameName && sameName.Id !== suite.Id) {
@@ -257,6 +270,7 @@ router.put('/suites/:suiteId', requireSession, async (req, res) => {
     suite.Description = description;
     suite.Rules = rules;
     suite.Parallel = parallel;
+    suite.Topology = topology;
     suite.UpdatedBy = req.user.username;
     suite.UpdateTimestamp = new Date();
     await suite.save();

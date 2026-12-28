@@ -10,7 +10,7 @@ import { GridDescription } from '../../models/grid-description';
 import { RepositoryDescription } from '../../models/repository-description';
 import { RepositoryBranch, RepositoryTest, RepositoryTestsResponse } from '../../models/repository-tests';
 import { ScheduleTestProblem, ScheduleTestsRunRequest, ScheduleTestsRunResponse } from '../../models/schedule-run';
-import { SuiteListEntry, SuitePreviewResponse } from '../../models/suite';
+import { SuiteListEntry, SuitePreviewResponse, isClientServer } from '../../models/suite';
 
 /** What a run is made of: the tests a suite selects, or tests picked one by one (a TEMP run). */
 type RunContent = 'suite' | 'tests';
@@ -69,6 +69,11 @@ export class ScheduleRunComponent implements OnInit, OnDestroy {
 
   artifactIds: number[] = [];
   artifactsIncomplete = false;
+
+  /** For a client-server suite: the grid of the servers and the builds installed on its hosts. */
+  serverGridName = '';
+  serverArtifactIds: number[] = [];
+  serverArtifactsIncomplete = false;
 
   name = '';
   /** True once the name was typed by hand; until then it follows what is being scheduled. */
@@ -454,6 +459,11 @@ export class ScheduleRunComponent implements OnInit, OnDestroy {
     this.artifactIds = artifactIds;
   }
 
+  /** Whether what is about to be scheduled needs servers on a second grid: the chosen suite says so. */
+  get clientServer(): boolean {
+    return this.content === 'suite' && isClientServer(this.selectedSuite);
+  }
+
   onNameInput(): void {
     // An emptied field goes back to following the form.
     this.nameEdited = this.name.trim() !== '';
@@ -511,10 +521,16 @@ export class ScheduleRunComponent implements OnInit, OnDestroy {
     if (this.content === 'tests' && this.picked.size > MAX_PICKED_TESTS) {
       return `A run can list at most ${MAX_PICKED_TESTS} tests; ${this.picked.size} are picked.`;
     }
-    if (!this.gridName) {
-      return 'Choose the grid that executes the run.';
+    if (this.clientServer && !this.serverGridName) {
+      return 'Choose the grid the servers are installed on.';
     }
-    if (this.artifactsIncomplete) {
+    if (!this.gridName) {
+      return this.clientServer ? 'Choose the grid of the clients, which execute the tests.' : 'Choose the grid that executes the run.';
+    }
+    if (this.clientServer && this.serverGridName === this.gridName) {
+      return 'The servers and the clients need a grid each.';
+    }
+    if (this.artifactsIncomplete || (this.clientServer && this.serverArtifactsIncomplete)) {
       return 'An artifact has no build chosen; choose one or remove the row.';
     }
     if (this.name.trim() === '') {
@@ -558,6 +574,12 @@ export class ScheduleRunComponent implements OnInit, OnDestroy {
 
     if (this.artifactIds.length > 0) {
       request.Artifacts = this.artifactIds;
+    }
+    if (this.clientServer) {
+      request.ServerGridName = this.serverGridName;
+      if (this.serverArtifactIds.length > 0) {
+        request.ServerArtifacts = this.serverArtifactIds;
+      }
     }
     if (this.teamsNotificationUrl.trim() !== '') {
       request.TeamsNotificationUrl = this.teamsNotificationUrl.trim();

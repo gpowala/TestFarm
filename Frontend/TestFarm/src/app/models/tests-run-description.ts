@@ -25,6 +25,9 @@ export interface TestsRunDescription {
     Parallel?: boolean,
     /** Left out of the list unless hidden runs are asked for. */
     Hidden?: boolean,
+    /** 'single', or 'client-server': GridName is then the clients' grid and ServerGridName the servers'. */
+    Topology?: string,
+    ServerGridName?: string | null,
     OverallCreationTimestamp: string,
     OverallStatus: string
 }

@@ -161,6 +161,8 @@
                           <div class="cell-inline">
 
                             {{row.testsRun.GridName}}
+                            <!-- A client-server run: its tests run on this grid, its servers on another -->
+                            <span class="tag-chip" *ngIf="row.testsRun.ServerGridName" [title]="'Client–server run: servers on ' + row.testsRun.ServerGridName + ', tests on ' + row.testsRun.GridName">+ {{ row.testsRun.ServerGridName }}</span>
 
                           </div>
                         </td>

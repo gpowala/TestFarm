@@ -40,10 +40,17 @@
       <div class="form-hint hidden-run-note" *ngIf="testsRunDetails?.Hidden">This run is hidden from the list of runs. Nothing else about it is different.</div>
 
       <div class="test-item">
-        <span class="test-name">Artifacts</span>
+        <span class="test-name">{{ clientServer ? 'Client artifacts' : 'Artifacts' }}</span>
         <!-- Each build leads to its artifact; pointing at it shows where it was built from and its commit message -->
         <span class="kv-value">
           <app-artifact-links [artifacts]="testsRunDetails?.Artifacts"></app-artifact-links>
+        </span>
+      </div>
+      <!-- A client-server run installs other builds on its servers -->
+      <div class="test-item" *ngIf="clientServer">
+        <span class="test-name">Server artifacts</span>
+        <span class="kv-value">
+          <app-artifact-links [artifacts]="testsRunDetails?.ServerArtifacts"></app-artifact-links>
         </span>
       </div>
       <div class="test-item">
@@ -94,8 +101,12 @@
         </span>
       </div>
       <div class="test-item">
-        <span class="test-name">Grid</span>
+        <span class="test-name">{{ clientServer ? 'Clients grid' : 'Grid' }}</span>
         <span class="kv-value">{{ testsRunDetails?.GridName }}</span>
+      </div>
+      <div class="test-item" *ngIf="clientServer">
+        <span class="test-name">Servers grid</span>
+        <span class="kv-value">{{ testsRunDetails?.ServerGridName }}</span>
       </div>
     </div>
 
@@ -176,6 +187,47 @@
     </div>
 </div> -->
   <div class="islands-grid">
+      <!-- A client-server run: what each host has to install before the tests may start, and how far it is -->
+      <div class="island island-large" *ngIf="clientServer && preparations.length > 0">
+          <div class="island-header">
+              <h3 class="island-title">
+                  <app-icon name="worker" class="island-icon"></app-icon>
+                  Preparation
+              </h3>
+              <span class="island-note" role="status">{{ preparationSummary }}</span>
+          </div>
+          <div class="data-table-wrap">
+              <table class="data-table">
+                  <thead>
+                      <tr>
+                          <th class="column fit-content">Side</th>
+                          <th class="column">Host</th>
+                          <th class="column">Grid</th>
+                          <th class="column">Installation</th>
+                          <th class="column fit-content">Started</th>
+                          <th class="column fit-content">Finished</th>
+                      </tr>
+                  </thead>
+                  <tbody>
+                      <tr *ngFor="let preparation of preparations">
+                          <td class="cell"><span class="tag-chip">{{ preparation.Role }}</span></td>
+                          <td class="cell mono cell-strong nowrap">{{ preparation.Hostname }}</td>
+                          <td class="cell cell-muted nowrap">{{ preparation.GridName }}</td>
+                          <td class="cell">
+                              <div class="cell-inline">
+                                  <span class="test-status status-{{ preparationStatusClass(preparation) }}" [class.has-reason]="preparation.StatusReason"
+                                        [attr.title]="preparation.StatusReason || preparationStatusHint(preparation)">{{ preparationStatusWord(preparation) }}</span>
+                                  <span class="cell-muted preparation-reason" *ngIf="preparation.StatusReason">{{ preparation.StatusReason }}</span>
+                              </div>
+                          </td>
+                          <td class="cell cell-muted mono nowrap">{{ preparation.StartTimestamp ? (preparation.StartTimestamp | date:'dd/MM/yyyy HH:mm:ss') : '' }}</td>
+                          <td class="cell cell-muted mono nowrap">{{ preparation.EndTimestamp ? (preparation.EndTimestamp | date:'dd/MM/yyyy HH:mm:ss') : '' }}</td>
+                      </tr>
+                  </tbody>
+              </table>
+          </div>
+      </div>
+
       <div class="island island-large">
           <div class="toolbar">
               <div class="toolbar-grow search-field">

@@ -71,6 +71,17 @@
               </label>
           </div>
 
+          <!-- Experimental: servers on one grid, the tests on the clients of another -->
+          <div class="form-field" *ngIf="!isBenchmarks">
+              <label class="check-field">
+                  <input type="checkbox" [(ngModel)]="clientServer" [disabled]="saving">
+                  <span>
+                      <span class="check-field-title">Client–server suite <span class="tag-chip">experimental</span></span>
+                      <span class="form-hint">A run of this suite is scheduled with two grids. The hosts of the servers grid install the server builds and stay with the run; the tests run on the hosts of the clients grid, and start only when every host of both grids has installed. The tests find the servers in <span class="mono">TF_SERVER_HOSTS</span>.</span>
+                  </span>
+              </label>
+          </div>
+
           <div class="form-field">
               <span class="form-label" id="rulesLabel">Rules <span class="required">*</span></span>
               <div class="form-hint rules-hint">

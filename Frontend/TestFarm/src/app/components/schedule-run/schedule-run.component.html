@@ -79,21 +79,44 @@
               </div>
           </div>
 
+          <!-- A client-server suite: the servers come first, on a grid of their own -->
+          <ng-container *ngIf="clientServer">
+              <div class="notice notice-info sides-note">
+                  <span><strong>{{ selectedSuite?.Name }}</strong> is a client–server suite. Every host of both grids installs first - servers their builds, clients theirs - and the tests start on the clients when all of them are ready. The servers stay with the run until it has ended.</span>
+              </div>
+
+              <div class="form-field">
+                  <label class="form-label" for="runServerGrid">Servers grid <span class="required">*</span></label>
+                  <select id="runServerGrid" class="tf-select wide" [(ngModel)]="serverGridName" [disabled]="submitting || !!scheduled">
+                      <option value="" disabled>{{ gridsLoaded ? (grids.length > 0 ? 'Choose the grid of the servers' : 'No grid has a host registered') : 'Reading the grids…' }}</option>
+                      <option *ngFor="let grid of grids" [value]="grid.Name" [disabled]="grid.Name === gridName">{{ describeGrid(grid) }}</option>
+                  </select>
+              </div>
+
+              <div class="form-field">
+                  <span class="form-label">Server artifacts</span>
+                  <app-artifacts-picker [disabled]="submitting || !!scheduled" (selectedChange)="serverArtifactIds = $event"
+                                        (incompleteChange)="serverArtifactsIncomplete = $event"></app-artifacts-picker>
+                  <div class="form-hint">The builds each host of the servers grid installs.</div>
+              </div>
+          </ng-container>
+
           <div class="form-field">
-              <label class="form-label" for="runGrid">Grid <span class="required">*</span></label>
+              <label class="form-label" for="runGrid">{{ clientServer ? 'Clients grid' : 'Grid' }} <span class="required">*</span></label>
               <select id="runGrid" class="tf-select wide" [(ngModel)]="gridName" [disabled]="submitting || !!scheduled">
                   <option value="" disabled>{{ gridsLoaded ? (grids.length > 0 ? 'Choose a grid' : 'No grid has a host registered') : 'Reading the grids…' }}</option>
                   <option *ngIf="gridIsUnknown" [value]="gridName">{{ gridName }} (no host registered)</option>
-                  <option *ngFor="let grid of grids" [value]="grid.Name">{{ describeGrid(grid) }}</option>
+                  <option *ngFor="let grid of grids" [value]="grid.Name" [disabled]="clientServer && grid.Name === serverGridName">{{ describeGrid(grid) }}</option>
               </select>
+              <div class="form-hint" *ngIf="clientServer">The hosts that execute the tests.</div>
           </div>
 
           <div class="form-field">
-              <span class="form-label">Artifacts</span>
+              <span class="form-label">{{ clientServer ? 'Client artifacts' : 'Artifacts' }}</span>
               <app-artifacts-picker [disabled]="submitting || !!scheduled" (selectedChange)="onArtifactsChange($event)"
                                     (incompleteChange)="artifactsIncomplete = $event"></app-artifacts-picker>
               <div class="form-hint">
-                  The builds each host installs before the tests. Without any, the tests run against whatever the host has installed.
+                  {{ clientServer ? 'The builds each host of the clients grid installs before the tests.' : 'The builds each host installs before the tests. Without any, the tests run against whatever the host has installed.' }}
               </div>
           </div>
 

@@ -28,6 +28,7 @@ from testfarm_benchmarks_utils import *
 
 from test_farm_tests import TestCase, TestDescriptionError, BenchmarkCase
 from test_farm_api import get_next_job, get_scheduled_test, get_scheduled_benchmark, register_host, unregister_host, update_host_status, complete_test, complete_test_result, complete_benchmark, upload_diff, upload_benchmark_results, upload_temp_dir_archive, upload_output, Repository, HostNotFoundError, TestResultNotFoundError
+from test_farm_api import get_run_preparation, complete_run_preparation, get_run_preparation_state
 from test_farm_service_config import Config
 from test_farm_repository import checkout_repository
 from test_farm_slots import ExecutionSlot, create_slots
@@ -50,6 +51,28 @@ LOOP_ERROR_PAUSE_SECONDS = 10
 PARALLEL_ASK_AGAIN_SECONDS = 10
 # How often the tests running in slots are looked at.
 PARALLEL_WATCH_SECONDS = 0.5
+
+# A server of a client-server run: how often it asks whether the run still needs it.
+SERVE_ASK_SECONDS = 15
+# How long the end of an installation is reported before giving up, and how long between attempts.
+PREPARATION_REPORT_MAX_SECONDS = 15 * 60
+PREPARATION_REPORT_RETRY_DELAY = 20
+
+
+def run_sides_environment(role: Optional[str], server_hosts, client_hosts) -> dict:
+    """What a process of a client-server run finds in its environment: who the servers and the clients
+    are (host names, comma-separated) and which side this host is on. Empty for any other run."""
+    servers = list(server_hosts or [])
+    clients = list(client_hosts or [])
+
+    if not servers and not clients:
+        return {}
+
+    return {
+        "TF_SERVER_HOSTS": ",".join(servers),
+        "TF_CLIENT_HOSTS": ",".join(clients),
+        "TF_RUN_ROLE": role or ""
+    }
 
 
 class SlotLogFilter(logging.Filter):
@@ -253,11 +276,14 @@ class TestFarmWindowsService(win32serviceutil.ServiceFramework):
             except Exception as e:
                 logging.error(f"Error during host shutdown: {e}")
 
-    def install_artifacts(self, artifacts):
+    def install_artifacts(self, artifacts, extra_environment: Optional[dict] = None):
         """Installs the artifacts of a run, in order.
 
         Returns 0 when every artifact installed and the exit code of the first one that did not; nothing
         after a failure is installed. self._artifact_install_failure then says which artifact and why.
+
+        extra_environment - what the install scripts get beside the environment of the agent: for a
+        client-server run, the hosts of both sides and the role of this host.
         """
         self._artifact_install_failure = None
 
@@ -266,7 +292,7 @@ class TestFarmWindowsService(win32serviceutil.ServiceFramework):
             return 0
 
         for artifact in artifacts:
-            exit_code, problem = self.install_artifact(artifact)
+            exit_code, problem = self.install_artifact(artifact, extra_environment)
 
             if exit_code != 0:
                 self._artifact_install_failure = f"Artifact {artifact.artifact_definition.name} (build {artifact.build_name}) could not be installed ({problem})"
@@ -275,7 +301,7 @@ class TestFarmWindowsService(win32serviceutil.ServiceFramework):
 
         return 0
 
-    def install_artifact(self, artifact):
+    def install_artifact(self, artifact, extra_environment: Optional[dict] = None):
         """Runs the install script of one artifact. Returns (exit code, problem) - (0, None) on success."""
         script_path = self.expand("$__TF_TEMP_DIR__/artifact_install_script.py")
         log_path = self.expand("$__TF_TEMP_DIR__/artifact_install.log")
@@ -293,6 +319,7 @@ class TestFarmWindowsService(win32serviceutil.ServiceFramework):
             # The script's output used to go nowhere; it is kept in a file so a failure can be explained.
             env = os.environ.copy()
             env.setdefault("PYTHONIOENCODING", "utf-8")
+            env.update(extra_environment or {})
 
             with open(log_path, 'wb') as log_file:
                 # No job object here on purpose: an installer may legitimately leave services or helper
@@ -366,6 +393,9 @@ class TestFarmWindowsService(win32serviceutil.ServiceFramework):
                 job = get_next_job(self._config, self._host.hostname)
                 if job and job.type == "test":
                     self.process_test_jobs(job)
+
+                elif job and job.type == "prepare":
+                    self.process_prepare_job(job)
 
                 elif job and job.type == "bench":
                     benchmark = get_scheduled_benchmark(self._config, job)
@@ -642,6 +672,103 @@ class TestFarmWindowsService(win32serviceutil.ServiceFramework):
         self._host_registration_lost = False
         logging.info(f"Host registered again with hostname: {self._host.hostname} and id: {self._host.id}")
 
+    # ---- a client-server run: installing, and serving ---------------------------------------------------------
+
+    def process_prepare_job(self, job):
+        """Installs what this host needs for a client-server run, and reports it.
+
+        The tests of such a run start only when every host that takes part - the servers on one grid, the
+        clients on another - has installed the builds of its role. A client is done once it has reported.
+        A server stays with the run: its installation is what the tests talk to, so it takes no other job
+        until the run has ended.
+        """
+        try:
+            preparation = get_run_preparation(self._config, job)
+        except Exception as e:
+            logging.exception(f"Could not read the preparation of job {job.id}: {e}")
+            self.report_preparation(job.result_id, "failed", f"Executor could not read what to install: {type(e).__name__}: {first_line(e)}")
+            return
+
+        if not preparation:
+            logging.info(f"The preparation of job {job.id} is no longer needed.")
+            return
+
+        logging.info(f"Preparing this host as a {preparation.role} of run {preparation.test_run_name} (ID: {preparation.test_run_id}).")
+
+        environment = run_sides_environment(preparation.role, preparation.server_hosts, preparation.client_hosts)
+        failure = None
+
+        if preparation.missing_artifact_ids:
+            ids = ", ".join(str(artifact_id) for artifact_id in preparation.missing_artifact_ids)
+            failure = f"Artifact(s) {ids} of the run could not be fetched from TestFarm"
+        else:
+            self.set_host_status(f"Installing {preparation.role} artifacts...")
+
+            with self._artifacts_lock:
+                # Whatever happens, what was installed for the previous run is no longer what is on the host.
+                self._artifacts_installed_for = None
+
+                try:
+                    installed = self.install_artifacts(preparation.artifacts, environment) == 0
+                except Exception as e:
+                    logging.exception(f"Unexpected error while installing artifacts: {e}")
+                    installed = False
+                    self._artifact_install_failure = f"Unexpected executor error: {type(e).__name__}: {first_line(e)}"
+
+                if not installed:
+                    failure = self._artifact_install_failure or "Artifacts of the run could not be installed"
+                elif preparation.role == "client":
+                    # The tests of the run will find their builds installed.
+                    self._artifacts_installed_for = ("test", preparation.test_run_id)
+
+        if failure:
+            self.set_host_status("Failed to install artifacts")
+            logging.error(f"Preparation failed: {failure}")
+            self.report_preparation(preparation.id, "failed", failure)
+            return
+
+        logging.info("Artifacts installation succeeded.")
+        released = self.report_preparation(preparation.id, "ready", None)
+
+        if preparation.role == "server" and not released:
+            self.serve_run(preparation)
+
+    def report_preparation(self, preparation_id: int, status: str, reason: Optional[str]) -> bool:
+        """Reports the end of an installation; the start of the run waits for it, so it is retried for a
+        while. Returns whether the run has released this host already. A report that never arrives counts
+        as released: the backend prepares the host again when the agent registers the next time."""
+        deadline = time.monotonic() + PREPARATION_REPORT_MAX_SECONDS
+
+        while True:
+            try:
+                return complete_run_preparation(self._config, preparation_id, status, reason)
+            except Exception as e:
+                if not self._running or time.monotonic() >= deadline:
+                    logging.error(f"Giving up reporting preparation {preparation_id} ({status}): {e}")
+                    return True
+
+                logging.error(f"Could not report preparation {preparation_id} ({status}): {e}. Trying again in {PREPARATION_REPORT_RETRY_DELAY}s...")
+                self.pause(PREPARATION_REPORT_RETRY_DELAY)
+
+    def serve_run(self, preparation):
+        """Stays with a client-server run as one of its servers until the run has ended or was cancelled.
+        Nothing is executed here: the server is what the install script started. The host takes no other
+        job meanwhile - another run would install over the server the tests are talking to."""
+        self.set_host_status(f"Serving run {preparation.test_run_name}...")
+        logging.info(f"Serving run {preparation.test_run_name} (ID: {preparation.test_run_id}) until it has ended.")
+
+        while self._running:
+            try:
+                if not get_run_preparation_state(self._config, preparation.id):
+                    break
+            except Exception as e:
+                # Not knowing is not the same as being released: keep serving and ask again.
+                logging.warning(f"Could not ask whether run {preparation.test_run_id} still needs this server: {e}")
+
+            self.pause(SERVE_ASK_SECONDS)
+
+        logging.info(f"Run {preparation.test_run_name} (ID: {preparation.test_run_id}) no longer needs this server.")
+
     # ---- tests of a run, side by side ------------------------------------------------------------------------
 
     def process_test_jobs(self, first_job):
@@ -808,6 +935,8 @@ class TestFarmWindowsService(win32serviceutil.ServiceFramework):
         # The test's processes find the slot's directories where they always looked for them: in
         # TF_WORK_DIR, TF_TEMP_DIR and TF_TESTS_REPOS_DIR. TF_SLOT tells them which slot they are in.
         env = self.slot.apply_to(os.environ.copy())
+        # A test of a client-server run is executed on a client and is told who the servers are.
+        env.update(run_sides_environment("client", getattr(test.test_run, "server_hosts", None), getattr(test.test_run, "client_hosts", None)))
         env["PYTHONPATH"] = f"{local_repository_dir};{env.get('PYTHONPATH', '')}"
         logging.debug(f"env: {env}")
 
@@ -969,7 +1098,11 @@ class TestFarmWindowsService(win32serviceutil.ServiceFramework):
             self.set_host_status("Installing artifacts...")
             logging.info(f"Installing artifacts for test run: {test_run.name} (ID: {test_run.id})")
 
-            if self.install_artifacts(test_run.artifacts) != 0:
+            # For a client-server run these are the clients' builds, and their install scripts are told who
+            # the servers are - as when the host was prepared for the run.
+            sides = run_sides_environment("client", getattr(test_run, "server_hosts", None), getattr(test_run, "client_hosts", None))
+
+            if self.install_artifacts(test_run.artifacts, sides) != 0:
                 self.set_host_status("Failed to install artifacts")
                 # Part of the artifacts may be installed now, so nothing is known about the host any more:
                 # the next test - of any run - installs again.

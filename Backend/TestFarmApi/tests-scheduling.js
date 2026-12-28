@@ -14,6 +14,7 @@ const { RUN_KIND_SUITE, RUN_KIND_TEMP } = require('./tests-list');
 const { describeTestDescriptionProblems } = require('./test-description');
 const { readTests } = require('./repository-catalog');
 const { resolveRulesOnTests } = require('./suites');
+const { TOPOLOGY_CLIENT_SERVER, JOB_STATUS_WAITING, createPreparations } = require('./run-preparations');
 
 // Raised for a request the caller can fix; routers translate it to HTTP 400. `details` is sent along
 // (for example `invalidTests`).
@@ -138,12 +139,26 @@ function isFileSuiteParallel(localRepositoryDir, suiteName) {
   }
 }
 
+// Whether a suite of tests.testfarm is a client-server suite: "topology": "client-server" on the suite.
+function isFileSuiteClientServer(localRepositoryDir, suiteName) {
+  try {
+    const testsConfig = JSON.parse(fs.readFileSync(`${localRepositoryDir}/tests.testfarm`, 'utf8'));
+    const suite = (testsConfig.suites || []).find(candidate => candidate.name === suiteName);
+    return Boolean(suite && String(suite.topology || '').toLowerCase() === TOPOLOGY_CLIENT_SERVER);
+  } catch (error) {
+    return false;
+  }
+}
+
 // Creates a run of the given tests and queues a job per test.
 //
 //   run                 the columns of the run: RepositoryName, SuiteName, SuiteId, Kind, Branch, Revision,
-//                       GridName, Name, TeamsNotificationUrl, Artifacts, Parallel, GroupRunId, SourceTestsRunId;
+//                       GridName, Name, TeamsNotificationUrl, Artifacts, Parallel, GroupRunId, SourceTestsRunId
+//                       - and, for a client-server run, Topology, ServerGridName and ServerArtifacts;
 //   testsPaths          the tests to register, as paths of the repository;
-//   localRepositoryDir  the clone of the run's commit their descriptions are read from.
+//   localRepositoryDir  the clone of the run's commit their descriptions are read from;
+//   preparationPlan     for a client-server run: who takes part (see planPreparations). The jobs of the
+//                       tests then wait outside the queue until every host has installed its builds.
 //
 // A description no executor can run becomes a visible 'error' result with the reason, not a job: silently
 // leaving the test out would let the run pass without it. A test that can not be registered at all is only
@@ -151,7 +166,9 @@ function isFileSuiteParallel(localRepositoryDir, suiteName) {
 //
 // When not a single test could be queued nothing would ever complete the run, so it is removed again and
 // `testsRun` comes back null.
-async function createTestsRun(run, testsPaths, localRepositoryDir) {
+async function createTestsRun(run, testsPaths, localRepositoryDir, preparationPlan = null) {
+  const jobStatus = preparationPlan ? JOB_STATUS_WAITING : 'queued';
+
   const testsRun = await TestRun.create({
     ...run,
     OverallCreationTimestamp: new Date(),
@@ -179,7 +196,7 @@ async function createTestsRun(run, testsPaths, localRepositoryDir) {
 
       const result = await TestResult.create({ TestRunId: testsRun.Id, TestId: test.Id, Status: 'queued', ExecutionStartTimestamp: null, ExecutionEndTimestamp: null, ExecutionOutput: null });
 
-      await MicroJobsQueue.create({ Type: 'test', Status: 'queued', GridName: run.GridName, RunId: testsRun.Id, ResultId: result.Id, Priority: rankOfRunPriority(testsRun.Priority) });
+      await MicroJobsQueue.create({ Type: 'test', Status: jobStatus, GridName: run.GridName, RunId: testsRun.Id, ResultId: result.Id, Priority: rankOfRunPriority(testsRun.Priority) });
       queuedCount++;
     } catch (error) {
       console.error(`Failed to register test: ${error}`);
@@ -192,6 +209,10 @@ async function createTestsRun(run, testsPaths, localRepositoryDir) {
     await TestResult.destroy({ where: { TestRunId: testsRun.Id } });
     await testsRun.destroy();
     return { testsRun: null, queuedCount, failedRegistrations };
+  }
+
+  if (preparationPlan) {
+    await createPreparations(testsRun, preparationPlan);
   }
 
   return { testsRun, queuedCount, failedRegistrations };
@@ -208,5 +229,6 @@ module.exports = {
   selectTestsOfSuite,
   readTestsOfFileSuite,
   isFileSuiteParallel,
+  isFileSuiteClientServer,
   createTestsRun
 };

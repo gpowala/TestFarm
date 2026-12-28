@@ -1,6 +1,7 @@
 const { sequelize, Grid, Host } = require('./database');
 const { recoverJobsOfRestartedHost } = require('./tests-completion');
 const { normalizeMaxParallelTests, heldJobsOfHosts } = require('./parallel-tests');
+const { normalizeAgentFeatures } = require('./run-preparations');
 const express = require('express');
 const router = express.Router();
 
@@ -52,6 +53,8 @@ router.post('/register-host', async (req, res) => {
       // How many tests of one run the agent may execute at once, as it is configured. An agent that
       // predates this says nothing and keeps running one test at a time.
       const maxParallelTests = normalizeMaxParallelTests(req.body.MaxParallelTests);
+      // What the agent can do beyond tests and benchmarks ('prepare': take part in a client-server run).
+      const agentFeatures = normalizeAgentFeatures(req.body.AgentFeatures);
   
       let grid = await Grid.findOne({ where: { Name: GridName } });
       if (!grid) {
@@ -73,13 +76,16 @@ router.post('/register-host', async (req, res) => {
           Cores: Cores,
           RAM: RAM,
           MaxParallelTests: maxParallelTests,
+          AgentFeatures: agentFeatures,
           CreationTimestamp: new Date(),
           LastUpdateTimestamp: new Date()
         });
-      } else if (host.MaxParallelTests !== maxParallelTests) {
-        // The agent's configuration was changed and the agent restarted: the row of a host that never
-        // unregistered (it crashed, or the machine was switched off) must not keep the old number.
+      } else if (host.MaxParallelTests !== maxParallelTests || (host.AgentFeatures || null) !== agentFeatures) {
+        // The agent's configuration was changed, or the agent was updated, and it restarted: the row of
+        // a host that never unregistered (it crashed, or the machine was switched off) must not keep
+        // what the old agent said.
         host.MaxParallelTests = maxParallelTests;
+        host.AgentFeatures = agentFeatures;
         await host.save();
       }
       

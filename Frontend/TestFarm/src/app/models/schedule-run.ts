@@ -14,6 +14,12 @@ export interface ScheduleTestsRunRequest {
   TestRunName: string;
   /** Ids of the builds the hosts install before the tests. */
   Artifacts?: number[];
+  /**
+   * For a client-server suite: the grid whose hosts the servers are installed on, and the ids of the builds
+   * installed there. GridName and Artifacts are then the clients'.
+   */
+  ServerGridName?: string;
+  ServerArtifacts?: number[];
   TeamsNotificationUrl?: string;
 }
 

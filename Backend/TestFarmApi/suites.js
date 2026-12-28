@@ -7,6 +7,7 @@ const { Suite } = require('./database');
 const { withTestIds } = require('./repository-catalog');
 const { withTags } = require('./tests-tags');
 const { RULE_TAG_INCLUDE, RULE_TAG_EXCLUDE, describeRule, resolveSuite } = require('./suite-rules');
+const { TOPOLOGY_SINGLE, TOPOLOGY_CLIENT_SERVER, PreparationError, normalizeTopology } = require('./run-preparations');
 
 const SUITE_KIND_TESTS = 'tests';
 const SUITE_KIND_BENCHMARKS = 'benchmarks';
@@ -115,6 +116,26 @@ function normalizeSuiteParallel(kind, value) {
   return value;
 }
 
+// Whether the tests of the suite need servers installed on another grid (see run-preparations.js), as sent
+// with a request: 'single' or 'client-server', and 'single' when nothing is sent. Benchmarks have no such
+// runs.
+function normalizeSuiteTopology(kind, value) {
+  let topology;
+  try {
+    topology = normalizeTopology(value);
+  } catch (error) {
+    if (error instanceof PreparationError) {
+      throw new SuiteError(error.message);
+    }
+    throw error;
+  }
+
+  if (topology === TOPOLOGY_CLIENT_SERVER && kind === SUITE_KIND_BENCHMARKS) {
+    throw new SuiteError('A benchmarks suite can not be client-server: benchmarks run on one grid.');
+  }
+  return topology;
+}
+
 // How a suite is sent to a caller.
 function describeSuite(suite) {
   return {
@@ -125,6 +146,7 @@ function describeSuite(suite) {
     Description: suite.Description,
     Rules: suite.Rules,
     Parallel: Boolean(suite.Parallel),
+    Topology: suite.Topology || TOPOLOGY_SINGLE,
     CreatedBy: suite.CreatedBy,
     CreationTimestamp: suite.CreationTimestamp,
     UpdatedBy: suite.UpdatedBy,
@@ -141,6 +163,7 @@ module.exports = {
   normalizeSuiteName,
   normalizeSuiteDescription,
   normalizeSuiteParallel,
+  normalizeSuiteTopology,
   findSuite,
   resolveRulesOnTests,
   resolveRulesOnBenchmarks,

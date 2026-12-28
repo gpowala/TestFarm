@@ -73,3 +73,9 @@
 .pick-disabled .tests-list-path {
   color: var(--tf-text-3);
 }
+
+/* What a client-server suite asks for, said above the two grids */
+.sides-note {
+  margin-bottom: 1.15rem;
+  line-height: 1.55;
+}

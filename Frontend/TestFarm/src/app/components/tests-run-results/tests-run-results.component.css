@@ -125,3 +125,9 @@
 .rerun-builds-hint {
   margin-top: 0.55rem;
 }
+
+/* Why an installation of a client-server run failed, beside its status */
+.preparation-reason {
+  font-size: var(--tf-fs-xs);
+  overflow-wrap: anywhere;
+}

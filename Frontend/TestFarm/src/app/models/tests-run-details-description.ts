@@ -8,6 +8,19 @@ export interface TestsRunLink {
   OverallStatus: string;
 }
 
+/** What one host has to do before the tests of a client-server run may start: install the builds of its role. */
+export interface RunPreparation {
+  Id: number;
+  Role: 'server' | 'client';
+  Hostname: string;
+  GridName: string;
+  /** queued, installing, ready, failed, released (a server the run no longer needs) or canceled. */
+  Status: string;
+  StatusReason: string | null;
+  StartTimestamp: string | null;
+  EndTimestamp: string | null;
+}
+
 export interface TestsRunDetailsDescription {
   Id: number;
   Name: string;
@@ -19,6 +32,14 @@ export interface TestsRunDetailsDescription {
   Parallel?: boolean;
   /** Left out of the list of runs unless hidden ones are asked for. */
   Hidden?: boolean;
+  /**
+   * 'single', or 'client-server': GridName and Artifacts are then the clients', ServerGridName and
+   * ServerArtifacts the servers', and Preparations says how far each host is with installing.
+   */
+  Topology?: string;
+  ServerGridName?: string | null;
+  ServerArtifacts?: Artifact[];
+  Preparations?: RunPreparation[];
   RepositoryName: string;
   /** Suite the run was scheduled from; null for a TEMP run. */
   SuiteName: string | null;

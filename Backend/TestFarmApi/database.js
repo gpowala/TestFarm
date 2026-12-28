@@ -80,6 +80,13 @@ const MicroJobsQueue = sequelize.define('MicroJobsQueue', {
     type: DataTypes.INTEGER,
     allowNull: false,
     defaultValue: 0
+  },
+  // The one host that may take the job; NULL for a job any host of the grid may take, which is every
+  // test and benchmark. A preparation of a client-server run is addressed to its host
+  // (see run-preparations.js).
+  TargetHostname: {
+    type: DataTypes.STRING,
+    allowNull: true
   }
 }, {
   tableName: 'MicroJobsQueue',
@@ -261,6 +268,12 @@ const Host = sequelize.define('Host', {
     allowNull: false,
     defaultValue: 1
   },
+  // What the agent of the host says it can do beyond tests and benchmarks, comma-separated; NULL for an
+  // agent that says nothing. 'prepare': it can take part in a client-server run (see run-preparations.js).
+  AgentFeatures: {
+    type: DataTypes.STRING(200),
+    allowNull: true
+  },
   CreationTimestamp: {
     type: DataTypes.DATE,
     allowNull: false
@@ -363,6 +376,31 @@ const TestRun = sequelize.define('TestsRuns', {
     type: DataTypes.BOOLEAN,
     allowNull: false,
     defaultValue: false
+  },
+  // 'single' - the tests run on the hosts of one grid, as always; 'client-server' - servers are installed
+  // on the hosts of ServerGridName first and the tests run on the hosts of GridName, the clients
+  // (see run-preparations.js). Taken from the suite when the run is scheduled.
+  Topology: {
+    type: DataTypes.STRING(16),
+    allowNull: false,
+    defaultValue: 'single'
+  },
+  // For a client-server run: the grid of the servers, and the ids of the builds installed on them, as
+  // JSON. GridName and Artifacts are the clients'. NULL for any other run.
+  ServerGridName: {
+    type: DataTypes.STRING,
+    allowNull: true
+  },
+  ServerArtifacts: {
+    type: DataTypes.TEXT,
+    allowNull: true,
+    get() {
+      const rawValue = this.getDataValue('ServerArtifacts');
+      return rawValue ? JSON.parse(rawValue) : [];
+    },
+    set(value) {
+      this.setDataValue('ServerArtifacts', value && value.length > 0 ? JSON.stringify(value) : null);
+    }
   },
   OverallCreationTimestamp: {
     type: DataTypes.DATE,
@@ -601,6 +639,13 @@ const Suite = sequelize.define('Suite', {
     allowNull: false,
     defaultValue: false
   },
+  // 'single' or 'client-server': whether the tests of the suite need servers installed on another grid
+  // before they run (see run-preparations.js). Always 'single' for a benchmarks suite.
+  Topology: {
+    type: DataTypes.STRING(16),
+    allowNull: false,
+    defaultValue: 'single'
+  },
   // A deleted suite is hidden, not removed: runs made with it keep pointing at it.
   IsDeleted: {
     type: DataTypes.BOOLEAN,
@@ -757,6 +802,73 @@ const GroupRun = sequelize.define('GroupRun', {
   tableName: 'GroupRuns',
   timestamps: false
 });
+
+// What one host has to do before the tests of a client-server run may start: install the builds of its
+// role. One row per host that takes part in the run (see run-preparations.js).
+const RunPreparation = sequelize.define('RunPreparation', {
+  Id: {
+    type: DataTypes.INTEGER,
+    primaryKey: true,
+    autoIncrement: true,
+    allowNull: false
+  },
+  TestRunId: {
+    type: DataTypes.INTEGER,
+    allowNull: false,
+    references: {
+      model: 'TestsRuns',
+      key: 'Id'
+    },
+    onDelete: 'CASCADE'
+  },
+  // 'server' or 'client'.
+  Role: {
+    type: DataTypes.STRING(16),
+    allowNull: false
+  },
+  // The host by name, like everything that outlives a host's registration.
+  Hostname: {
+    type: DataTypes.STRING,
+    allowNull: false
+  },
+  GridName: {
+    type: DataTypes.STRING,
+    allowNull: false
+  },
+  // queued, installing, ready, failed, released or canceled.
+  Status: {
+    type: DataTypes.STRING(16),
+    allowNull: false
+  },
+  // Why it failed, in one line.
+  StatusReason: {
+    type: DataTypes.STRING(1000),
+    allowNull: true
+  },
+  CreationTimestamp: {
+    type: DataTypes.DATE,
+    allowNull: false
+  },
+  // When the host started installing, and when it finished - or was released or cancelled.
+  StartTimestamp: {
+    type: DataTypes.DATE,
+    allowNull: true
+  },
+  EndTimestamp: {
+    type: DataTypes.DATE,
+    allowNull: true
+  }
+}, {
+  tableName: 'RunPreparations',
+  timestamps: false,
+  indexes: [
+    // The same name as in the migration that creates the table on an existing database.
+    { name: 'IX_RunPreparations_TestRunId', fields: ['TestRunId'] }
+  ]
+});
+
+TestRun.hasMany(RunPreparation, { foreignKey: 'TestRunId', as: 'Preparations', onDelete: 'CASCADE' });
+RunPreparation.belongsTo(TestRun, { foreignKey: 'TestRunId', as: 'TestRun' });
 
 const Repository = sequelize.define('Repository', {
   Id: {
@@ -1228,6 +1340,7 @@ module.exports = {
   Suite,
   Group,
   GroupRun,
+  RunPreparation,
   TestResult,
   Repository,
   TestResultDiff,

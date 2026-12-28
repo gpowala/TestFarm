@@ -266,6 +266,15 @@ stands after the build's name (artifacts page, the builds in a run's details).
 The lists carry the current text of each row, so nothing is fetched until the
 dialog opens.
 
+A client-server run (experimental) has two sides, and every page that shows
+one names both: "Clients grid" and "Servers grid", "Client artifacts" and
+"Server artifacts" in place of the single "Grid" and "Artifacts". Its page has
+a Preparation island - one row per host with its side and the status of its
+installation, in the status colours every status uses (a server that is ready
+reads "serving") - which reads the run again every few seconds while a host is
+still installing. In the list of runs the servers' grid follows the grid as a
+chip (`+ grid-srv`).
+
 A yes/no setting of a form that needs a sentence of explanation is a
 `.check-field` (`_forms.css`): the box, a title and a `.form-hint` under it -
 the parallel switch of a suite. A radio `.choice` that carries a field of its

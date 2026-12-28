@@ -8,7 +8,7 @@ import { TagsApiHttpClientService } from '../../services/tags-api-http-cient-ser
 import { RepositoryDescription } from '../../models/repository-description';
 import { RepositoryBranch } from '../../models/repository-tests';
 import {
-  SUITE_RULE_TYPES, Suite, SuiteKind, SuitePreviewResponse, SuiteRule, SuiteRuleType, describeSuiteRule, isIncludingRule,
+  SUITE_RULE_TYPES, Suite, SuiteKind, SuitePreviewResponse, SuiteRule, SuiteRuleType, SuiteTopology, describeSuiteRule, isIncludingRule,
   suiteItemsWord, suiteKindOf, suiteRuleTypesFor
 } from '../../models/suite';
 
@@ -65,6 +65,8 @@ export class SuiteEditorComponent implements OnInit, OnDestroy {
   description = '';
   /** Whether hosts may execute several tests of the suite at the same time. Tests suites only. */
   parallel = false;
+  /** Whether a run of the suite needs servers on a second grid (Topology 'client-server'). Tests suites only. */
+  clientServer = false;
   rules: RuleRow[] = [{ type: 'ALL', value: '' }];
 
   repositories: RepositoryDescription[] = [];
@@ -199,6 +201,7 @@ export class SuiteEditorComponent implements OnInit, OnDestroy {
         this.repositoryName = suite.RepositoryName;
         this.description = suite.Description || '';
         this.parallel = !!suite.Parallel;
+        this.clientServer = suite.Topology === 'client-server';
         this.rules = suite.Rules.map(rule => ({ type: rule.type, value: rule.value || '' }));
         this.onRepositoryChange();
       },
@@ -395,7 +398,8 @@ export class SuiteEditorComponent implements OnInit, OnDestroy {
       Name: this.name.trim(),
       Description: this.description.trim() || null,
       Rules: this.completeRules(),
-      Parallel: this.isBenchmarks ? false : this.parallel
+      Parallel: this.isBenchmarks ? false : this.parallel,
+      Topology: (!this.isBenchmarks && this.clientServer ? 'client-server' : 'single') as SuiteTopology
     };
 
     const request = this.suiteId === null
