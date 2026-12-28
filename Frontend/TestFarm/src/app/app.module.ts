@@ -37,6 +37,7 @@ import { GroupRunsComponent } from './components/group-runs/group-runs.component
 import { RunKindComponent } from './components/shared/run-kind/run-kind.component';
 import { GroupRunChipComponent } from './components/shared/group-run-chip/group-run-chip.component';
 import { RunPriorityToggleComponent } from './components/shared/run-priority-toggle/run-priority-toggle.component';
+import { RunHiddenToggleComponent } from './components/shared/run-hidden-toggle/run-hidden-toggle.component';
 import { ArtifactLinksComponent } from './components/shared/artifact-links/artifact-links.component';
 import { PopoverHostComponent } from './components/shared/popover-host/popover-host.component';
 import { NoteMarkComponent } from './components/shared/note-mark/note-mark.component';
@@ -99,6 +100,7 @@ import { StatusDonutComponent } from './charts/status-donut.component';
     RunKindComponent,
     GroupRunChipComponent,
     RunPriorityToggleComponent,
+    RunHiddenToggleComponent,
     ArtifactLinksComponent,
     PopoverHostComponent,
     NoteMarkComponent,

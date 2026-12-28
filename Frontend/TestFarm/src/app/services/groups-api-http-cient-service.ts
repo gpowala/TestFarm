@@ -46,10 +46,11 @@ export class GroupsApiHttpClientService {
 
     /**
      * Group runs, newest first, each with the runs it consists of. Filtered like the lists of runs: scheduled
-     * within the last `timespanHours` (-1: any time), with the given status ('all': any).
+     * within the last `timespanHours` (-1: any time), with the given status ('all': any). Hidden group runs
+     * are left out unless `showHidden` asks for them.
      */
-    getGroupRuns(timespanHours = -1, result = 'all', limit = 50, groupId?: number | null) {
-      const params: { [key: string]: string } = { timespan: String(timespanHours), result, limit: String(limit) };
+    getGroupRuns(timespanHours = -1, result = 'all', limit = 50, groupId?: number | null, showHidden = false) {
+      const params: { [key: string]: string } = { timespan: String(timespanHours), result, limit: String(limit), showHidden: String(showHidden) };
       if (groupId) {
         params['group'] = String(groupId);
       }

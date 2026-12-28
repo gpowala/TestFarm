@@ -14,7 +14,7 @@ const { listBranches, listTests, listBenchmarks } = require('./repository-catalo
 const { RULE_PATH_INCLUDE, SuiteRulesError, normalizeRules } = require('./suite-rules');
 const {
   SUITE_KIND_TESTS, SUITE_KIND_BENCHMARKS, SuiteError, normalizeSuiteKind, requireRulesFitKind, normalizeSuiteName, normalizeSuiteDescription,
-  findSuite, resolveRulesOnTests, resolveRulesOnBenchmarks, describeSuite
+  normalizeSuiteParallel, findSuite, resolveRulesOnTests, resolveRulesOnBenchmarks, describeSuite
 } = require('./suites');
 const { groupsUsingSuites } = require('./groups');
 
@@ -208,6 +208,7 @@ router.post('/suites', requireSession, async (req, res) => {
     const description = normalizeSuiteDescription(req.body.Description);
     const rules = normalizeRules(req.body.Rules);
     requireRulesFitKind(kind, rules);
+    const parallel = normalizeSuiteParallel(kind, req.body.Parallel);
 
     const repository = req.body.RepositoryName ? await Repository.findOne({ where: { Name: req.body.RepositoryName } }) : null;
     if (!repository) {
@@ -220,7 +221,7 @@ router.post('/suites', requireSession, async (req, res) => {
 
     const now = new Date();
     const suite = await Suite.create({
-      RepositoryName: repository.Name, Kind: kind, Name: name, Description: description, Rules: rules, IsDeleted: false,
+      RepositoryName: repository.Name, Kind: kind, Name: name, Description: description, Rules: rules, Parallel: parallel, IsDeleted: false,
       CreatedBy: req.user.username, CreationTimestamp: now, UpdatedBy: req.user.username, UpdateTimestamp: now
     });
 
@@ -230,8 +231,9 @@ router.post('/suites', requireSession, async (req, res) => {
   }
 });
 
-// Changes the name, description and rules of a suite. Its repository and kind are what it is; a suite for
-// another repository is another suite.
+// Changes the name, description and rules of a suite, and whether its tests may run in parallel on a host
+// (left as it is when Parallel is not sent). Its repository and kind are what it is; a suite for another
+// repository is another suite.
 router.put('/suites/:suiteId', requireSession, async (req, res) => {
   try {
     const suite = await Suite.findByPk(parseInt(req.params.suiteId));
@@ -243,6 +245,8 @@ router.put('/suites/:suiteId', requireSession, async (req, res) => {
     const description = normalizeSuiteDescription(req.body.Description);
     const rules = normalizeRules(req.body.Rules);
     requireRulesFitKind(suite.Kind, rules);
+    // A caller that does not know about it (an older page, a script) must not switch it off by saving.
+    const parallel = req.body.Parallel === undefined ? Boolean(suite.Parallel) : normalizeSuiteParallel(suite.Kind, req.body.Parallel);
 
     const sameName = await findSuite(suite.RepositoryName, suite.Kind, name);
     if (sameName && sameName.Id !== suite.Id) {
@@ -252,6 +256,7 @@ router.put('/suites/:suiteId', requireSession, async (req, res) => {
     suite.Name = name;
     suite.Description = description;
     suite.Rules = rules;
+    suite.Parallel = parallel;
     suite.UpdatedBy = req.user.username;
     suite.UpdateTimestamp = new Date();
     await suite.save();

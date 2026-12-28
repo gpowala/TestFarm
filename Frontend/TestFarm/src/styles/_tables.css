@@ -493,3 +493,16 @@ th.num {
   font-weight: 400;
   white-space: nowrap;
 }
+
+/* ---- Hidden rows -----------------------------------------------------------
+   A run that is hidden from its list, shown because "Show hidden" is on: there, but out of the way.
+   Pointing at the row brings it back to full strength, so it can be read and shown again.          */
+tr.row-hidden > td {
+  opacity: 0.55;
+  transition: opacity 0.15s ease;
+}
+
+tr.row-hidden:hover > td,
+tr.row-hidden:focus-within > td {
+  opacity: 1;
+}

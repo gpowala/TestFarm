@@ -39,6 +39,9 @@
                 Hosts
                 <app-icon class="icon-sort" name="sort"></app-icon>
               </th>
+              <th class="column fit-content num" title="How many tests the hosts of the grid can execute at the same time, when the suite allows it">
+                Tests at once
+              </th>
               <th class="column-sortable" data-sort="created" (click)="sortTable('created')">
                 Created
                 <app-icon class="icon-sort" name="sort"></app-icon>
@@ -74,6 +77,9 @@
                 <td class="cell num">
                   {{row.grid.Hosts.length}}
                 </td>
+                <td class="cell num">
+                  {{ gridCapacity(row.grid) }}
+                </td>
                 <td class="cell cell-muted mono">
                   <div class="cell-inline">
                     {{ row.grid.CreationTimestamp | date:'dd/MM/yyyy HH:mm' }}
@@ -87,7 +93,7 @@
               </tr>
               <!-- Hosts Sub-table Row -->
               <tr *ngIf="row.expanded" class="row-detail">
-                <td colspan="7">
+                <td colspan="8">
                   <div class="subtable-wrap">
                     <table class="subtable">
                       <thead>
@@ -95,6 +101,8 @@
                           <th>Hostname</th>
                           <th>Type</th>
                           <th>Status</th>
+                          <th class="num" title="Jobs the host holds right now">Running</th>
+                          <th class="num" title="How many tests of one run the host executes at the same time, when the suite allows it. Set in the agent's config.json: Execution.MaxParallelTests">Parallel tests</th>
                           <th class="num">Cores</th>
                           <th class="num">RAM</th>
                           <th>Created</th>
@@ -107,6 +115,10 @@
                           <td class="cell-muted">{{host.Type}}</td>
                           <td>
                             <span class="test-status status-{{ getHostStatus(host) }}">{{ host.Status }}</span>
+                          </td>
+                          <td class="num" [class.cell-muted]="!host.RunningJobs">{{ host.RunningJobs || 0 }}</td>
+                          <td class="num">
+                            <span [class.cell-muted]="maxParallel(host) === 1" [title]="maxParallel(host) === 1 ? 'One test at a time' : 'Up to ' + maxParallel(host) + ' tests of one run at the same time'">{{ maxParallel(host) }}</span>
                           </td>
                           <td class="num">{{host.Cores}}</td>
                           <td class="num">{{host.RAM}} GB</td>

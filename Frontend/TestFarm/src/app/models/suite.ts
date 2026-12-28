@@ -73,6 +73,11 @@ export interface Suite {
   Name: string;
   Description: string | null;
   Rules: SuiteRule[];
+  /**
+   * Whether hosts may execute several tests of the suite at the same time. Always false for a benchmarks
+   * suite: a benchmark measures the host it has to itself.
+   */
+  Parallel?: boolean;
   CreatedBy: string | null;
   CreationTimestamp: string;
   UpdatedBy: string | null;
@@ -101,6 +106,8 @@ export interface SuiteDraft {
   Name: string;
   Description: string | null;
   Rules: SuiteRule[];
+  /** Left out, the suite keeps what it has. */
+  Parallel?: boolean;
 }
 
 /** How many tests each suite of a repository selects on a branch. */

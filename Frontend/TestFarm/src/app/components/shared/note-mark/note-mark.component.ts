@@ -1,11 +1,13 @@
 import { Component, ElementRef, EventEmitter, Input, OnDestroy, Output, TemplateRef, ViewChild } from '@angular/core';
 import { Subscription } from 'rxjs';
-import { Note, NOTE_SUBJECT_WORDS, NoteSubjectType } from '../../../models/note';
+import { Note, NOTE_WORDING, NoteSubjectType } from '../../../models/note';
 import { NoteDialogService } from '../../../services/note-dialog.service';
 import { PopoverService } from '../../../services/popover.service';
 
 /**
- * The mark of a note, beside the name of what the note is on - an artifact, a test, a test result.
+ * The mark of a note, beside the name of what the note is on - an artifact, a test, a test result. On a
+ * test the text is called its description and the mark has an icon of its own (see NOTE_WORDING); nothing
+ * else differs.
  *
  *   <app-note-mark subjectType="test" [subjectId]="result.TestId" [subjectTitle]="result.TestName"
  *                  [subjectDetail]="result.TestPath" [(note)]="result.TestNote"></app-note-mark>
@@ -23,7 +25,7 @@ import { PopoverService } from '../../../services/popover.service';
             (click)="open($event)"
             (mouseenter)="showCard()" (mouseleave)="popover.hide()"
             (focus)="showCard()" (blur)="popover.hide()">
-      <app-icon name="note"></app-icon>
+      <app-icon [name]="icon"></app-icon>
     </button>
 
     <ng-template #card>
@@ -84,9 +86,13 @@ export class NoteMarkComponent implements OnDestroy {
     this.subscription?.unsubscribe();
   }
 
+  get icon(): string {
+    return NOTE_WORDING[this.subjectType].icon;
+  }
+
   get label(): string {
-    const what = NOTE_SUBJECT_WORDS[this.subjectType];
-    return this.note ? `Note on this ${what}` : `Add a note to this ${what}`;
+    const wording = NOTE_WORDING[this.subjectType];
+    return this.note ? wording.markWith : wording.markWithout;
   }
 
   showCard(): void {

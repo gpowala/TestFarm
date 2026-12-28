@@ -81,6 +81,12 @@
   text-underline-offset: 3px;
 }
 
+/* What qualifies a value ("@ 7efa7abd", "of 6") stays in one piece when the value itself has to wrap */
+.kv-value .kv-note {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
 /* A value that is a list of links (the reruns of a run) */
 .kv-links {
   flex-wrap: wrap;
@@ -220,6 +226,27 @@
   flex: 1;
 }
 
+/* A switch in a toolbar that changes what the table lists ("Show hidden") */
+.toolbar-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  color: var(--tf-text-2);
+  font-size: var(--tf-fs-sm);
+  white-space: nowrap;
+  cursor: pointer;
+  user-select: none;
+}
+
+.toolbar-check input {
+  margin: 0;
+}
+
+/* Under the name of a run that is hidden from its list */
+.hidden-run-note {
+  margin: -0.15rem 0 0.5rem;
+}
+
 /* ---- Empty / loading / error states ------------------------------------- */
 .empty-state {
   display: flex;
@@ -292,6 +319,20 @@
 .notice-success {
   background: var(--tf-pass-soft);
   color: var(--tf-pass);
+}
+
+/* Something the page did and wants known, without a verdict: "X is hidden" with the way back beside it */
+.notice-info {
+  margin-bottom: 0.8rem;
+  background: var(--tf-surface-inset);
+  border: 1px solid var(--tf-border);
+  color: var(--tf-text-2);
+  font-weight: 400;
+}
+
+.notice-info strong {
+  color: var(--tf-text);
+  font-weight: 600;
 }
 
 .notice-log {

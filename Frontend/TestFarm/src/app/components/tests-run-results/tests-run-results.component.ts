@@ -15,6 +15,8 @@ import { TagsDialogTest } from '../shared/tags-dialog/tags-dialog.component';
 import { RunPriority } from 'src/app/models/run-priority';
 import { Note } from 'src/app/models/note';
 import { WorkItemLink } from 'src/app/models/work-item';
+import { RepositoryBranch } from 'src/app/models/repository-tests';
+import { RepositoriesApiHttpClientService } from 'src/app/services/repositories-api-http-cient-service';
 
 
 class TestsRunResultDescriptionRow {
@@ -109,7 +111,16 @@ export class TestsRunResultsComponent implements OnInit, OnDestroy {
   rerunSkippedPending: number = 0;
   /** True when a selected child test was replaced by its parent. */
   rerunReplacedChildren: boolean = false;
-  rerunRevision: 'same' | 'latest' = 'same';
+  /** Which sources the tests run on: the commit of this run, the head of its branch, or another branch. */
+  rerunRevision: 'same' | 'latest' | 'branch' = 'same';
+  /** The other branch, when that is what was chosen. */
+  rerunBranch: string | null = null;
+  /** The branches of the tests repository other than this run's; read when the dialog opens. */
+  rerunBranches: RepositoryBranch[] = [];
+  rerunBranchesState: 'loading' | 'ready' | 'failed' = 'loading';
+  /** The builds chosen in the dialog; null until the picker has said what it holds. */
+  rerunArtifactIds: number[] | null = null;
+  rerunArtifactsIncomplete: boolean = false;
   rerunName: string = '';
   rerunInProgress: boolean = false;
   rerunErrorMessage: string | null = null;
@@ -123,11 +134,13 @@ export class TestsRunResultsComponent implements OnInit, OnDestroy {
   tagsDialogSkippedChildren: number = 0;
 
   private routeSubscription: Subscription | null = null;
+  private rerunBranchesSubscription: Subscription | null = null;
 
   constructor(
     private route: ActivatedRoute,
     private router: Router,
     private testsApiHttpClientService: TestsApiHttpClientService,
+    private repositoriesApiHttpClientService: RepositoriesApiHttpClientService,
     private authService: AuthService
   ) {}
 
@@ -173,6 +186,7 @@ export class TestsRunResultsComponent implements OnInit, OnDestroy {
       this.rebaselineSubscription.unsubscribe();
       this.rebaselineSubscription = null;
     }
+    this.rerunBranchesSubscription?.unsubscribe();
   }
 
   private unpackResults(results: TestsRunResultDescription[]): TestsRunResultDescription[] | null {
@@ -658,9 +672,9 @@ export class TestsRunResultsComponent implements OnInit, OnDestroy {
     }
   }
 
-  // --- Notes and work items ---------------------------------------------------
+  // --- Descriptions, notes and work items -------------------------------------
 
-  /** A note on a test is on every row of that test (a child test's parent is another test). */
+  /** The description of a test is on every row of that test (a child test's parent is another test). */
   onTestNoteChanged(testId: number, note: Note | null): void {
     for (const row of this.testsRunResultsRows) {
       if (row.result.TestId === testId) {
@@ -707,11 +721,89 @@ export class TestsRunResultsComponent implements OnInit, OnDestroy {
     this.rerunRows = finished;
     this.rerunSkippedPending = tests.length - finished.length;
     this.rerunRevision = this.testsRunDetails?.Revision ? 'same' : 'latest';
+    this.rerunBranch = null;
+    this.rerunArtifactIds = null;
+    this.rerunArtifactsIncomplete = false;
     this.rerunName = this.defaultRerunName();
     this.rerunInProgress = false;
     this.rerunErrorMessage = null;
     this.rerunProblems = [];
     this.showRerunDialog = true;
+
+    this.loadRerunBranches();
+  }
+
+  /** The branches the tests could run on instead of this run's. Only "Another branch" needs them. */
+  private loadRerunBranches(): void {
+    this.rerunBranchesSubscription?.unsubscribe();
+    this.rerunBranches = [];
+    this.rerunBranchesState = 'loading';
+
+    const repositoryName = this.testsRunDetails?.RepositoryName;
+    if (!repositoryName) {
+      this.rerunBranchesState = 'failed';
+      return;
+    }
+
+    this.rerunBranchesSubscription = this.repositoriesApiHttpClientService.getRepositoryBranches(repositoryName).subscribe({
+      next: response => {
+        const own = this.testsRunDetails?.Branch;
+        this.rerunBranches = response.branches.filter(branch => branch.schedulable && branch.name !== own);
+        this.rerunBranchesState = 'ready';
+      },
+      error: error => {
+        console.error('Error fetching repository branches:', error);
+        this.rerunBranchesState = 'failed';
+      }
+    });
+  }
+
+  /** Choosing a branch in the list is choosing "Another branch". */
+  onRerunBranchChange(): void {
+    if (this.rerunBranch) {
+      this.rerunRevision = 'branch';
+    }
+  }
+
+  onRerunArtifactsChange(artifactIds: number[]): void {
+    this.rerunArtifactIds = artifactIds;
+  }
+
+  /** The builds this run installed, in the order they were given. */
+  private get runArtifactIds(): number[] {
+    return (this.testsRunDetails?.Artifacts ?? []).map(artifact => artifact.Id);
+  }
+
+  /** True when the dialog holds other builds than this run installed. */
+  get rerunArtifactsChanged(): boolean {
+    const chosen = this.rerunArtifactIds;
+    const own = this.runArtifactIds;
+    return chosen !== null && (chosen.length !== own.length || chosen.some((id, index) => id !== own[index]));
+  }
+
+  /** Why the rerun can not be scheduled yet; null when it can. */
+  get rerunBlockedReason(): string | null {
+    if (this.rerunRevision === 'branch' && !this.rerunBranch) {
+      return 'Choose the branch to run on.';
+    }
+    if (this.rerunArtifactsIncomplete) {
+      return 'An artifact has no build chosen; choose one or remove the row.';
+    }
+    return null;
+  }
+
+  /** What the new run differs in from this one, for the line under the heading. */
+  get rerunSummary(): string {
+    const sources = this.rerunRevision === 'same'
+      ? 'the same tests sources'
+      : this.rerunRevision === 'latest'
+        ? `the latest commit of ${this.testsRunDetails?.Branch || 'its branch'}`
+        : (this.rerunBranch ? `branch ${this.rerunBranch}` : 'another branch');
+    const builds = this.rerunArtifactsChanged
+      ? ((this.rerunArtifactIds ?? []).length === 0 ? 'no build installed' : 'other builds')
+      : (this.runArtifactIds.length === 0 ? 'no build installed' : 'the same builds');
+
+    return `On ${sources}, with ${builds}, on the same grid.`;
   }
 
   /** The row of the test that actually runs: the row itself, or the top-most parent of a child test. */
@@ -742,7 +834,7 @@ export class TestsRunResultsComponent implements OnInit, OnDestroy {
   }
 
   confirmRerun(): void {
-    if (this.rerunRows.length === 0 || this.rerunInProgress) {
+    if (this.rerunRows.length === 0 || this.rerunInProgress || this.rerunBlockedReason) {
       return;
     }
 
@@ -752,7 +844,14 @@ export class TestsRunResultsComponent implements OnInit, OnDestroy {
 
     const testResultIds = this.rerunRows.map(row => row.result.Id);
 
-    this.testsApiHttpClientService.rerunTests(testResultIds, this.rerunRevision, this.rerunName.trim()).subscribe({
+    this.testsApiHttpClientService.rerunTests(testResultIds, {
+      // Another branch is always run at its head.
+      revision: this.rerunRevision === 'same' ? 'same' : 'latest',
+      branch: this.rerunRevision === 'branch' ? this.rerunBranch : null,
+      // Sent only when they differ: left out, the backend takes the builds of this run as they are.
+      artifacts: this.rerunArtifactsChanged ? this.rerunArtifactIds : null,
+      testRunName: this.rerunName.trim()
+    }).subscribe({
       next: (testsRun) => {
         this.rerunInProgress = false;
         this.showRerunDialog = false;
@@ -773,6 +872,7 @@ export class TestsRunResultsComponent implements OnInit, OnDestroy {
       return; // the request is on its way; the dialog closes when it answers
     }
     this.showRerunDialog = false;
+    this.rerunBranchesSubscription?.unsubscribe();
   }
 
   // --- Rebaseline -------------------------------------------------------------

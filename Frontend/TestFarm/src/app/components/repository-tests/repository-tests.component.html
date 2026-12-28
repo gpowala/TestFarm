@@ -146,7 +146,7 @@
                               <app-icon class="icon-md" name="warning-sm"></app-icon>
                               <span class="sr-only">{{ describeProblems(row.test) }}</span>
                             </span>
-                            <!-- A note and work items go on a test TestFarm knows (one that was scheduled or tagged) -->
+                            <!-- A description and work items go on a test TestFarm knows (one that was scheduled or tagged) -->
                             <ng-container *ngIf="row.test.testId !== null">
                               <app-note-mark subjectType="test" [subjectId]="row.test.testId" [subjectTitle]="displayName(row.test)"
                                              [subjectDetail]="row.test.path" [(note)]="row.test.note"></app-note-mark>

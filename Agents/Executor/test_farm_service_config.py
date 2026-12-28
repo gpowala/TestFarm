@@ -31,6 +31,10 @@ class ExecutionConfig:
     command_timeout_minutes: float = 15
     # Minutes the install script of one artifact may run.
     artifact_install_timeout_minutes: float = 60
+    # How many tests of one run this host may execute at the same time. 1: one test at a time. More than
+    # one takes effect only for runs whose suite allows it, and gives every additional test its own work,
+    # temp and repository directories (see test_farm_slots.py).
+    max_parallel_tests: int = 1
 
 @dataclass
 class Config:
@@ -63,7 +67,8 @@ class Config:
         defaults = ExecutionConfig()
         execution_config = ExecutionConfig(
             command_timeout_minutes=Config._positive_minutes(execution_data, 'CommandTimeoutMinutes', defaults.command_timeout_minutes),
-            artifact_install_timeout_minutes=Config._positive_minutes(execution_data, 'ArtifactInstallTimeoutMinutes', defaults.artifact_install_timeout_minutes)
+            artifact_install_timeout_minutes=Config._positive_minutes(execution_data, 'ArtifactInstallTimeoutMinutes', defaults.artifact_install_timeout_minutes),
+            max_parallel_tests=Config._parallel_tests(execution_data, 'MaxParallelTests', defaults.max_parallel_tests)
         )
 
         return Config(
@@ -79,3 +84,13 @@ class Config:
         if isinstance(value, bool) or not isinstance(value, (int, float)) or not value > 0:
             raise ValueError(f"config.json: Execution.{key} must be a positive number of minutes, got {value!r}")
         return float(value)
+
+    # The backend accepts no more than this either (MAX_PARALLEL_TESTS_LIMIT in parallel-tests.js).
+    MAX_PARALLEL_TESTS_LIMIT = 64
+
+    @staticmethod
+    def _parallel_tests(section: dict, key: str, default: int) -> int:
+        value = section.get(key, default)
+        if isinstance(value, bool) or not isinstance(value, int) or not 1 <= value <= Config.MAX_PARALLEL_TESTS_LIMIT:
+            raise ValueError(f"config.json: Execution.{key} must be a whole number from 1 to {Config.MAX_PARALLEL_TESTS_LIMIT}, got {value!r}")
+        return value

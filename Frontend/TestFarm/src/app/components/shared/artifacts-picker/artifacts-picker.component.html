@@ -7,9 +7,10 @@
     </select>
 
     <select class="tf-select artifact-build mono" [(ngModel)]="row.artifactId" (ngModelChange)="onBuildChange()"
-            [disabled]="disabled || row.builds.length === 0" [attr.aria-label]="'Build of artifact ' + (index + 1)">
+            [disabled]="disabled || row.builds.length === 0" [attr.aria-label]="'Build of artifact ' + (index + 1)"
+            [class.is-changed]="row.initialArtifactId !== null && row.artifactId !== row.initialArtifactId">
       <option [ngValue]="null" disabled>{{ buildPlaceholder(row) }}</option>
-      <option *ngFor="let build of row.builds; let first = first" [ngValue]="build.Id">{{ build.BuildName }} on {{ build.Branch }}, {{ build.CreationTimestamp | date:'dd/MM/yyyy HH:mm' }}{{ first ? ' (latest)' : '' }}</option>
+      <option *ngFor="let build of row.builds; let first = first" [ngValue]="build.Id">{{ build.BuildName }} on {{ build.Branch }}, {{ build.CreationTimestamp | date:'dd/MM/yyyy HH:mm' }}{{ buildSuffix(row, build, first) }}</option>
     </select>
 
     <button type="button" class="icon-button artifact-remove" (click)="removeRow(index)" [disabled]="disabled"

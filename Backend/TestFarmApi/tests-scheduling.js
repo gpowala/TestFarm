@@ -126,10 +126,22 @@ function readTestsOfFileSuite(localRepositoryDir, suiteName) {
   return requestedSuiteConfig ? requestedSuiteConfig.tests : [];
 }
 
+// Whether a suite of tests.testfarm lets hosts execute several of its tests at once: "parallel": true on
+// the suite. False for a suite that does not say so, and for a name the file does not have.
+function isFileSuiteParallel(localRepositoryDir, suiteName) {
+  try {
+    const testsConfig = JSON.parse(fs.readFileSync(`${localRepositoryDir}/tests.testfarm`, 'utf8'));
+    const suite = (testsConfig.suites || []).find(candidate => candidate.name === suiteName);
+    return Boolean(suite && suite.parallel === true);
+  } catch (error) {
+    return false;
+  }
+}
+
 // Creates a run of the given tests and queues a job per test.
 //
 //   run                 the columns of the run: RepositoryName, SuiteName, SuiteId, Kind, Branch, Revision,
-//                       GridName, Name, TeamsNotificationUrl, Artifacts, GroupRunId, SourceTestsRunId;
+//                       GridName, Name, TeamsNotificationUrl, Artifacts, Parallel, GroupRunId, SourceTestsRunId;
 //   testsPaths          the tests to register, as paths of the repository;
 //   localRepositoryDir  the clone of the run's commit their descriptions are read from.
 //
@@ -195,5 +207,6 @@ module.exports = {
   findInvalidTests,
   selectTestsOfSuite,
   readTestsOfFileSuite,
+  isFileSuiteParallel,
   createTestsRun
 };

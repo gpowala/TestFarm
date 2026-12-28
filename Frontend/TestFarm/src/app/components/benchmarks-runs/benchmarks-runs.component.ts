@@ -45,6 +45,11 @@ export class BenchmarksRunsComponent implements OnInit {
   public toDate: string = '';
   public limit: number = 40;
 
+  /** Lists hidden runs beside the others. */
+  showHidden = false;
+  /** The run that was hidden last, while it is gone from the list: what the "Show again" line is about. */
+  lastHidden: { id: number; name: string } | null = null;
+
   constructor(private benchmarksApiHttpClientService: BenchmarksApiHttpClientService) {}
 
   ngOnInit() {
@@ -93,9 +98,10 @@ export class BenchmarksRunsComponent implements OnInit {
   }
 
   fetchBenchmarksRuns() {
-    this.benchmarksApiHttpClientService.getAllBenchmarksRuns(this.searchName, this.getTimespanInHours(this.selectedTimespan), this.selectedResult, this.limit).pipe(
+    this.benchmarksApiHttpClientService.getAllBenchmarksRuns(this.searchName, this.getTimespanInHours(this.selectedTimespan), this.selectedResult, this.limit, this.showHidden).pipe(
       tap({
         next: (data: BenchmarksRunDescription[]) => {
+          this.lastHidden = null;
           this.benchmarksRuns = data;
           this.benchmarksRunsRows = data.map(benchmarksRun => new BenchmarksRunDescriptionRow(benchmarksRun));
           this.filteredBenchmarksRunsRows = [...this.benchmarksRunsRows];
@@ -117,6 +123,25 @@ export class BenchmarksRunsComponent implements OnInit {
       : row.active ? 'row-active'
       : 'row-inactive';
     return row.hovering ? `${state}-hovering` : state;
+  }
+
+  /** A run was hidden or shown from its row. A run that is hidden leaves a list that does not show hidden ones. */
+  onHiddenChange(row: BenchmarksRunDescriptionRow, hidden: boolean): void {
+    row.benchmarksRun.Hidden = hidden;
+    this.lastHidden = null;
+
+    if (hidden && !this.showHidden) {
+      this.benchmarksRuns = this.benchmarksRuns.filter(run => run !== row.benchmarksRun);
+      this.benchmarksRunsRows = this.benchmarksRunsRows.filter(other => other !== row);
+      this.filteredBenchmarksRunsRows = this.filteredBenchmarksRunsRows.filter(other => other !== row);
+      this.lastHidden = { id: row.benchmarksRun.Id, name: row.benchmarksRun.Name };
+    }
+  }
+
+  /** "Show again" was used: the run is back among the others. */
+  onHidingUndone(): void {
+    this.lastHidden = null;
+    this.fetchBenchmarksRuns();
   }
 
   markRowReviewed(row: BenchmarksRunDescriptionRow, event: MouseEvent): void {

@@ -253,6 +253,14 @@ const Host = sequelize.define('Host', {
     type: DataTypes.SMALLINT,
     allowNull: true
   },
+  // How many tests of one run the host may execute at the same time, as its agent is configured
+  // (Execution.MaxParallelTests) and reports when it registers. 1 - one test at a time - for an agent that
+  // says nothing. See parallel-tests.js.
+  MaxParallelTests: {
+    type: DataTypes.INTEGER,
+    allowNull: false,
+    defaultValue: 1
+  },
   CreationTimestamp: {
     type: DataTypes.DATE,
     allowNull: false
@@ -340,6 +348,21 @@ const TestRun = sequelize.define('TestsRuns', {
     type: DataTypes.STRING(16),
     allowNull: false,
     defaultValue: 'normal'
+  },
+  // Whether a host may execute several tests of the run at the same time (see parallel-tests.js). Taken
+  // from the suite when the run is scheduled, so that changing the suite later does not change a run that
+  // is under way.
+  Parallel: {
+    type: DataTypes.BOOLEAN,
+    allowNull: false,
+    defaultValue: false
+  },
+  // A hidden run is left out of the list of runs unless hidden ones are asked for. Nothing else changes:
+  // it keeps its results, its page and its place in the history of its tests.
+  Hidden: {
+    type: DataTypes.BOOLEAN,
+    allowNull: false,
+    defaultValue: false
   },
   OverallCreationTimestamp: {
     type: DataTypes.DATE,
@@ -570,6 +593,14 @@ const Suite = sequelize.define('Suite', {
       this.setDataValue('Rules', JSON.stringify(value || []));
     }
   },
+  // Whether a host may execute several tests of the suite at the same time (see parallel-tests.js). Only
+  // the author of the tests knows whether they can share a machine, so it is said per suite; a benchmarks
+  // suite never is - a benchmark measures the machine it has to itself.
+  Parallel: {
+    type: DataTypes.BOOLEAN,
+    allowNull: false,
+    defaultValue: false
+  },
   // A deleted suite is hidden, not removed: runs made with it keep pointing at it.
   IsDeleted: {
     type: DataTypes.BOOLEAN,
@@ -714,6 +745,13 @@ const GroupRun = sequelize.define('GroupRun', {
   OverallEndTimestamp: {
     type: DataTypes.DATE,
     allowNull: true
+  },
+  // A hidden group run is left out of the list of group runs unless hidden ones are asked for. Hiding it
+  // hides its runs in their lists too (see runs-router.js).
+  Hidden: {
+    type: DataTypes.BOOLEAN,
+    allowNull: false,
+    defaultValue: false
   }
 }, {
   tableName: 'GroupRuns',
@@ -869,6 +907,12 @@ const BenchmarksRun = sequelize.define('BenchmarksRun', {
   TeamsNotificationUrl: {
     type: DataTypes.STRING,
     allowNull: true
+  },
+  // Left out of the list of runs unless hidden ones are asked for, as for a tests run.
+  Hidden: {
+    type: DataTypes.BOOLEAN,
+    allowNull: false,
+    defaultValue: false
   },
   OverallCreationTimestamp: {
     type: DataTypes.DATE,

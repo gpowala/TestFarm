@@ -99,6 +99,22 @@ function resolveRulesOnBenchmarks(rules, benchmarks) {
   return resolveSuite(rules, benchmarks.map(benchmark => ({ ...benchmark, tags: [] })));
 }
 
+// Whether hosts may execute several tests of the suite at once (see parallel-tests.js), as sent with a
+// request: true or false, and false when nothing is sent. A benchmarks suite can not be: a benchmark
+// measures the machine it has to itself.
+function normalizeSuiteParallel(kind, value) {
+  if (value === undefined || value === null) {
+    return false;
+  }
+  if (typeof value !== 'boolean') {
+    throw new SuiteError('Parallel must be true or false.');
+  }
+  if (value && kind === SUITE_KIND_BENCHMARKS) {
+    throw new SuiteError('A benchmarks suite can not run in parallel: a benchmark measures the host it has to itself.');
+  }
+  return value;
+}
+
 // How a suite is sent to a caller.
 function describeSuite(suite) {
   return {
@@ -108,6 +124,7 @@ function describeSuite(suite) {
     Name: suite.Name,
     Description: suite.Description,
     Rules: suite.Rules,
+    Parallel: Boolean(suite.Parallel),
     CreatedBy: suite.CreatedBy,
     CreationTimestamp: suite.CreationTimestamp,
     UpdatedBy: suite.UpdatedBy,
@@ -123,6 +140,7 @@ module.exports = {
   requireRulesFitKind,
   normalizeSuiteName,
   normalizeSuiteDescription,
+  normalizeSuiteParallel,
   findSuite,
   resolveRulesOnTests,
   resolveRulesOnBenchmarks,

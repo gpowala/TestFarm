@@ -224,10 +224,22 @@ fact, and shows nothing when it was normal. This is the one use of red outside a
 status, asked for as such; it is a solid square so that it is not read as the
 soft pill of a failed run.
 
-Small actions that stand beside a name in a row - the tags of a test, its note,
-its work items - are `.inline-action` buttons (`_buttons.css`): 22px, quiet
-until the row is pointed at or the button is focused, so a table is not a column
-of icons. `.on` lights one that has something to show (a note that exists).
+A tests run, a benchmarks run and a group run can be hidden from their list.
+`<app-run-hidden-toggle kind runId [(hidden)]>` is the mark beside the run's
+name: an eye with a stroke hides the run, a lit eye on a hidden run shows it
+again; the component makes the call itself. A list leaves hidden runs out
+unless its `.toolbar-check` "Show hidden" is on, and then lists them as
+`tr.row-hidden` (dimmed until pointed at) with a `hidden` chip. A run that was
+just hidden leaves the list, so the list says so in a `.notice-info` with the
+way back beside it (`[labelled]="true"`: "Show again"). Hiding a group run
+hides its runs with it. Nothing else changes for a hidden run: its page opens
+and says that it is hidden.
+
+Small actions that stand beside a name in a row - the tags of a test, its
+description, its work items - are `.inline-action` buttons (`_buttons.css`):
+22px, quiet until the row is pointed at or the button is focused, so a table is
+not a column of icons. `.on` lights one that has something to show (a note that
+exists).
 
 What such a mark shows on hover is drawn by the one hover card of the app:
 `PopoverService.show(anchor, template)` and `<app-popover-host>` at the root. A
@@ -237,18 +249,31 @@ cut off by a table's scroll frame, and keeps it open while the pointer travels
 into it. Do not hang a card beside its mark with `position: absolute` inside a
 table.
 
-Notes can be written on an artifact, a test and a test result.
-`<app-note-mark subjectType subjectId subjectTitle [(note)]>` is the mark: lit
-with a note (the note in the hover card), quiet without one. A click opens the
-note dialog - one `<app-note-dialog>` at the root, opened through
-`NoteDialogService` - where the note is edited and every version it had is
-listed with who wrote it and when; "Use this text" brings an older one back
-into the field. The mark of a test's note stands after the test's name (results
-of a run, tests of a repository, the head of the history page); the mark of a
-result's note stands after the result's status (results of a run, each entry of
-a history); the mark of an artifact's note stands after the build's name
-(artifacts page, the builds in a run's details). The lists carry the current
-note of each row, so nothing is fetched until the dialog opens.
+Notes can be written on an artifact and a test result; the same thing on a test
+is called its description - a note says what happened, a description says what
+the test is. `<app-note-mark subjectType subjectId subjectTitle [(note)]>` is
+the mark for all three: lit with a text (the text in the hover card), quiet
+without one. A click opens the note dialog - one `<app-note-dialog>` at the
+root, opened through `NoteDialogService` - where the text is edited and every
+version it had is listed with who wrote it and when; "Use this text" brings an
+older one back into the field. What differs for a test is only words and icon,
+and they come from one table (`NOTE_WORDING` in `models/note.ts`): a page never
+writes "note" or "description" itself. The mark of a test's description stands
+after the test's name (results of a run, tests of a repository, the head of the
+history page); the mark of a result's note stands after the result's status
+(results of a run, each entry of a history); the mark of an artifact's note
+stands after the build's name (artifacts page, the builds in a run's details).
+The lists carry the current text of each row, so nothing is fetched until the
+dialog opens.
+
+A yes/no setting of a form that needs a sentence of explanation is a
+`.check-field` (`_forms.css`): the box, a title and a `.form-hint` under it -
+the parallel switch of a suite. A radio `.choice` that carries a field of its
+own (the branch of "Another branch" in the rerun dialog) puts its text in a
+`.choice-body`, so the field can fill the width. `<app-artifacts-picker>`
+starts empty when a run is scheduled and from the builds of a run
+(`[initial]`) when tests are run again; a row that no longer holds the build it
+started with is outlined in the accent colour.
 
 The history of a test (`<app-test-history [testId] [currentResultId]>`) is the
 same component in a row of a table and on a page of its own

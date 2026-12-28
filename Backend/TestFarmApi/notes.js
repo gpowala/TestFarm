@@ -8,6 +8,10 @@
 //   - A subject is named by its kind and its id (SubjectType + SubjectId). There is no foreign key: three
 //     tables are pointed at, and a note outlives nothing - a subject that is gone is never asked for.
 //
+// The note on a test is called its description everywhere people see it: it says what the test is, where
+// the note on a result or a build says what happened to it. It is the same thing underneath - one text per
+// subject, every version kept - so only the words differ (nounOf).
+//
 // Lists (the results of a run, the artifacts of a definition, the history of a test) carry the current
 // note of each row, read with one query per page of ids (currentNotesOf); the history of one note is
 // read when its dialog opens.
@@ -26,6 +30,11 @@ const SUBJECT_MODELS = {
 };
 
 const MAX_NOTE_LENGTH = 4000;
+
+// What the text on a subject of a kind is called in messages people read.
+function nounOf(subjectType) {
+  return subjectType === NOTE_SUBJECT_TEST ? 'description' : 'note';
+}
 
 // Ids per query: SQL Server accepts at most 2100 parameters in one statement.
 const ID_CHUNK = 1000;
@@ -52,18 +61,21 @@ function parseSubject(type, id) {
   return { subjectType, subjectId };
 }
 
-// The text as it is stored: line ends as LF, no blank ends. An empty text means "no note".
-function normalizeNoteText(value) {
+// The text as it is stored: line ends as LF, no blank ends. An empty text means "no note". `subjectType`
+// only chooses the word used in a message.
+function normalizeNoteText(value, subjectType) {
+  const noun = nounOf(subjectType);
+
   if (value === undefined || value === null) {
     return '';
   }
   if (typeof value !== 'string') {
-    throw new NoteError('The text of a note must be text.');
+    throw new NoteError(`The text of a ${noun} must be text.`);
   }
 
   const text = value.replace(/\r\n?/g, '\n').trim();
   if (text.length > MAX_NOTE_LENGTH) {
-    throw new NoteError(`A note can be at most ${MAX_NOTE_LENGTH} characters long; this one has ${text.length}.`);
+    throw new NoteError(`A ${noun} can be at most ${MAX_NOTE_LENGTH} characters long; this one has ${text.length}.`);
   }
 
   return text;
@@ -137,7 +149,7 @@ async function writeNote(subjectType, subjectId, text, username) {
   const model = SUBJECT_MODELS[subjectType];
   const subject = await model.findByPk(subjectId, { attributes: ['Id'] });
   if (!subject) {
-    throw new NoteError('What the note is on does not exist.', { notFound: true });
+    throw new NoteError(`What the ${nounOf(subjectType)} is on does not exist.`, { notFound: true });
   }
 
   const history = await noteHistoryOf(subjectType, subjectId);
@@ -166,6 +178,7 @@ module.exports = {
   NOTE_SUBJECT_TEST_RESULT,
   MAX_NOTE_LENGTH,
   NoteError,
+  nounOf,
   parseSubject,
   normalizeNoteText,
   currentNotesOf,

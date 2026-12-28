@@ -1,5 +1,6 @@
 const { sequelize, Grid, Host } = require('./database');
 const { recoverJobsOfRestartedHost } = require('./tests-completion');
+const { normalizeMaxParallelTests, heldJobsOfHosts } = require('./parallel-tests');
 const express = require('express');
 const router = express.Router();
 
@@ -31,6 +32,9 @@ const router = express.Router();
  *                 type: integer
  *               RAM:
  *                 type: integer
+ *               MaxParallelTests:
+ *                 type: integer
+ *                 description: How many tests of one run the host may execute at once (default 1)
  *     responses:
  *       201:
  *         description: Created
@@ -44,6 +48,10 @@ const router = express.Router();
 router.post('/register-host', async (req, res) => {
     try {
       const { GridName, Type, Hostname, Cores, RAM } = req.body;
+
+      // How many tests of one run the agent may execute at once, as it is configured. An agent that
+      // predates this says nothing and keeps running one test at a time.
+      const maxParallelTests = normalizeMaxParallelTests(req.body.MaxParallelTests);
   
       let grid = await Grid.findOne({ where: { Name: GridName } });
       if (!grid) {
@@ -64,9 +72,15 @@ router.post('/register-host', async (req, res) => {
           Hostname: Hostname,
           Cores: Cores,
           RAM: RAM,
+          MaxParallelTests: maxParallelTests,
           CreationTimestamp: new Date(),
           LastUpdateTimestamp: new Date()
         });
+      } else if (host.MaxParallelTests !== maxParallelTests) {
+        // The agent's configuration was changed and the agent restarted: the row of a host that never
+        // unregistered (it crashed, or the machine was switched off) must not keep the old number.
+        host.MaxParallelTests = maxParallelTests;
+        await host.save();
       }
       
       // An agent registers when it starts, so whatever this host was doing before is lost: the process that
@@ -221,8 +235,15 @@ router.post('/register-host', async (req, res) => {
           as: 'Hosts'
         }]
       });
-  
-      res.status(200).json(grids);
+
+      // Each host with how many jobs it holds right now (RunningJobs), beside how many tests it may
+      // execute at once (MaxParallelTests).
+      const heldJobs = await heldJobsOfHosts(grids.flatMap(grid => grid.Hosts.map(host => host.Hostname)));
+
+      res.status(200).json(grids.map(grid => ({
+        ...grid.toJSON(),
+        Hosts: grid.Hosts.map(host => ({ ...host.toJSON(), RunningJobs: heldJobs.get(host.Hostname) || 0 }))
+      })));
     } catch (error) {
       console.error('Error fetching grids with hosts:', error);
       res.status(500).json({ error: 'Internal Server Error' });
@@ -259,6 +280,12 @@ router.post('/register-host', async (req, res) => {
    *           type: integer
    *         RAM:
    *           type: integer
+   *         MaxParallelTests:
+   *           type: integer
+   *           description: How many tests of one run the host may execute at once
+   *         RunningJobs:
+   *           type: integer
+   *           description: How many jobs the host holds right now (in the list of grids)
    *         CreationTimestamp:
    *           type: string
    *           format: date-time

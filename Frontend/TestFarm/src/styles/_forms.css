@@ -381,6 +381,18 @@ select.tf-select.wide {
   line-height: 1.5;
 }
 
+/* A choice that carries a field of its own (a select for "another branch"): the text column takes the
+   width, so the field can fill it */
+.choice-body {
+  flex: 1;
+  min-width: 0;
+}
+
+.choice-body select.tf-select {
+  display: block;
+  margin: 0.4rem 0 0.25rem;
+}
+
 /* The sentence a dialog opens with: what is about to happen */
 .dialog-lead {
   margin: 0 0 1rem;
@@ -514,6 +526,14 @@ select.tf-select.wide {
   padding: 1rem 1.5rem;
   border-top: 1px solid var(--tf-border);
   background: var(--tf-surface-2);
+}
+
+/* Why the main action of a dialog is not available yet, said beside it */
+.dialog-actions-note {
+  align-self: center;
+  margin-right: auto;
+  color: var(--tf-text-3);
+  font-size: var(--tf-fs-xs);
 }
 
 .confirmation-body {
@@ -764,4 +784,35 @@ select.tf-select.wide {
   .dialog-actions {
     flex-direction: column-reverse;
   }
+}
+
+/* ---- Check field -------------------------------------------------------------
+   A yes/no setting of a form that needs a sentence of explanation:
+
+     <label class="check-field">
+       <input type="checkbox" …>
+       <span><span class="check-field-title">…</span><span class="form-hint">…</span></span>
+     </label>                                                                  */
+.check-field {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.65rem;
+  cursor: pointer;
+}
+
+.check-field input {
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+.check-field-title {
+  display: block;
+  color: var(--tf-text);
+  font-size: var(--tf-fs-sm);
+  font-weight: 500;
+}
+
+.check-field .form-hint {
+  display: block;
+  margin-top: 0.15rem;
 }

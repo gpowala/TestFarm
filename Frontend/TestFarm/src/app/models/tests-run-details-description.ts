@@ -15,6 +15,10 @@ export interface TestsRunDetailsDescription {
   GridName: string;
   /** Which of the runs waiting for the grid goes first; it can be changed while the run has not ended. */
   Priority?: RunPriority;
+  /** Whether hosts may execute several tests of the run at once; taken from the suite when it was scheduled. */
+  Parallel?: boolean;
+  /** Left out of the list of runs unless hidden ones are asked for. */
+  Hidden?: boolean;
   RepositoryName: string;
   /** Suite the run was scheduled from; null for a TEMP run. */
   SuiteName: string | null;

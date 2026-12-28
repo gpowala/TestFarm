@@ -92,6 +92,7 @@
                       <tr *ngFor="let row of filteredRows; trackBy: trackById">
                         <td class="cell">
                           <a class="row-link" [routerLink]="['/suites', row.suite.Id]" [title]="row.suite.Description || ''">{{ row.suite.Name }}</a>
+                          <span class="tag-chip suite-groups" *ngIf="row.suite.Parallel" title="Its tests may run in parallel on one host">parallel</span>
                           <!-- The groups that run the suite; while there are any it can not be deleted -->
                           <a *ngIf="row.suite.Groups?.length" class="tag-chip suite-groups" routerLink="/groups" [title]="describeGroups(row.suite)">
                             {{ row.suite.Groups!.length }} {{ row.suite.Groups!.length === 1 ? 'group' : 'groups' }}

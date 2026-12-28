@@ -70,6 +70,8 @@ export interface GroupRunDescription {
   OverallCreationTimestamp: string;
   /** When the last run finished or the group run was cancelled; null while it is under way. */
   OverallEndTimestamp: string | null;
+  /** Left out of the list of group runs unless hidden ones are asked for. Hiding it hides its runs too. */
+  Hidden?: boolean;
 }
 
 /**
@@ -101,6 +103,8 @@ export interface GroupRunMemberSummary {
   /** For a benchmarks run: queued, running, completed or canceled. */
   OverallStatus: string;
   OverallCreationTimestamp: string;
+  /** Left out of the list of runs of its kind unless hidden ones are asked for. */
+  Hidden?: boolean;
 }
 
 /** The same with its numbers: those of its tests for a tests run, of its benchmarks for a benchmarks run. */

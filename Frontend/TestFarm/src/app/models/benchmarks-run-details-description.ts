@@ -9,6 +9,8 @@ export interface BenchmarksRunDetailsDescription {
   GridName: string;
   /** Which of the runs waiting for the grid goes first; it can be changed while the run has not ended. */
   Priority?: RunPriority;
+  /** Left out of the list of runs unless hidden ones are asked for. */
+  Hidden?: boolean;
   RepositoryName: string;
   SuiteName: string;
   /** Id of the suite when it is defined in the web; null for a suite of benchmarks.testfarm. */

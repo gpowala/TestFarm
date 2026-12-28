@@ -1,12 +1,16 @@
 'use strict';
 
-// A tests run and a benchmarks run have a priority: low, normal or high.
+// A tests run and a benchmarks run have a priority: normal or high.
 //
 //   TestsRuns.Priority, BenchmarksRuns.Priority   the word; 'normal' for every run that exists.
-//   MicroJobsQueue.Priority                       the rank of the run's priority (-1, 0, 1) on each of its
-//                                                 jobs; 0 for every job that is in the queue now. The
-//                                                 next job of a grid is the one with the highest rank,
+//   MicroJobsQueue.Priority                       the rank of the run's priority (0 normal, 1 high) on each
+//                                                 of its jobs; 0 for every job that is in the queue now.
+//                                                 The next job of a grid is the one with the highest rank,
 //                                                 the oldest first within a rank.
+//
+// The run keeps a word and the job a number so that the queue can be ordered by rank without a join, and
+// so that a further level would need no change to the columns. The values themselves are not constrained
+// here: run-priority.js decides which ones are accepted.
 //
 // The columns are NOT NULL with a default, so rows that exist get the normal priority and code that knows
 // nothing about priorities keeps working.

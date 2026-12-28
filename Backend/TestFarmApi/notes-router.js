@@ -44,7 +44,7 @@ router.put('/note', requireSession, async (req, res) => {
   try {
     const body = req.body || {};
     const { subjectType, subjectId } = parseSubject(body.SubjectType, body.SubjectId);
-    const text = normalizeNoteText(body.Text);
+    const text = normalizeNoteText(body.Text, subjectType);
 
     const { note, history } = await writeNote(subjectType, subjectId, text, req.user.username);
 

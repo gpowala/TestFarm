@@ -19,6 +19,7 @@ const { cancelTestsRun, PENDING_TEST_STATUSES } = require('./tests-completion');
 const { cancelBenchmarksRun, PENDING_BENCHMARK_STATUSES } = require('./benchmarks-completion');
 const { SUITE_KIND_BENCHMARKS } = require('./suites');
 const { listBranches } = require('./repository-catalog');
+const { wantsHiddenRuns } = require('./runs-visibility');
 
 // Reading groups and their runs is open, like the rest of what the web shows; defining groups needs a
 // login session. Running and cancelling a group run are open like running and cancelling a single run:
@@ -324,7 +325,7 @@ router.post('/schedule-group-run', async (req, res) => {
         ({ benchmarksRun: run, failedRegistrations } = await createBenchmarksRun(common, plan.paths, plan.clone.dir));
       } else {
         ({ testsRun: run, failedRegistrations } = await createTestsRun({
-          ...common, Kind: RUN_KIND_SUITE, Branch: plan.branch, Revision: plan.clone.revision
+          ...common, Kind: RUN_KIND_SUITE, Branch: plan.branch, Revision: plan.clone.revision, Parallel: Boolean(suite.Parallel)
         }, plan.paths, plan.clone.dir));
       }
 
@@ -363,7 +364,8 @@ function describeMember(kind, run) {
   return {
     Kind: kind, Id: run.Id, Name: run.Name, RepositoryName: run.RepositoryName, SuiteName: run.SuiteName, SuiteId: run.SuiteId,
     Branch: kind === MEMBER_KIND_TESTS ? run.Branch : null, Revision: kind === MEMBER_KIND_TESTS ? run.Revision : null,
-    GridName: run.GridName, OverallStatus: run.OverallStatus, OverallCreationTimestamp: run.OverallCreationTimestamp
+    GridName: run.GridName, OverallStatus: run.OverallStatus, OverallCreationTimestamp: run.OverallCreationTimestamp,
+    Hidden: Boolean(run.Hidden)
   };
 }
 
@@ -391,11 +393,16 @@ async function membersOfGroupRuns(groupRunIds) {
 //   result    a status (queued, running, passed, failed, canceled), or 'all';
 //   timespan  scheduled within the last N hours (-1: any time);
 //   group     id of the group;
+//   showHidden  'true' to list hidden group runs too (see runs-router.js);
 //   limit     how many (default 100, at most 500).
 router.get('/group-runs', async (req, res) => {
   try {
     const { name, timespan, result } = req.query;
     const where = {};
+
+    if (!wantsHiddenRuns(req.query.showHidden)) {
+      where.Hidden = false;
+    }
 
     if (req.query.group) {
       where.GroupId = parseInt(req.query.group);
@@ -417,6 +424,7 @@ router.get('/group-runs', async (req, res) => {
     res.status(200).json(groupRuns.map(groupRun => ({
       Id: groupRun.Id, GroupId: groupRun.GroupId, GroupName: groupRun.GroupName, Name: groupRun.Name,
       OverallStatus: groupRun.OverallStatus, OverallCreationTimestamp: groupRun.OverallCreationTimestamp, OverallEndTimestamp: groupRun.OverallEndTimestamp,
+      Hidden: Boolean(groupRun.Hidden),
       Runs: members.get(groupRun.Id).map(({ GroupRunId, ...member }) => member)
     })));
   } catch (error) {
@@ -466,6 +474,7 @@ router.get('/group-run-details/:groupRunId', async (req, res) => {
       Id: groupRun.Id, GroupId: groupRun.GroupId, GroupName: groupRun.GroupName, Name: groupRun.Name,
       TeamsNotificationUrl: groupRun.TeamsNotificationUrl,
       OverallStatus: groupRun.OverallStatus, OverallCreationTimestamp: groupRun.OverallCreationTimestamp, OverallEndTimestamp: groupRun.OverallEndTimestamp,
+      Hidden: Boolean(groupRun.Hidden),
       Artifacts: artifacts,
       Runs: describedRuns
     });

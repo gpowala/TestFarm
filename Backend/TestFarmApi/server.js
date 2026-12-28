@@ -16,6 +16,7 @@ const runsRouter = require('./runs-router');
 const notesRouter = require('./notes-router');
 const workItemsRouter = require('./work-items-router');
 const { runPriorityOf } = require('./run-priority');
+const { wantsHiddenRuns } = require('./runs-visibility');
 const { NOTE_SUBJECT_TEST, NOTE_SUBJECT_TEST_RESULT, currentNotesOf, withArtifactNotes } = require('./notes');
 const { workItemsOfTests } = require('./work-items');
 const { groupRunsOfRuns } = require('./group-runs');
@@ -314,11 +315,16 @@ app.post('/upload-specflow-tests-results', async (req, res) => {
  *       500:
  *         description: Internal server error
  */
+// showHidden=true lists hidden runs beside the others (see runs-visibility.js).
 app.get('/tests-runs', async (req, res) => {
   try {
     const { name, timespan, result, limit } = req.query;
     
     let whereClause = {};
+
+    if (!wantsHiddenRuns(req.query.showHidden)) {
+      whereClause.Hidden = false;
+    }
     
     if (name) {
       whereClause.Name = {
@@ -352,6 +358,8 @@ app.get('/tests-runs', async (req, res) => {
         'Revision',
         'GridName',
         'Priority',
+        'Parallel',
+        'Hidden',
         'Name',
         'OverallCreationTimestamp',
         'OverallStatus'
@@ -372,11 +380,16 @@ app.get('/tests-runs', async (req, res) => {
   }
 });
 
+// showHidden=true lists hidden runs beside the others, as for tests runs.
 app.get('/benchmarks-runs', async (req, res) => {
   try {
     const { name, timespan, result, limit } = req.query;
     
     let whereClause = {};
+
+    if (!wantsHiddenRuns(req.query.showHidden)) {
+      whereClause.Hidden = false;
+    }
     
     if (name) {
       whereClause.Name = {
@@ -406,6 +419,7 @@ app.get('/benchmarks-runs', async (req, res) => {
         'GroupRunId',
         'GridName',
         'Priority',
+        'Hidden',
         'Name',
         'OverallCreationTimestamp',
         'OverallStatus'
@@ -496,6 +510,8 @@ app.get('/benchmarks-run-details/:benchmarksRunId', async (req, res) => {
       GridName: benchmarksRun.GridName,
       // 'normal' or 'high': changed with PUT /benchmarks-run-priority/:id while the run has not ended.
       Priority: runPriorityOf(benchmarksRun.Priority),
+      // Left out of the list of runs unless hidden ones are asked for (PUT /benchmarks-run-hidden/:id).
+      Hidden: Boolean(benchmarksRun.Hidden),
       OverallCreationTimestamp: benchmarksRun.OverallCreationTimestamp,
       OverallStatus: benchmarksRun.OverallStatus,
 
@@ -822,6 +838,10 @@ app.get('/tests-run-details/:testsRunId', async (req, res) => {
       GridName: testsRun.GridName,
       // 'normal' or 'high': changed with PUT /tests-run-priority/:id while the run has not ended.
       Priority: runPriorityOf(testsRun.Priority),
+      // Whether hosts may execute several tests of the run at once (see parallel-tests.js).
+      Parallel: Boolean(testsRun.Parallel),
+      // Left out of the list of runs unless hidden ones are asked for (PUT /tests-run-hidden/:id).
+      Hidden: Boolean(testsRun.Hidden),
       TeamsNotificationUrl: testsRun.TeamsNotificationUrl,
       OverallCreationTimestamp: testsRun.OverallCreationTimestamp,
       OverallStatus: testsRun.OverallStatus,

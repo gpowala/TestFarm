@@ -24,13 +24,15 @@ export class TestsApiHttpClientService {
         return this.http.get<TestsRunDetailsDescription>(`${environment.baseApiUrl}/tests-run-details/${testsRunId}`);
     }
 
-    getAllTestsRunsData(name: string, timespan: number, result: string, limit: number) {
+    /** Tests runs, newest first. Hidden runs are left out unless `showHidden` asks for them. */
+    getAllTestsRunsData(name: string, timespan: number, result: string, limit: number, showHidden = false) {
         return this.http.get<TestsRunDescription[]>(`${environment.baseApiUrl}/tests-runs`, {
             params: {
                 name: name,
                 timespan: timespan.toString(),
                 result: result,
-                limit: limit.toString()
+                limit: limit.toString(),
+                showHidden: String(showHidden)
             }
         });
     }
@@ -92,13 +94,24 @@ export class TestsApiHttpClientService {
     }
 
     // Runs the tests behind the given results of one run again, as a new TEMP run linked to that run.
-    // revision 'same' uses the commit the source run was pinned to, 'latest' the head of its branch.
-    rerunTests(testResultIds: number[], revision: 'same' | 'latest', testRunName: string): Observable<TestsRunDescription> {
-        return this.http.post<TestsRunDescription>(`${environment.baseApiUrl}/rerun-tests`, {
+    //   revision   'same' - the commit the source run was pinned to; 'latest' - the head of the branch;
+    //   branch     another branch of the tests repository than the source run's (its head is used);
+    //   artifacts  the ids of the builds to install instead of the source run's; left out, the same builds.
+    rerunTests(testResultIds: number[], options: { revision: 'same' | 'latest'; testRunName: string; branch?: string | null; artifacts?: number[] | null }): Observable<TestsRunDescription> {
+        const request: { [key: string]: unknown } = {
             TestResultIds: testResultIds,
-            Revision: revision,
-            TestRunName: testRunName
-        });
+            Revision: options.revision,
+            TestRunName: options.testRunName
+        };
+
+        if (options.branch) {
+            request['Branch'] = options.branch;
+        }
+        if (options.artifacts) {
+            request['Artifacts'] = options.artifacts;
+        }
+
+        return this.http.post<TestsRunDescription>(`${environment.baseApiUrl}/rerun-tests`, request);
     }
 
     // Rebaseline the given failed test results and stream live progress. The backend responds with

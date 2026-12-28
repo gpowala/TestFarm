@@ -53,3 +53,8 @@ select.tf-select.artifact-build {
     width: 100%;
   }
 }
+
+/* A row that started with a build and holds another one now: the change is what the dialog is for */
+select.tf-select.artifact-build.is-changed {
+  border-color: var(--tf-accent-solid);
+}

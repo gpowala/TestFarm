@@ -21,6 +21,10 @@ export interface TestsRunDescription {
     GridName?: string,
     /** Which of the runs waiting for a grid goes first; missing from a backend that predates priorities. */
     Priority?: RunPriority,
+    /** Whether hosts may execute several tests of the run at once; taken from the suite when it was scheduled. */
+    Parallel?: boolean,
+    /** Left out of the list unless hidden runs are asked for. */
+    Hidden?: boolean,
     OverallCreationTimestamp: string,
     OverallStatus: string
 }

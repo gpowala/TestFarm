@@ -20,8 +20,9 @@ const { selectBenchmarksOfSuite, readBenchmarksOfFileSuite, createBenchmarksRun 
 const { completeBenchmarkResult } = require('./benchmarks-completion');
 const { rankOfRunPriority } = require('./run-priority');
 const { FAILURE_STATUSES, hashOfText, refreshFailureHash } = require('./failure-hash');
+const { reserveNextJob } = require('./parallel-tests');
 const {
-  ScheduleError, normalizeArtifactIds, requireArtifactsExist, findInvalidTests, selectTestsOfSuite, readTestsOfFileSuite, createTestsRun
+  ScheduleError, normalizeArtifactIds, requireArtifactsExist, findInvalidTests, selectTestsOfSuite, readTestsOfFileSuite, isFileSuiteParallel, createTestsRun
 } = require('./tests-scheduling');
 
 requireRepositoryExists = (repository) => {
@@ -222,6 +223,10 @@ router.post('/schedule-tests-run', async (req, res) => {
       requestedTestsPaths = readTestsOfFileSuite(localRepositoryDir, SuiteName);
     }
 
+    // Whether hosts may execute several tests of the run at once is the suite's to say (see
+    // parallel-tests.js). An ad-hoc list has no suite and nobody who vouched for its tests sharing a host.
+    const parallel = isTempRun ? false : (suite ? Boolean(suite.Parallel) : isFileSuiteParallel(localRepositoryDir, SuiteName));
+
     const { testsRun, failedRegistrations } = await createTestsRun({
       RepositoryName: RepositoryName,
       SuiteName: isTempRun ? null : (suite ? suite.Name : SuiteName),
@@ -232,7 +237,8 @@ router.post('/schedule-tests-run', async (req, res) => {
       GridName: GridName,
       Name: TestRunName,
       TeamsNotificationUrl: TeamsNotificationUrl,
-      Artifacts: artifactIds.length > 0 ? artifactIds : null
+      Artifacts: artifactIds.length > 0 ? artifactIds : null,
+      Parallel: parallel
     }, requestedTestsPaths, localRepositoryDir);
 
     if (!testsRun) {
@@ -266,21 +272,44 @@ const findRunnableTest = async (test) => {
 //
 //   TestResultIds  results picked on the results page of ONE run;
 //   Revision       'same' (default) - the commit the source run was pinned to, so a test that passes now was
-//                  flaky rather than fixed; 'latest' - the current head of the source run's branch;
+//                  flaky rather than fixed; 'latest' - the current head of the branch;
+//   Branch         optional - another branch of the tests repository than the source run's. The run then
+//                  uses the head of that branch: the commit of the source run is a commit of its branch;
+//   Artifacts      optional - the ids of the builds to install instead of the source run's (an empty list:
+//                  none). Left out, the run installs what the source run installed;
 //   TestRunName, GridName, TeamsNotificationUrl - optional; the name defaults to "<source> (rerun)" and
 //                  the grid to the source run's. Notifications are not inherited: "Test Run PASSED" for
 //                  two rerun tests is not what the channel of the full run expects.
 //
-// The repository, the branch and the artifacts are always the source run's: a rerun answers "what happens
-// if these tests run again", which stops being the question once the build under test changes.
+// With nothing but the results a rerun answers "what happens if these tests run again": same sources, same
+// builds. With another branch or other builds it answers "do these tests pass with the fix" - of the tests,
+// or of the product - without scheduling the whole suite. The repository is always the source run's.
 router.post('/rerun-tests', async (req, res) => {
   console.log('Rerunning tests:', req.body);
 
   const { TestResultIds, TestRunName, GridName, TeamsNotificationUrl } = req.body;
-  const requestedRevision = req.body.Revision === undefined || req.body.Revision === null ? 'same' : req.body.Revision;
+  const revisionWasGiven = !(req.body.Revision === undefined || req.body.Revision === null);
+  let requestedRevision = revisionWasGiven ? req.body.Revision : 'same';
 
   if (requestedRevision !== 'same' && requestedRevision !== 'latest') {
     return res.status(400).json({ error: 'Revision must be "same" (the commit of the source run) or "latest" (the head of its branch).' });
+  }
+
+  // Both are checked before anything is read from the database or cloned.
+  let requestedBranch = null;
+  let requestedArtifactIds = null;
+  try {
+    if (!(req.body.Branch === undefined || req.body.Branch === null || String(req.body.Branch).trim() === '')) {
+      requestedBranch = normalizeBranchName(req.body.Branch);
+    }
+    if (!(req.body.Artifacts === undefined || req.body.Artifacts === null)) {
+      requestedArtifactIds = normalizeArtifactIds(req.body.Artifacts);
+    }
+  } catch (error) {
+    if (error instanceof BranchError || error instanceof ScheduleError) {
+      return res.status(400).json({ error: error.message });
+    }
+    return res.status(500).json({ error: `Internal Server Error: ${error.message}` });
   }
 
   if (!Array.isArray(TestResultIds) || TestResultIds.length === 0) {
@@ -350,11 +379,28 @@ router.post('/rerun-tests', async (req, res) => {
       });
     }
 
-    const branch = normalizeBranchName(sourceRun.Branch);
-    let revision = sourceRun.Revision || null;
+    const sourceBranch = normalizeBranchName(sourceRun.Branch);
+    const branch = requestedBranch || sourceBranch;
+    const onAnotherBranch = branch !== sourceBranch;
+
+    if (onAnotherBranch) {
+      if (revisionWasGiven && requestedRevision === 'same') {
+        return res.status(400).json({ error: `Revision "same" is the commit of the source run on branch ${sourceBranch}; a rerun on branch ${branch} uses the head of that branch. Send Revision "latest", or leave it out.` });
+      }
+      requestedRevision = 'latest';
+    }
+
+    // The builds to install: the ones asked for, or the source run's. A host that is told to install a
+    // build that does not exist aborts every test of the run, so such a rerun is refused instead.
+    const artifactIds = requestedArtifactIds !== null ? requestedArtifactIds : (sourceRun.Artifacts || []).map(Number);
+    if (requestedArtifactIds !== null) {
+      await requireArtifactsExist(artifactIds);
+    }
+
+    let revision = onAnotherBranch ? null : (sourceRun.Revision || null);
 
     // On the commit of the source run the tests are known to be there - they were scheduled from it - so
-    // nothing has to be fetched. Anything else (the branch head was asked for, or the source run predates
+    // nothing has to be fetched. Anything else (a branch head was asked for, or the source run predates
     // pinned commits) is new ground and is verified like an ad-hoc list: all or nothing.
     if (requestedRevision === 'latest' || !revision) {
       localRepositoryDir = newCloneDir('rerun', repository);
@@ -385,7 +431,9 @@ router.post('/rerun-tests', async (req, res) => {
       GridName: gridName,
       Name: name,
       TeamsNotificationUrl: typeof TeamsNotificationUrl === 'string' && TeamsNotificationUrl.trim() !== '' ? TeamsNotificationUrl : null,
-      Artifacts: sourceRun.Artifacts,
+      Artifacts: artifactIds.length > 0 ? artifactIds : null,
+      // The tests are the source run's, so what its suite said about running them side by side still holds.
+      Parallel: Boolean(sourceRun.Parallel),
       OverallCreationTimestamp: new Date(),
       OverallStatus: 'queued'
     });
@@ -397,7 +445,7 @@ router.post('/rerun-tests', async (req, res) => {
 
     res.status(201).json({ ...testsRun.toJSON(), TestsCount: tests.length });
   } catch (error) {
-    if (error instanceof BranchError) {
+    if (error instanceof BranchError || error instanceof ScheduleError) {
       return res.status(400).json({ error: error.message });
     }
     console.error('Error rerunning tests:', error);
@@ -466,42 +514,30 @@ router.post('/add-child-test-to-run', async (req, res) => {
   }
 });
 
+// The next job of a grid, taken out of the queue for the host that asks.
+//
+//   GridName  the grid;
+//   Hostname  sent by executors that support lost-agent recovery; older ones leave it out and their jobs
+//             are simply not recoverable, as before;
+//   RunId     sent by a host that is executing tests of that run and has room for another one: it gets a
+//             further test of the run, or nothing (see parallel-tests.js). A host that is doing nothing
+//             leaves it out.
+//
+// The job comes back with RunParallel: whether the host may ask for further tests of its run.
 router.get('/get-next-job', async (req, res) => {
-  // Hostname is sent by executors that support lost-agent recovery; older ones leave it out and their
-  // jobs are simply not recoverable, as before.
   const { GridName, Hostname } = req.query;
 
-  try {
-    // Use a transaction with the highest isolation level to prevent race conditions
-    const nextJob = await sequelize.transaction({
-      isolationLevel: Sequelize.Transaction.ISOLATION_LEVELS.SERIALIZABLE
-    }, async (t) => {
-      // Find the next queued job: of the run with the highest priority, and the oldest among those. The
-      // jobs carry the rank of their run's priority, so the queue alone answers this (see run-priority.js).
-      const job = await MicroJobsQueue.findOne({
-        where: {
-          Status: 'queued',
-          GridName: GridName
-        },
-        order: [
-          ['Priority', 'DESC'],
-          ['Id', 'ASC']
-        ],
-        lock: t.LOCK.UPDATE, // Add row-level locking to prevent other transactions from changing this row
-        transaction: t
-      });
-      
-      if (job) {
-        // Update the status atomically within the transaction
-        job.Status = 'reserved';
-        job.Hostname = Hostname || null;
-        await job.save({ transaction: t });
-      }
-      
-      return job;
-    });
+  const asksAlongside = !(req.query.RunId === undefined || req.query.RunId === null || req.query.RunId === '');
+  const alongsideRunId = asksAlongside ? Number(req.query.RunId) : null;
 
-    return nextJob ? res.status(200).json(nextJob) : res.status(404).json({ message: 'No queued jobs found for this grid' });
+  if (asksAlongside && (!Number.isInteger(alongsideRunId) || alongsideRunId <= 0)) {
+    return res.status(400).json({ error: 'RunId must be the id of the tests run the host is executing.' });
+  }
+
+  try {
+    const { job, reason } = await reserveNextJob(GridName, Hostname, alongsideRunId);
+
+    return job ? res.status(200).json(job) : res.status(404).json({ message: reason });
 
   } catch (error) {
     console.error('Error getting next job:', error);

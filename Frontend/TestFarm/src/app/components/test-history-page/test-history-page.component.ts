@@ -10,7 +10,7 @@ import { TestsApiHttpClientService } from '../../services/tests-api-http-cient-s
  *
  * It is what the icon in a history's toolbar opens in a separate window, to be kept beside the run it
  * came from - so the page has no menu: the window is the history. On top it says which test this is, with
- * its tags, its note and its work items; below is the same history component the tables show in a row,
+ * its tags, its description and its work items; below is the same history component the tables show in a row,
  * with its search. `?result=<id>` names the result the window was opened from, which is marked.
  */
 @Component({

@@ -60,6 +60,17 @@
                         placeholder="What the suite is for"></textarea>
           </div>
 
+          <!-- Only the author of the tests knows whether they can share a machine; benchmarks never do -->
+          <div class="form-field" *ngIf="!isBenchmarks">
+              <label class="check-field">
+                  <input type="checkbox" [(ngModel)]="parallel" [disabled]="saving">
+                  <span>
+                      <span class="check-field-title">Tests may run in parallel on one host</span>
+                      <span class="form-hint">A host that is set up for it executes several tests of a run of this suite at the same time, each in its own work, temp and repository directories. Tick it only when the tests share nothing else on the machine: a port, the state of the installed product, files outside their directories.</span>
+                  </span>
+              </label>
+          </div>
+
           <div class="form-field">
               <span class="form-label" id="rulesLabel">Rules <span class="required">*</span></span>
               <div class="form-hint rules-hint">

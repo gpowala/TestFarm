@@ -136,6 +136,9 @@ class Host:
     ram: Optional[int]
     creation_timestamp: datetime
     last_update_timestamp: datetime
+    # How many tests of one run the backend lets this host execute at once; 1 from a backend that predates
+    # parallel tests.
+    max_parallel_tests: int = 1
     
     @staticmethod
     def from_dict(data: dict) -> 'Host':
@@ -148,7 +151,8 @@ class Host:
             cores=data['Cores'],
             ram=data['RAM'],
             creation_timestamp=datetime.fromisoformat(data['CreationTimestamp'].replace('Z', '+00:00')),
-            last_update_timestamp=datetime.fromisoformat(data['LastUpdateTimestamp'].replace('Z', '+00:00'))
+            last_update_timestamp=datetime.fromisoformat(data['LastUpdateTimestamp'].replace('Z', '+00:00')),
+            max_parallel_tests=data.get('MaxParallelTests') or 1
         )
 
 @dataclass
@@ -179,6 +183,9 @@ class MicroJob:
     grid_name: str
     run_id: int
     result_id: int
+    # Whether the host may ask for further tests of this job's run while it executes this one. False from
+    # a backend that predates parallel tests, so the agent then never asks.
+    run_parallel: bool = False
 
     @staticmethod
     def from_dict(data: dict) -> 'MicroJob':
@@ -188,7 +195,8 @@ class MicroJob:
             status=data['Status'],
             grid_name=data['GridName'],
             run_id=data['RunId'],
-            result_id=data['ResultId']
+            result_id=data['ResultId'],
+            run_parallel=bool(data.get('RunParallel', False))
         )
 
 @dataclass
@@ -497,12 +505,19 @@ def get_artifact(config: Config, artifact_id: int) -> Optional[Artifact]:
     else:
         return None
 
-def get_next_job(config: Config, hostname: Optional[str] = None) -> Optional[MicroJob]:
+def get_next_job(config: Config, hostname: Optional[str] = None, run_id: Optional[int] = None) -> Optional[MicroJob]:
+    """Takes the next job of the grid out of the queue, or None when there is none for this host.
+
+    run_id - sent by a host that is executing tests of that run and has room for another: the backend then
+             answers with a further test of the same run, or with nothing.
+    """
     # The host name lets the backend give the job back to the queue, or close its test, if this agent
     # disappears before reporting a result. A backend that predates this ignores the parameter.
     params = {'GridName': config.grid.name}
     if hostname:
         params['Hostname'] = hostname
+    if run_id is not None:
+        params['RunId'] = run_id
 
     response = RetryingHttpClient.request(
         requests.get,
@@ -542,7 +557,9 @@ def get_system_info(config: Config) -> Dict[str, any]:
         "Hostname": hostname,
         "RAM": ram_gb,
         "Cores": cpu_cores,
-        "Type": "tests"
+        "Type": "tests",
+        # A backend that predates parallel tests ignores it and keeps handing out one job at a time.
+        "MaxParallelTests": config.execution.max_parallel_tests
     }
 
 def register_host(config: Config) -> Host:

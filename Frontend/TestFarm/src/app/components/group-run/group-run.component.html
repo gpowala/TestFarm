@@ -43,8 +43,14 @@
           </div>
           <div class="test-item">
               <span class="test-name">Status</span>
-              <span class="kv-value"><span class="test-status status-{{ run.OverallStatus }}">{{ run.OverallStatus }}</span></span>
+              <span class="kv-value">
+                  <span class="test-status status-{{ run.OverallStatus }}">{{ run.OverallStatus }}</span>
+                  <span class="tag-chip" *ngIf="run.Hidden">hidden</span>
+                  <!-- Takes the group run and its runs out of the lists, or brings them back -->
+                  <app-run-hidden-toggle kind="group" [runId]="run.Id" [(hidden)]="run.Hidden"></app-run-hidden-toggle>
+              </span>
           </div>
+          <div class="form-hint hidden-run-note" *ngIf="run.Hidden">This group run and its runs are hidden from the lists of runs. Nothing else about them is different.</div>
           <div class="test-item">
               <span class="test-name">Group</span>
               <span class="kv-value">

@@ -120,3 +120,8 @@
 .notice + .notice {
   margin-top: 0.9rem;
 }
+
+/* Under the builds of the rerun dialog: whether they are still the builds of this run */
+.rerun-builds-hint {
+  margin-top: 0.55rem;
+}

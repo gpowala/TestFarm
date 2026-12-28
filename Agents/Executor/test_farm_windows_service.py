@@ -30,6 +30,7 @@ from test_farm_tests import TestCase, TestDescriptionError, BenchmarkCase
 from test_farm_api import get_next_job, get_scheduled_test, get_scheduled_benchmark, register_host, unregister_host, update_host_status, complete_test, complete_test_result, complete_benchmark, upload_diff, upload_benchmark_results, upload_temp_dir_archive, upload_output, Repository, HostNotFoundError, TestResultNotFoundError
 from test_farm_service_config import Config
 from test_farm_repository import checkout_repository
+from test_farm_slots import ExecutionSlot, create_slots
 from test_farm_commands import CommandStatus, CommandResult, execute_command as run_command, format_duration, read_log_tail
 from logging.handlers import RotatingFileHandler
 
@@ -43,6 +44,41 @@ RESULT_REPORT_RETRY_DELAY = 30
 
 # Pause after an unexpected error in the processing loop, so a persistent failure does not spin.
 LOOP_ERROR_PAUSE_SECONDS = 10
+
+# While tests of a run are executing and a slot is free: how often the backend is asked for a further test
+# of that run after it answered that there is none for this host right now.
+PARALLEL_ASK_AGAIN_SECONDS = 10
+# How often the tests running in slots are looked at.
+PARALLEL_WATCH_SECONDS = 0.5
+
+
+class SlotLogFilter(logging.Filter):
+    """Says in every log line which slot wrote it, once there is more than one. Lines of the processing
+    loop and of an agent with a single slot look exactly as before."""
+
+    def __init__(self, service):
+        super().__init__()
+        self._service = service
+
+    def filter(self, record):
+        slot = self._service.current_slot_or_none()
+        record.slot = f"[{slot.name}] " if slot is not None and self._service.slot_count > 1 else ""
+        return True
+
+
+def per_thread(name: str, default):
+    """An attribute of the service that every thread has its own value of.
+
+    A test owns its bookkeeping for as long as it runs. With one test at a time that was simply the
+    service's; with several, each runs in a thread of its own and the same names must not be shared.
+    """
+    def getter(self):
+        return getattr(self._thread_state, name, default)
+
+    def setter(self, value):
+        setattr(self._thread_state, name, value)
+
+    return property(getter, setter)
 
 
 class TestAborted(Exception):
@@ -80,23 +116,61 @@ class TestFarmWindowsService(win32serviceutil.ServiceFramework):
             super().__init__(args)
             self.create_win32_event()
 
+    # Per-test bookkeeping, reset for every test (see process_test_job), and why the last installation of
+    # artifacts failed. Per thread: see per_thread.
+    _output_uploaded = per_thread("output_uploaded", False)
+    _archive_uploaded = per_thread("archive_uploaded", False)
+    _artifact_install_failure = per_thread("artifact_install_failure", None)
+
     def setup(self):
         self._running = False
         self._host = None
         self._config = None
 
+        # What each thread has to itself: the slot it executes a test in, and that test's bookkeeping.
+        self._thread_state = threading.local()
+        self._slots = []
+
         # The backend dropped this host's row; register again before taking the next job.
         self._host_registration_lost = False
         # ("test" | "bench", run id) whose artifacts are installed on this host right now, or None when
         # that is unknown. Tests and benchmarks number their runs separately, so the id alone is not enough.
+        # One value for the whole host: artifacts are installed on the machine, not in a slot.
         self._artifacts_installed_for = None
-        self._artifact_install_failure = None
-        # Per-test bookkeeping, reset for every test (see process_test_job).
-        self._output_uploaded = False
-        self._archive_uploaded = False
+        # Artifacts are installed by one test at a time, whatever happens.
+        self._artifacts_lock = threading.Lock()
+        # How many tests are executing right now, for the status line of the host.
+        self._running_tests = 0
+        self._running_tests_lock = threading.Lock()
 
         self.setup_config()
+        self.setup_slots()
         self.setup_logging() 
+
+    def setup_slots(self):
+        """One slot per test the host may execute at once (see test_farm_slots.py). Slot 1 is what every
+        agent has; an agent that is not configured for parallel tests has nothing else."""
+        assert self._config is not None, "Configuration must be initialized before setting up slots."
+        self._slots = create_slots(self._config.execution.max_parallel_tests, expand_magic_variables)
+
+    @property
+    def slot_count(self) -> int:
+        return len(self._slots)
+
+    def current_slot_or_none(self) -> Optional[ExecutionSlot]:
+        state = getattr(self, "_thread_state", None)
+        return getattr(state, "slot", None) if state is not None else None
+
+    @property
+    def slot(self) -> ExecutionSlot:
+        """The slot the calling thread executes in. The processing loop itself - where a test runs when
+        nothing runs beside it, and where benchmarks run - is slot 1."""
+        return self.current_slot_or_none() or self._slots[0]
+
+    def expand(self, text: str) -> str:
+        """Expands magic variables for the calling thread's slot: its own work, temp and repository
+        directories, and everything else as testfarmutils expands it."""
+        return self.slot.expand(text)
 
     def create_win32_event(self):
         if not self._isDebugModeOn:
@@ -128,7 +202,8 @@ class TestFarmWindowsService(win32serviceutil.ServiceFramework):
             maxBytes=10*1024*1024,
             backupCount=5,
             )
-        log_handler.setFormatter(logging.Formatter("%(asctime)s - %(levelname)s - %(message)s"))
+        log_handler.addFilter(SlotLogFilter(self))
+        log_handler.setFormatter(logging.Formatter("%(asctime)s - %(levelname)s - %(slot)s%(message)s"))
         
         root_logger = logging.getLogger()
         root_logger.setLevel(logging.INFO)
@@ -150,7 +225,7 @@ class TestFarmWindowsService(win32serviceutil.ServiceFramework):
         requested = f"commit {revision} of branch {branch}" if revision else (f"branch {branch}" if branch else "default branch")
         logging.info(f"Fetching {repository.name} tests repository ({requested})...")
 
-        local_repository_dir = expand_magic_variables(f"$__TF_TESTS_REPOS_DIR__/{repository.name}")
+        local_repository_dir = self.expand(f"$__TF_TESTS_REPOS_DIR__/{repository.name}")
 
         connection_string = f"https://{repository.user}:{repository.token}@{repository.url.replace('https://', '')}"
 
@@ -202,8 +277,8 @@ class TestFarmWindowsService(win32serviceutil.ServiceFramework):
 
     def install_artifact(self, artifact):
         """Runs the install script of one artifact. Returns (exit code, problem) - (0, None) on success."""
-        script_path = expand_magic_variables("$__TF_TEMP_DIR__/artifact_install_script.py")
-        log_path = expand_magic_variables("$__TF_TEMP_DIR__/artifact_install.log")
+        script_path = self.expand("$__TF_TEMP_DIR__/artifact_install_script.py")
+        log_path = self.expand("$__TF_TEMP_DIR__/artifact_install.log")
         timeout_seconds = self._config.execution.artifact_install_timeout_minutes * 60
 
         try:
@@ -264,6 +339,12 @@ class TestFarmWindowsService(win32serviceutil.ServiceFramework):
 
         logging.info(f"Magic variables:\n{stringify_magic_variables()}")
 
+        if self.slot_count > 1:
+            logging.info(f"This host may execute {self.slot_count} tests of a run at once. Directories of the additional slots:")
+            for slot in self._slots[1:]:
+                slot.ensure_directories()
+                logging.info(f"  {slot.name}: " + ", ".join(f"{variable}={directory}" for variable, directory in slot.directories.items()))
+
         self._running = True
 
         # The backend may be down when the machine boots; keep trying rather than leave the service dead.
@@ -284,7 +365,7 @@ class TestFarmWindowsService(win32serviceutil.ServiceFramework):
 
                 job = get_next_job(self._config, self._host.hostname)
                 if job and job.type == "test":
-                    self.process_test_job(job)
+                    self.process_test_jobs(job)
 
                 elif job and job.type == "bench":
                     benchmark = get_scheduled_benchmark(self._config, job)
@@ -340,7 +421,7 @@ class TestFarmWindowsService(win32serviceutil.ServiceFramework):
                     logging.debug(f"cwd: {new_working_dir}")
 
                     for pre_bench_step in benchmark_case.pre_bench_steps:
-                        expanded_pre_step = expand_magic_variables(pre_bench_step)
+                        expanded_pre_step = self.expand(pre_bench_step)
                         logging.info(f"Executing pre-bench-step: {expanded_pre_step}")
 
                         result = self.execute_command(expanded_pre_step, env, new_working_dir)
@@ -351,14 +432,14 @@ class TestFarmWindowsService(win32serviceutil.ServiceFramework):
                         logging.info(f"Starting iteration {iteration + 1} of {benchmark_case.iterations}")
 
                         for pre_iter_step in benchmark_case.pre_iter_steps:
-                            expanded_pre_iter_step = expand_magic_variables(pre_iter_step)
+                            expanded_pre_iter_step = self.expand(pre_iter_step)
                             logging.info(f"Executing pre-iter-step: {expanded_pre_iter_step}")
 
                             result = self.execute_command(expanded_pre_iter_step, env, new_working_dir)
                             if result.status != CommandStatus.SUCCESS:
                                 raise RuntimeError(f"Pre-iter-step failed! Exit code: {result.exit_code}\nstdout: {result.stdout}\nstderr: {result.stderr}")
 
-                        expanded_benchmark_command = expand_magic_variables(benchmark_case.command)
+                        expanded_benchmark_command = self.expand(benchmark_case.command)
                         logging.info(f"Executing test command: {expanded_benchmark_command}")
 
                         result = self.execute_command(expanded_benchmark_command, env, new_working_dir)
@@ -366,7 +447,7 @@ class TestFarmWindowsService(win32serviceutil.ServiceFramework):
                             raise RuntimeError(f"Benchmark command failed! Exit code: {result.exit_code}\nstdout: {result.stdout}\nstderr: {result.stderr}")
 
                         for post_iter_step in benchmark_case.post_iter_steps:
-                            expanded_post_iter_step = expand_magic_variables(post_iter_step)
+                            expanded_post_iter_step = self.expand(post_iter_step)
                             logging.info(f"Executing post-iter-step: {expanded_post_iter_step}")
 
                             result = self.execute_command(expanded_post_iter_step, env, new_working_dir)
@@ -378,7 +459,7 @@ class TestFarmWindowsService(win32serviceutil.ServiceFramework):
                         incr_bench_iter()
 
                     for post_bench_step in benchmark_case.post_bench_steps:
-                        expanded_post_step = expand_magic_variables(post_bench_step)
+                        expanded_post_step = self.expand(post_bench_step)
                         logging.info(f"Executing post-bench-step: {expanded_post_step}")
 
                         result = self.execute_command(expanded_post_step, env, new_working_dir)
@@ -389,7 +470,7 @@ class TestFarmWindowsService(win32serviceutil.ServiceFramework):
 
                     complete_benchmark(benchmark, self._config)
 
-                    expanded_results = expand_magic_variables(benchmark_case.results)
+                    expanded_results = self.expand(benchmark_case.results)
                     upload_benchmark_results(benchmark, self._config, expanded_results)
 
                     # test_passed = True
@@ -405,7 +486,7 @@ class TestFarmWindowsService(win32serviceutil.ServiceFramework):
                     #         logging.info(f"Gold file {gold_file} not found!")
                     #         continue
                         
-                    #     new_file = expand_magic_variables(diff.new)
+                    #     new_file = self.expand(diff.new)
                     #     if not os.path.exists(new_file):
                     #         test_passed = False
                     #         upload_diff(test, diff_name, "no new file", self._config)
@@ -413,7 +494,7 @@ class TestFarmWindowsService(win32serviceutil.ServiceFramework):
                     #         logging.info(f"New file {new_file} not found!")
                     #         continue
 
-                    #     report_file = expand_magic_variables(f"$__TF_WORK_DIR__/{diff_name}.html")
+                    #     report_file = self.expand(f"$__TF_WORK_DIR__/{diff_name}.html")
                     #     self.generate_html_diff(gold_file, new_file, report_file, diff.encoding)
 
                     #     # Check if the diff report is not empty
@@ -427,8 +508,8 @@ class TestFarmWindowsService(win32serviceutil.ServiceFramework):
                     #         upload_diff(test, diff_name, "passed", self._config)
 
                     # Archive temp directory contents
-                    # temp_dir = expand_magic_variables("$__TF_WORK_DIR__")
-                    # archive_path = expand_magic_variables(f"$__TF_TEMP_DIR__/result_temp_archive.7z")
+                    # temp_dir = self.expand("$__TF_WORK_DIR__")
+                    # archive_path = self.expand(f"$__TF_TEMP_DIR__/result_temp_archive.7z")
                     # logging.info(f"Archiving contents of {temp_dir} to {archive_path}")
                     
                     # try:
@@ -479,8 +560,8 @@ class TestFarmWindowsService(win32serviceutil.ServiceFramework):
         logging.info("TestFarm service has stopped.")
 
     def archive_and_upload_temp_dir(self, test):
-        temp_dir = expand_magic_variables("$__TF_WORK_DIR__")
-        archive_path = expand_magic_variables(f"$__TF_TEMP_DIR__/result_temp_archive.7z")
+        temp_dir = self.expand("$__TF_WORK_DIR__")
+        archive_path = self.expand(f"$__TF_TEMP_DIR__/result_temp_archive.7z")
         logging.info(f"Archiving contents of {temp_dir} to {archive_path}")
 
         try:
@@ -497,7 +578,7 @@ class TestFarmWindowsService(win32serviceutil.ServiceFramework):
             logging.error(f"Failed to create or upload archive: {e}")
 
     def cleanup_temp_dir(self):
-        temp_dir = expand_magic_variables("$__TF_WORK_DIR__")
+        temp_dir = self.expand("$__TF_WORK_DIR__")
         logging.info(f"Cleaning up temp directory: {temp_dir}")
         if os.path.exists(temp_dir):
             try:
@@ -561,6 +642,94 @@ class TestFarmWindowsService(win32serviceutil.ServiceFramework):
         self._host_registration_lost = False
         logging.info(f"Host registered again with hostname: {self._host.hostname} and id: {self._host.id}")
 
+    # ---- tests of a run, side by side ------------------------------------------------------------------------
+
+    def process_test_jobs(self, first_job):
+        """Runs the test of a job and, while the run and the host allow it, further tests of the same run
+        beside it. Returns when none of them is running any more.
+
+        What may run side by side is decided by the backend, job by job: a free slot asks for a further
+        test of the run that is executing, and gets one only when that test is also the next job of the
+        grid. So a host never executes tests of two runs at once, and never takes a job out of turn.
+        """
+        if self.slot_count == 1 or not first_job.run_parallel:
+            # One test at a time, in this thread: exactly what the agent did before slots existed.
+            self.process_test_job(first_job)
+            return
+
+        running = {}  # slot -> thread executing a test in it
+        self.start_test_in_slot(self._slots[0], first_job, running)
+
+        # A job the backend handed out although it is not a further test of this run. A backend that
+        # knows about parallel tests never does; the job is executed on its own afterwards.
+        out_of_turn_job = None
+        ask_again_at = 0.0
+
+        while running:
+            for slot, thread in list(running.items()):
+                if not thread.is_alive():
+                    del running[slot]
+
+            if not running:
+                break
+
+            free_slots = [slot for slot in self._slots if slot not in running]
+
+            # Further tests start only once the artifacts of the run are on the machine: the first test
+            # installs them, and nothing must run while a build is being installed.
+            may_ask = (free_slots and out_of_turn_job is None and self._running and not self._host_registration_lost
+                       and self._artifacts_installed_for == ("test", first_job.run_id)
+                       and time.monotonic() >= ask_again_at)
+
+            if may_ask:
+                job = None
+                try:
+                    job = get_next_job(self._config, self._host.hostname, run_id=first_job.run_id)
+                except Exception as e:
+                    logging.warning(f"Could not ask for a further test of run {first_job.run_id}: {e}")
+
+                if job is not None and (job.type != "test" or job.run_id != first_job.run_id):
+                    logging.warning(f"Job {job.id} is not a further test of run {first_job.run_id}; it is executed once the running tests have finished.")
+                    out_of_turn_job = job
+                elif job is not None:
+                    self.start_test_in_slot(free_slots[0], job, running)
+                    continue  # there may be room for one more
+
+                else:
+                    ask_again_at = time.monotonic() + PARALLEL_ASK_AGAIN_SECONDS
+
+            time.sleep(PARALLEL_WATCH_SECONDS)
+
+        if out_of_turn_job is not None:
+            if out_of_turn_job.type == "test":
+                self.process_test_job(out_of_turn_job)
+            else:
+                logging.error(f"Job {out_of_turn_job.id} of type {out_of_turn_job.type} was handed out beside tests and can not be executed here; "
+                              f"the backend gives it back to the queue when this agent registers again.")
+
+    def start_test_in_slot(self, slot: ExecutionSlot, job, running: dict):
+        logging.info(f"Starting the test of job {job.id} in {slot.name}.")
+
+        thread = threading.Thread(target=self.run_test_job_in_slot, args=(slot, job), name=f"testfarm-{slot.name.replace(' ', '-')}", daemon=True)
+        running[slot] = thread
+        thread.start()
+
+    def run_test_job_in_slot(self, slot: ExecutionSlot, job):
+        """Body of a slot's thread: one test, from job to reported result."""
+        self._thread_state.slot = slot
+        try:
+            self.process_test_job(job)
+        except Exception as e:
+            # process_test_job reports whatever goes wrong with a test; this is only what is left.
+            logging.exception(f"Unexpected error in {slot.name} while processing job {job.id}: {e}")
+
+    def set_running_status(self):
+        """The status line of a host that is executing tests: how many, when it is more than one."""
+        with self._running_tests_lock:
+            count = self._running_tests
+
+        self.set_host_status("Running test..." if count <= 1 else f"Running {count} tests...")
+
     # ---- one test, from job to reported result -----------------------------------------------------------------
 
     def process_test_job(self, job):
@@ -584,6 +753,9 @@ class TestFarmWindowsService(win32serviceutil.ServiceFramework):
         self._output_uploaded = False
         self._archive_uploaded = False
 
+        with self._running_tests_lock:
+            self._running_tests += 1
+
         details = None
         try:
             status, reason = self.run_test(test)
@@ -593,6 +765,9 @@ class TestFarmWindowsService(win32serviceutil.ServiceFramework):
         except Exception as e:
             status, reason, details = "error", f"Unexpected executor error: {type(e).__name__}: {first_line(e)}", traceback.format_exc()
             logging.exception(f"Unexpected error while running test {test.test.name} (ID: {test.id}): {e}")
+        finally:
+            with self._running_tests_lock:
+                self._running_tests -= 1
 
         if status == "error" and not self._output_uploaded:
             # Nothing the test wrote made it to the backend, so the results page would show an error with
@@ -628,9 +803,11 @@ class TestFarmWindowsService(win32serviceutil.ServiceFramework):
 
         self.ensure_artifacts_installed(test.test_run)
 
-        self.set_host_status("Running test...")
+        self.set_running_status()
 
-        env = os.environ.copy()
+        # The test's processes find the slot's directories where they always looked for them: in
+        # TF_WORK_DIR, TF_TEMP_DIR and TF_TESTS_REPOS_DIR. TF_SLOT tells them which slot they are in.
+        env = self.slot.apply_to(os.environ.copy())
         env["PYTHONPATH"] = f"{local_repository_dir};{env.get('PYTHONPATH', '')}"
         logging.debug(f"env: {env}")
 
@@ -656,7 +833,7 @@ class TestFarmWindowsService(win32serviceutil.ServiceFramework):
 
             if is_runner:
                 # For unit tests and Playwright tests, create config file for child test reporting
-                config_path = expand_magic_variables("$__TF_WORK_DIR__/tests_run_config.json")
+                config_path = self.expand("$__TF_WORK_DIR__/tests_run_config.json")
                 config_data = {
                     "TestFarmApiBaseUrl": self._config.test_farm_api.base_url,
                     "ParentTestResultId": test.id
@@ -685,7 +862,7 @@ class TestFarmWindowsService(win32serviceutil.ServiceFramework):
                 else:
                     logging.error(f"{problem}; the test already ended with: {failure[1]}")
 
-        self.upload_test_output(test, expand_magic_variables(test_case.output), failure)
+        self.upload_test_output(test, self.expand(test_case.output), failure)
 
         if failure is not None:
             self.archive_test_work_dir(test)
@@ -708,11 +885,11 @@ class TestFarmWindowsService(win32serviceutil.ServiceFramework):
         return "failed", f"{failed_diffs} of {total_diffs} comparisons failed"
 
     def run_test_command(self, command: str, env: dict, working_dir: str, log_name: str, timeout_seconds: float, what: str) -> CommandResult:
-        expanded_command = expand_magic_variables(command)
+        expanded_command = self.expand(command)
         logging.info(f"Executing {what}: {expanded_command}")
 
         # Kept in the work directory, so the output of every command ends up in the downloadable archive.
-        log_file = expand_magic_variables(f"$__TF_WORK_DIR__/testfarm_logs/{log_name}.log")
+        log_file = self.expand(f"$__TF_WORK_DIR__/testfarm_logs/{log_name}.log")
 
         result = self.execute_command(expanded_command, env, working_dir, timeout_seconds, log_file)
         if not result.succeeded:
@@ -763,7 +940,7 @@ class TestFarmWindowsService(win32serviceutil.ServiceFramework):
 
     def read_runner_result(self) -> Optional[dict]:
         """result.testfarm written by the test adapter, with lower-cased keys; None when there is none."""
-        result_file = expand_magic_variables("$__TF_WORK_DIR__/result.testfarm")
+        result_file = self.expand("$__TF_WORK_DIR__/result.testfarm")
         if not os.path.isfile(result_file):
             return None
 
@@ -782,21 +959,25 @@ class TestFarmWindowsService(win32serviceutil.ServiceFramework):
             ids = ", ".join(str(artifact_id) for artifact_id in test_run.missing_artifact_ids)
             raise TestAborted(f"Artifact(s) {ids} of the run could not be fetched from TestFarm")
 
-        if self._artifacts_installed_for == ("test", test_run.id):
-            return
+        # One installation at a time. Tests of a run start side by side only after its artifacts are
+        # installed (see process_test_jobs), so a second test waiting here is not expected - but two
+        # installers running at once would be worse than a test that waits.
+        with self._artifacts_lock:
+            if self._artifacts_installed_for == ("test", test_run.id):
+                return
 
-        self.set_host_status("Installing artifacts...")
-        logging.info(f"Installing artifacts for test run: {test_run.name} (ID: {test_run.id})")
+            self.set_host_status("Installing artifacts...")
+            logging.info(f"Installing artifacts for test run: {test_run.name} (ID: {test_run.id})")
 
-        if self.install_artifacts(test_run.artifacts) != 0:
-            self.set_host_status("Failed to install artifacts")
-            # Part of the artifacts may be installed now, so nothing is known about the host any more:
-            # the next test - of any run - installs again.
-            self._artifacts_installed_for = None
-            raise TestAborted(self._artifact_install_failure or "Artifacts of the run could not be installed")
+            if self.install_artifacts(test_run.artifacts) != 0:
+                self.set_host_status("Failed to install artifacts")
+                # Part of the artifacts may be installed now, so nothing is known about the host any more:
+                # the next test - of any run - installs again.
+                self._artifacts_installed_for = None
+                raise TestAborted(self._artifact_install_failure or "Artifacts of the run could not be installed")
 
-        logging.info("Artifacts installation succeeded.")
-        self._artifacts_installed_for = ("test", test_run.id)
+            logging.info("Artifacts installation succeeded.")
+            self._artifacts_installed_for = ("test", test_run.id)
 
         self.prepare_work_dir()
 
@@ -806,7 +987,7 @@ class TestFarmWindowsService(win32serviceutil.ServiceFramework):
         Running in a directory that still holds files of the previous test would let those files be
         compared, archived and reported as this test's results.
         """
-        work_dir = expand_magic_variables("$__TF_WORK_DIR__")
+        work_dir = self.expand("$__TF_WORK_DIR__")
         logging.info(f"Cleaning up work directory: {work_dir}")
 
         problem = None
@@ -840,7 +1021,7 @@ class TestFarmWindowsService(win32serviceutil.ServiceFramework):
 
     def upload_error_report(self, test, reason: Optional[str], details: Optional[str] = None):
         """Best effort: puts the explanation of an error where the test's output would have been."""
-        report_file = expand_magic_variables("$__TF_TEMP_DIR__/testfarm_error_report.txt")
+        report_file = self.expand("$__TF_TEMP_DIR__/testfarm_error_report.txt")
         try:
             os.makedirs(os.path.dirname(report_file), exist_ok=True)
             with open(report_file, 'w', encoding='utf-8') as f:
@@ -881,7 +1062,7 @@ class TestFarmWindowsService(win32serviceutil.ServiceFramework):
                 logging.info(f"Gold file {gold_file} not found!")
                 continue
 
-            new_file = expand_magic_variables(diff.new)
+            new_file = self.expand(diff.new)
             if not os.path.exists(new_file):
                 failed += 1
                 upload_diff(test, diff_name, "no new file", self._config)
@@ -896,7 +1077,7 @@ class TestFarmWindowsService(win32serviceutil.ServiceFramework):
                 logging.info(f"Files {gold_file} and {new_file} differ in size more than 10MB!")
                 continue
 
-            report_file = expand_magic_variables(f"$__TF_WORK_DIR__/{diff_name}.html")
+            report_file = self.expand(f"$__TF_WORK_DIR__/{diff_name}.html")
             self.generate_html_diff(gold_file, new_file, report_file, diff.encoding)
 
             # Check if the diff report is not empty
@@ -933,7 +1114,7 @@ class TestFarmWindowsService(win32serviceutil.ServiceFramework):
                 self.pause(RESULT_REPORT_RETRY_DELAY)
 
     def read_execution_output(self, test_case: TestCase) -> str:
-        output_file_path = expand_magic_variables(test_case.output)
+        output_file_path = self.expand(test_case.output)
 
         if os.path.exists(output_file_path):
             try:
@@ -948,7 +1129,7 @@ class TestFarmWindowsService(win32serviceutil.ServiceFramework):
         if not test_case.atomic_results:
             return ""
         
-        atomic_results_file_path = expand_magic_variables(test_case.atomic_results)
+        atomic_results_file_path = self.expand(test_case.atomic_results)
 
         if os.path.exists(atomic_results_file_path):
             try:

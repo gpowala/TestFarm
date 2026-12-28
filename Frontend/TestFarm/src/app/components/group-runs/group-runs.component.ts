@@ -51,6 +51,11 @@ export class GroupRunsComponent implements OnInit, OnDestroy {
 
   readonly limit = 100;
 
+  /** Lists hidden group runs beside the others. */
+  showHidden = false;
+  /** The group run that was hidden last, while it is gone from the list: what the "Show again" line is about. */
+  lastHidden: { id: number; name: string } | null = null;
+
   /** Ids of the group runs whose runs are listed. */
   private openGroupRuns = new Set<number>();
   private subscription: Subscription | null = null;
@@ -109,8 +114,9 @@ export class GroupRunsComponent implements OnInit, OnDestroy {
 
     const hours = this.timespanPresets.find(preset => preset.key === this.selectedTimespan)?.hours ?? -1;
 
-    this.subscription = this.groupsApi.getGroupRuns(hours, this.selectedResult, this.limit).subscribe({
+    this.subscription = this.groupsApi.getGroupRuns(hours, this.selectedResult, this.limit, null, this.showHidden).subscribe({
       next: groupRuns => {
+        this.lastHidden = null;
         this.groupRuns = groupRuns;
         this.loading = false;
         this.applyFilterAndSort();
@@ -126,6 +132,28 @@ export class GroupRunsComponent implements OnInit, OnDestroy {
 
   onSearchChange(): void {
     this.applyFilterAndSort();
+  }
+
+  /**
+   * A group run was hidden or shown from its row; its runs went with it. A group run that is hidden leaves a
+   * list that does not show hidden ones.
+   */
+  onHiddenChange(groupRun: GroupRunListEntry, hidden: boolean): void {
+    groupRun.Hidden = hidden;
+    groupRun.Runs.forEach(member => member.Hidden = hidden);
+    this.lastHidden = null;
+
+    if (hidden && !this.showHidden) {
+      this.groupRuns = this.groupRuns.filter(other => other !== groupRun);
+      this.applyFilterAndSort();
+      this.lastHidden = { id: groupRun.Id, name: groupRun.Name };
+    }
+  }
+
+  /** "Show again" was used: the group run is back among the others. */
+  onHidingUndone(): void {
+    this.lastHidden = null;
+    this.fetchGroupRuns();
   }
 
   sortBy(column: SortColumn): void {

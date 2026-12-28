@@ -30,9 +30,15 @@
           <app-run-priority-toggle *ngIf="benchmarksRunDetails as details" kind="benchmarks" [runId]="details.Id" [status]="details.OverallStatus"
                                    [priority]="details.Priority" (priorityChange)="onPriorityChanged($event)"
                                    (refused)="onPriorityRefused($event)"></app-run-priority-toggle>
+          <span class="tag-chip" *ngIf="benchmarksRunDetails?.Hidden">hidden</span>
+          <!-- Takes the run out of the list of runs, or brings it back -->
+          <app-run-hidden-toggle *ngIf="benchmarksRunDetails as details" kind="benchmarks" [runId]="details.Id" [(hidden)]="details.Hidden"></app-run-hidden-toggle>
         </span>
       </div>
       <div class="form-error" *ngIf="priorityError" role="alert">{{ priorityError }}</div>
+      <!-- A hidden run is reached by its address or with "Show hidden"; its page says why it is not in the list -->
+      <div class="form-hint hidden-run-note" *ngIf="benchmarksRunDetails?.Hidden">This run is hidden from the list of runs. Nothing else about it is different.</div>
+
       <div class="test-item">
         <span class="test-name">Artifacts</span>
         <!-- Each build leads to its artifact; pointing at it shows where it was built from and its commit message -->

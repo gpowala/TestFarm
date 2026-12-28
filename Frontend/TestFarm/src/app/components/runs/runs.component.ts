@@ -46,6 +46,11 @@ export class RunsComponent implements OnInit {
   public toDate: string = '';
   public limit: number = 40;
 
+  /** Lists hidden runs beside the others. */
+  showHidden = false;
+  /** The run that was hidden last, while it is gone from the list: what the "Show again" line is about. */
+  lastHidden: { id: number; name: string } | null = null;
+
   constructor(private testsApiHttpClientService: TestsApiHttpClientService) {}
 
   ngOnInit() {
@@ -94,9 +99,10 @@ export class RunsComponent implements OnInit {
   }
 
   fetchTestsRuns() {
-    this.testsApiHttpClientService.getAllTestsRunsData(this.searchName, this.getTimespanInHours(this.selectedTimespan), this.selectedResult, this.limit).pipe(
+    this.testsApiHttpClientService.getAllTestsRunsData(this.searchName, this.getTimespanInHours(this.selectedTimespan), this.selectedResult, this.limit, this.showHidden).pipe(
       tap({
         next: (data: TestsRunDescription[]) => {
+          this.lastHidden = null;
           this.testsRuns = data;
           this.testsRunsRows = data.map(testsRun => new TestsRunDescriptionRow(testsRun));
           this.filteredTestsRunsRows = [...this.testsRunsRows];
@@ -109,6 +115,27 @@ export class RunsComponent implements OnInit {
         return of([]);
       })
     ).subscribe();
+  }
+
+  // --- hidden runs ------------------------------------------------------------
+
+  /** A run was hidden or shown from its row. A run that is hidden leaves a list that does not show hidden ones. */
+  onHiddenChange(row: TestsRunDescriptionRow, hidden: boolean): void {
+    row.testsRun.Hidden = hidden;
+    this.lastHidden = null;
+
+    if (hidden && !this.showHidden) {
+      this.testsRuns = this.testsRuns.filter(run => run !== row.testsRun);
+      this.testsRunsRows = this.testsRunsRows.filter(other => other !== row);
+      this.filteredTestsRunsRows = this.filteredTestsRunsRows.filter(other => other !== row);
+      this.lastHidden = { id: row.testsRun.Id, name: row.testsRun.Name };
+    }
+  }
+
+  /** "Show again" was used: the run is back among the others. */
+  onHidingUndone(): void {
+    this.lastHidden = null;
+    this.fetchTestsRuns();
   }
 
   // --- reviewed rows ----------------------------------------------------------

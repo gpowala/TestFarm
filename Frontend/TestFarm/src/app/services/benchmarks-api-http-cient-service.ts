@@ -48,13 +48,15 @@ export class BenchmarksApiHttpClientService {
         return this.http.get<BenchmarkResultDetailsDescription>(`${environment.baseApiUrl}/benchmark-result-details/${benchmarkResultId}`);
     }
 
-    getAllBenchmarksRuns(name: string, timespan: number, result: string, limit: number) {
+    /** Benchmarks runs, newest first. Hidden runs are left out unless `showHidden` asks for them. */
+    getAllBenchmarksRuns(name: string, timespan: number, result: string, limit: number, showHidden = false) {
         return this.http.get<BenchmarksRunDescription[]>(`${environment.baseApiUrl}/benchmarks-runs`, {
             params: {
                 name: name,
                 timespan: timespan.toString(),
                 result: result,
-                limit: limit.toString()
+                limit: limit.toString(),
+                showHidden: String(showHidden)
             }
         });
     }

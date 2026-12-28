@@ -11,6 +11,8 @@ interface ArtifactRow {
   loading: boolean;
   error: string | null;
   artifactId: number | null;
+  /** The build the row started with, when the picker was opened on the builds of a run. */
+  initialArtifactId: number | null;
 }
 
 /**
@@ -19,6 +21,10 @@ interface ArtifactRow {
  *
  *   <app-artifacts-picker [disabled]="saving" (selectedChange)="artifactIds = $event"
  *                         (incompleteChange)="artifactsIncomplete = $event"></app-artifacts-picker>
+ *
+ * With `initial` the picker starts from builds that are already chosen - those of a run that is run
+ * again - instead of from nothing: one row per build, that build selected and marked in the list, so
+ * another build of the same artifact is one choice away.
  */
 @Component({
   selector: 'app-artifacts-picker',
@@ -27,6 +33,10 @@ interface ArtifactRow {
 })
 export class ArtifactsPickerComponent implements OnInit, OnDestroy {
   @Input() disabled = false;
+  /** Builds the rows start with. Read once, when the picker is created. */
+  @Input() initial: Artifact[] | null = null;
+  /** How a build of `initial` is marked in its list: "(this run)". */
+  @Input() initialLabel = 'this run';
 
   /** Ids of the chosen builds, in the order of the rows. */
   @Output() selectedChange = new EventEmitter<number[]>();
@@ -44,6 +54,16 @@ export class ArtifactsPickerComponent implements OnInit, OnDestroy {
   constructor(private artifactsApi: ArtifactsApiHttpClientService) {}
 
   ngOnInit(): void {
+    for (const artifact of this.initial ?? []) {
+      // The build itself is listed at once, so the row says what is chosen while the other builds load.
+      const row: ArtifactRow = {
+        definitionId: artifact.ArtifactDefinitionId, builds: [artifact], loading: false, error: null,
+        artifactId: artifact.Id, initialArtifactId: artifact.Id
+      };
+      this.rows.push(row);
+      this.loadBuilds(row, artifact);
+    }
+
     this.subscriptions.add(this.artifactsApi.getAllArtifactsDefinitions().subscribe({
       next: definitions => {
         this.definitions = [...definitions].sort((a, b) => a.Name.localeCompare(b.Name));
@@ -72,7 +92,7 @@ export class ArtifactsPickerComponent implements OnInit, OnDestroy {
   }
 
   addRow(): void {
-    const row: ArtifactRow = { definitionId: null, builds: [], loading: false, error: null, artifactId: null };
+    const row: ArtifactRow = { definitionId: null, builds: [], loading: false, error: null, artifactId: null, initialArtifactId: null };
     this.rows.push(row);
 
     // With one definition left there is nothing to choose.
@@ -93,9 +113,21 @@ export class ArtifactsPickerComponent implements OnInit, OnDestroy {
   onDefinitionChange(row: ArtifactRow): void {
     row.builds = [];
     row.artifactId = null;
+    row.initialArtifactId = null;
     row.error = null;
     this.emit();
 
+    if (row.definitionId !== null) {
+      this.loadBuilds(row, null);
+    }
+  }
+
+  /**
+   * Reads the builds of the row's artifact. `keep` is the build the row already has chosen (a build of
+   * `initial`): it stays chosen, and stays in the list even when the backend no longer lists it. Without
+   * it the newest build is chosen - what is tested most of the time.
+   */
+  private loadBuilds(row: ArtifactRow, keep: Artifact | null): void {
     const definitionId = row.definitionId;
     if (definitionId === null) {
       return;
@@ -109,9 +141,13 @@ export class ArtifactsPickerComponent implements OnInit, OnDestroy {
           return;
         }
         row.loading = false;
-        row.builds = [...builds].sort((a, b) => this.time(b) - this.time(a) || b.Id - a.Id);
-        // The newest build is what is tested most of the time.
-        row.artifactId = row.builds.length > 0 ? row.builds[0].Id : null;
+
+        const listed = keep && !builds.some(build => build.Id === keep.Id) ? [...builds, keep] : [...builds];
+        row.builds = listed.sort((a, b) => this.time(b) - this.time(a) || b.Id - a.Id);
+
+        if (!keep) {
+          row.artifactId = row.builds.length > 0 ? row.builds[0].Id : null;
+        }
         this.emit();
       },
       error: error => {
@@ -120,10 +156,23 @@ export class ArtifactsPickerComponent implements OnInit, OnDestroy {
           return;
         }
         row.loading = false;
-        row.error = 'The builds could not be read.';
+        // A row that started with a build keeps it: what could not be read is only what else there is.
+        row.error = keep ? null : 'The builds could not be read.';
         this.emit();
       }
     }));
+  }
+
+  /** What is said after a build in its list: the newest one, and the one the row started with. */
+  buildSuffix(row: ArtifactRow, build: Artifact, first: boolean): string {
+    const marks = [];
+    if (build.Id === row.initialArtifactId) {
+      marks.push(this.initialLabel);
+    }
+    if (first && !row.loading) {
+      marks.push('latest');
+    }
+    return marks.length > 0 ? ` (${marks.join(', ')})` : '';
   }
 
   onBuildChange(): void {

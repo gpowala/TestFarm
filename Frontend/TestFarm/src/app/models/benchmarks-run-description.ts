@@ -12,6 +12,8 @@ export interface BenchmarksRunDescription {
     GridName?: string,
     /** Which of the runs waiting for a grid goes first; missing from a backend that predates priorities. */
     Priority?: RunPriority,
+    /** Left out of the list unless hidden runs are asked for. */
+    Hidden?: boolean,
     OverallCreationTimestamp: string,
     OverallStatus: string
 }

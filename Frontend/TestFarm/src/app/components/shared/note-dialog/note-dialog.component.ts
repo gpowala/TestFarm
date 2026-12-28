@@ -1,12 +1,13 @@
 import { Component, ElementRef, HostListener, OnDestroy, OnInit, ViewChild } from '@angular/core';
 import { Subscription } from 'rxjs';
-import { Note, NOTE_SUBJECT_SCOPES, NOTE_SUBJECT_WORDS } from '../../../models/note';
+import { Note, NOTE_WORDING, NoteWording } from '../../../models/note';
 import { NoteDialogRequest, NoteDialogService } from '../../../services/note-dialog.service';
 import { NotesApiHttpClientService } from '../../../services/notes-api-http-cient-service';
 
 /**
- * The note dialog: writes the note of an artifact, a test or a test result, and shows every version the
- * note had - who wrote it, when, and what it said.
+ * The note dialog: writes the note of an artifact or a test result, or the description of a test, and
+ * shows every version the text had - who wrote it, when, and what it said. What it is called comes from
+ * NOTE_WORDING; the dialog is the same for all three.
  *
  * It stands once at the root and opens when NoteDialogService is asked (a <app-note-mark> does that).
  * Saving adds a version; nothing is ever overwritten, so an older text can always be brought back: "Use
@@ -86,19 +87,16 @@ export class NoteDialogComponent implements OnInit, OnDestroy {
       error: error => {
         console.error('Error fetching the history of a note:', error);
         this.loadingHistory = false;
-        this.historyError = 'The history of this note could not be read.';
+        this.historyError = NOTE_WORDING[request.subject.type].historyError;
       }
     });
 
     setTimeout(() => this.textField?.nativeElement.focus(), 0);
   }
 
-  get word(): string {
-    return this.request ? NOTE_SUBJECT_WORDS[this.request.subject.type] : '';
-  }
-
-  get scope(): string {
-    return this.request ? NOTE_SUBJECT_SCOPES[this.request.subject.type] : '';
+  /** The words for what is being written: a note, or the description of a test. */
+  get wording(): NoteWording {
+    return NOTE_WORDING[this.request ? this.request.subject.type : 'artifact'];
   }
 
   get storedText(): string {
@@ -153,7 +151,7 @@ export class NoteDialogComponent implements OnInit, OnDestroy {
         console.error('Error writing a note:', error);
         this.saving = false;
         const body = error?.error;
-        this.error = (body && typeof body === 'object' && body.error) || 'The note could not be saved.';
+        this.error = (body && typeof body === 'object' && body.error) || NOTE_WORDING[request.subject.type].saveError;
       }
     });
   }

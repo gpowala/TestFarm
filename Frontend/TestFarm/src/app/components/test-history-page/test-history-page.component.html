@@ -7,7 +7,7 @@
         <app-icon name="history" class="island-icon"></app-icon>
         <h1>{{ current.Name }}</h1>
         <span class="test-type" *ngIf="current.Type && current.Type !== 'native'" title="Test type">{{ current.Type }}</span>
-        <!-- The note on the test: the same wherever the test is listed -->
+        <!-- The description of the test: the same wherever the test is listed -->
         <app-note-mark subjectType="test" [subjectId]="current.Id" [subjectTitle]="current.Name" [subjectDetail]="where"
                        [(note)]="current.Note"></app-note-mark>
         <app-work-item-chips [testId]="current.Id" [testName]="current.Name" [testDetail]="where"
@@ -37,7 +37,7 @@
         </div>
       </dl>
 
-      <!-- A note is worth reading without pointing at its mark when the page is about this test -->
+      <!-- The description is worth reading without pointing at its mark when the page is about this test -->
       <div class="history-page-note" *ngIf="current.Note as note">
         <div class="history-page-note-text">{{ note.Text }}</div>
         <div class="history-page-note-meta">{{ note.CreatedBy || 'Somebody' }}, {{ note.CreationTimestamp | date:'dd/MM/yyyy HH:mm' }}</div>

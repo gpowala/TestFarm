@@ -46,7 +46,8 @@ Edit [Executor/config.json](Executor/config.json) before running:
     },
     "Execution": {
         "CommandTimeoutMinutes": 15,
-        "ArtifactInstallTimeoutMinutes": 60
+        "ArtifactInstallTimeoutMinutes": 60,
+        "MaxParallelTests": 1
     }
 }
 ```
@@ -55,6 +56,34 @@ Edit [Executor/config.json](Executor/config.json) before running:
 
 - `CommandTimeoutMinutes` — how long a single pre-step, test command or post-step may run. When the time is up the command and every process it started are stopped and the test ends in `error` with the reason "timed out". A test can set its own limit for its command with `"timeout": <minutes>` in `test.testfarm`. Benchmarks are not limited.
 - `ArtifactInstallTimeoutMinutes` — how long the install script of one artifact may run.
+- `MaxParallelTests` — how many tests of one run this host may execute at the same time (1 to 64). The host reports the number when it registers and the grids page shows it. See [Parallel tests](#parallel-tests).
+
+## Parallel tests
+
+With `MaxParallelTests` above 1 the agent has that many *slots*, and executes up to that many tests at once - under three conditions that are not the agent's to decide:
+
+- **The suite allows it.** Only the author of the tests knows whether they can share a machine, so a suite is marked as parallel in the web (or with `"parallel": true` on a suite of `tests.testfarm`). Tests of any other run are executed one at a time, whatever the host is configured with.
+- **Only tests of one run.** A run installs its artifacts on the host, so tests of two runs are never executed side by side. Benchmarks are always executed alone.
+- **Order is unchanged.** A free slot gets a further test of the run that is executing only when that test is also the next job of the grid. When the next job belongs to another run (its priority was raised, or it was scheduled earlier) the host finishes what it has and then takes that job.
+
+Artifacts are installed once, by the first test of the run on the host; further tests start after that.
+
+### Directories
+
+A test owns its work directory, its temp directory and its clone of the tests repository while it runs, so every slot has its own:
+
+| Slot | `TF_WORK_DIR` | `TF_TEMP_DIR` | `TF_TESTS_REPOS_DIR` |
+|------|---------------|---------------|----------------------|
+| 1    | as configured on the machine | as configured | as configured |
+| n    | `<TF_WORK_DIR>_slot<n>` | `<TF_TEMP_DIR>_slot<n>` | `<TF_TESTS_REPOS_DIR>_slot<n>` |
+
+The agent creates the directories of the additional slots when it starts and lists them in its log. The account the service runs under needs write access to the parent directories. Each slot clones the tests repository the first time it is used, so the first parallel run on a host takes that much longer and the disk holds one clone per slot.
+
+Tests need no change to find their directories: the magic variables in `test.testfarm` (`$__TF_WORK_DIR__`, `$__TF_TEMP_DIR__`, `$__TF_TESTS_REPOS_DIR__`) are expanded with the slot's values, and the processes of a test get the slot's values in the environment variables of the same names, which is where `testfarmutils` and the test adapters read them. `TF_SLOT` (1, 2, ...) is set too, for tests that need something else of their own - a port, a database name, a user profile.
+
+What tests of a parallel suite must not do is share anything outside those directories: the installed product's own state, fixed ports, files under `TF_TOOLS_DIR` or `TF_MAIN_DIR`, machine-wide settings. `TF_TOOLS_DIR` and `TF_MAIN_DIR` are the same for all slots.
+
+With more than one slot, log lines written for a test carry the slot (`[slot 2]`).
 
 Make sure the account the service runs under (`LocalSystem` by default) has write access to `LogDir` and to whatever repository/temp/work directories are resolved by the `testfarmutils` package.
 

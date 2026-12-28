@@ -30,9 +30,15 @@
           <app-run-priority-toggle *ngIf="testsRunDetails as details" kind="tests" [runId]="details.Id" [status]="details.OverallStatus"
                                    [priority]="details.Priority" (priorityChange)="onPriorityChanged($event)"
                                    (refused)="onPriorityRefused($event)"></app-run-priority-toggle>
+          <span class="tag-chip" *ngIf="testsRunDetails?.Hidden">hidden</span>
+          <!-- Takes the run out of the list of runs, or brings it back -->
+          <app-run-hidden-toggle *ngIf="testsRunDetails as details" kind="tests" [runId]="details.Id" [(hidden)]="details.Hidden"></app-run-hidden-toggle>
         </span>
       </div>
       <div class="form-error" *ngIf="priorityError" role="alert">{{ priorityError }}</div>
+      <!-- A hidden run is reached by its address or with "Show hidden"; its page says why it is not in the list -->
+      <div class="form-hint hidden-run-note" *ngIf="testsRunDetails?.Hidden">This run is hidden from the list of runs. Nothing else about it is different.</div>
+
       <div class="test-item">
         <span class="test-name">Artifacts</span>
         <!-- Each build leads to its artifact; pointing at it shows where it was built from and its commit message -->
@@ -58,6 +64,8 @@
           <!-- A suite defined in the web links to its definition -->
           <a *ngIf="testsRunDetails?.SuiteId as suiteId; else plainSuite" class="row-link" [routerLink]="['/suites', suiteId]" title="Open the suite's definition">{{ testsRunDetails?.SuiteName }}</a>
           <ng-template #plainSuite><app-suite-label [suiteName]="testsRunDetails?.SuiteName" [kind]="testsRunDetails?.Kind"></app-suite-label></ng-template>
+          <!-- What the suite said when the run was scheduled: its tests may share a host -->
+          <span class="tag-chip" *ngIf="testsRunDetails?.Parallel" title="Hosts that are set up for it execute several tests of this run at the same time">parallel</span>
           <!-- Suite statistics compare runs of one suite; a TEMP run is not one of a series -->
           <a *ngIf="testsRunDetails?.SuiteName" class="row-action-link" data-tooltip="Suite statistics" aria-label="Suite statistics" (click)="openSuiteStatisticsDialog($event)">
             <app-icon name="share"></app-icon>
@@ -298,7 +306,7 @@
                                     [attr.aria-label]="'Tags of ' + row.result.TestName" (click)="openTagsDialog([row]); $event.stopPropagation()">
                               <app-icon name="tag"></app-icon>
                             </button>
-                            <!-- The note on the TEST - the same in every run - and the work items it is linked to -->
+                            <!-- The description of the TEST - the same in every run - and the work items it is linked to -->
                             <app-note-mark subjectType="test" [subjectId]="row.result.TestId" [subjectTitle]="row.result.TestName"
                                            [subjectDetail]="row.result.TestPath" [note]="row.result.TestNote"
                                            (noteChange)="onTestNoteChanged(row.result.TestId, $event)"></app-note-mark>
@@ -588,7 +596,7 @@
 
     <div class="dialog-content">
       <p class="dialog-lead" *ngIf="rerunRows.length > 0">
-        {{ rerunRows.length === 1 ? 'This test runs' : 'These ' + rerunRows.length + ' tests run' }} again as a new run, on the same build, grid and tests branch.
+        {{ rerunRows.length === 1 ? 'This test runs' : 'These ' + rerunRows.length + ' tests run' }} again as a new run. {{ rerunSummary }}
         The results of this run stay as they are.
       </p>
 
@@ -628,6 +636,29 @@
               <span class="choice-hint">Picks up what was pushed to the tests since this run. The tests are checked there first.</span>
             </span>
           </label>
+
+          <!-- The fix of a test usually lives on a branch of its own before it reaches this one -->
+          <label class="choice">
+            <input type="radio" name="rerunRevision" value="branch" [(ngModel)]="rerunRevision" [disabled]="rerunInProgress || rerunBranchesState !== 'ready' || rerunBranches.length === 0">
+            <span class="choice-body">
+              <span class="choice-title">Another branch</span>
+              <select class="tf-select wide rerun-branch" [(ngModel)]="rerunBranch" (ngModelChange)="onRerunBranchChange()" aria-label="Branch to run on"
+                      [disabled]="rerunInProgress || rerunBranchesState !== 'ready' || rerunBranches.length === 0">
+                <option [ngValue]="null" disabled>{{ rerunBranchesState === 'loading' ? 'Reading the branches…' : (rerunBranchesState === 'failed' ? 'The branches could not be read' : (rerunBranches.length === 0 ? 'The repository has no other branch' : 'Choose a branch')) }}</option>
+                <option *ngFor="let branch of rerunBranches" [ngValue]="branch.name">{{ branch.name }}</option>
+              </select>
+              <span class="choice-hint">Its latest commit. Every selected test has to exist there, or nothing is scheduled.</span>
+            </span>
+          </label>
+        </div>
+
+        <!-- The builds this run installed, each with the other builds of its artifact one choice away -->
+        <div class="form-field">
+          <span class="form-label">Builds to install</span>
+          <app-artifacts-picker [initial]="testsRunDetails?.Artifacts || []" [disabled]="rerunInProgress"
+                                (selectedChange)="onRerunArtifactsChange($event)"
+                                (incompleteChange)="rerunArtifactsIncomplete = $event"></app-artifacts-picker>
+          <div class="form-hint rerun-builds-hint">{{ rerunArtifactsChanged ? 'Not the builds of this run: the tests run against what is chosen here.' : 'The builds of this run. Choose another build to check a fix of the product with just these tests.' }}</div>
         </div>
 
         <div class="form-field">
@@ -646,7 +677,8 @@
 
     <div class="confirmation-actions">
       <button class="btn btn-secondary btn-modal" (click)="closeRerunDialog()" [disabled]="rerunInProgress">Cancel</button>
-      <button class="btn btn-primary btn-modal" (click)="confirmRerun()" [disabled]="rerunInProgress || rerunRows.length === 0">
+      <span class="dialog-actions-note" *ngIf="rerunRows.length > 0 && rerunBlockedReason" role="status">{{ rerunBlockedReason }}</span>
+      <button class="btn btn-primary btn-modal" (click)="confirmRerun()" [disabled]="rerunInProgress || rerunRows.length === 0 || !!rerunBlockedReason">
         {{ rerunInProgress ? 'Scheduling…' : (rerunRows.length === 1 ? 'Rerun 1 test' : 'Rerun ' + rerunRows.length + ' tests') }}
       </button>
     </div>

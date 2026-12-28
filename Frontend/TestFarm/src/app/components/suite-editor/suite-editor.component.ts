@@ -63,6 +63,8 @@ export class SuiteEditorComponent implements OnInit, OnDestroy {
   name = '';
   repositoryName = '';
   description = '';
+  /** Whether hosts may execute several tests of the suite at the same time. Tests suites only. */
+  parallel = false;
   rules: RuleRow[] = [{ type: 'ALL', value: '' }];
 
   repositories: RepositoryDescription[] = [];
@@ -196,6 +198,7 @@ export class SuiteEditorComponent implements OnInit, OnDestroy {
         this.name = asCopy ? `Copy of ${suite.Name}` : suite.Name;
         this.repositoryName = suite.RepositoryName;
         this.description = suite.Description || '';
+        this.parallel = !!suite.Parallel;
         this.rules = suite.Rules.map(rule => ({ type: rule.type, value: rule.value || '' }));
         this.onRepositoryChange();
       },
@@ -391,7 +394,8 @@ export class SuiteEditorComponent implements OnInit, OnDestroy {
     const draft = {
       Name: this.name.trim(),
       Description: this.description.trim() || null,
-      Rules: this.completeRules()
+      Rules: this.completeRules(),
+      Parallel: this.isBenchmarks ? false : this.parallel
     };
 
     const request = this.suiteId === null
